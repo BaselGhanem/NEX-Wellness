@@ -8,8 +8,8 @@ function accountName(index){
   const n=(index*37+41)%480;
   return 'نقطة عناية '+accountStem[n%20]+' '+accountTheme[Math.floor(n/20)].replace('ـ','');
 }
-export const AS_OF = '2026-12-07';
-export const ROWS_PER_YEAR = 12_000;
+export const AS_OF = '2026-12-15';
+export const ROWS_PER_YEAR = 36_000;
 
 const members = [
   ['Leen Nassar','Omar Al-Sahil','Salma Al-Fayhaa','Rami Al-Mada'],
@@ -165,8 +165,11 @@ export function generateDataset(){
           value=round3(origin.value/origin.units*units);
         }else{
           const demand=(year===2026?1.08:1)*(Math.floor(ri / 4) === 5 ? .89 : 1);
+          // Sample campaigns and wholesale replenishment create varied buying patterns.
+          const campaign=((m===3||m===9)&&ri%4===0&&(product.id==='glow'||product.id==='cream'));
+          const bulk=random()<.055;
           const tier=customer.segment==='A'?1.21:customer.segment==='B'?1:.74;
-          units=Math.max(1,Math.round((2+Math.pow(random(),1.61)*16)*tier*demand));
+          units=Math.max(1,Math.round((2+Math.pow(random(),1.61)*16)*tier*demand*(campaign?1.24:1)*(bulk?2.75:1)));
           bonus=units>=5&&random()<.30?Math.floor(units*(.11+.26*random())):0;
           value=round3(units*product.price*priceShift*(.88+random()*.15));
         }

@@ -4,7 +4,17 @@ An independent, interactive demo for Jordan. NEX Wellness' public five-item skin
 
 - **Public demo code:** `123456`. This browser-only cue is not authentication. No credentials, real customers, employee records, commercial prices, transactions, or private company data are in this repository.
 - Five role perspectives: field representative, sales supervisor, serum portfolio, daily ritual portfolio, and Jordan country manager.
-- Dashboard, opportunities, follow-up priorities, account profile, and product edit. Includes filters, scenarios, complete invoice/return drill-down, Excel export and PWA support.
-- **Sample analytics:** 12,000 deterministic fictional invoice/return lines per year for 2025 and 2026, 480 invented retail accounts and 24 invented representatives. Matches are restricted to the selected role and period; illustrative net trade values are distinct from store list prices.
+- Dashboard, opportunities, follow-up priorities, account profile, and product edit. Includes filters, scenarios, invoice/return drill-down, Excel export and PWA support.
+- **Sample analytics:** 36,000 deterministic fictional invoice/return lines per year for 2025 and 2026, 480 invented retail accounts and 24 invented representatives. Matches are restricted to the selected role and period; illustrative net trade values are distinct from store list prices.
 - Product names, published photos and store price references are credited to the [NEX Wellness public store](https://shop.nexoffic.com/), snapshot supplied December 15, 2026. Confirm prices, availability and asset permissions with the brand before commercial use. Package copy and manufacturer logos have not been redrawn. No ambiguous cleanser volume or efficacy claims are reproduced.
 - Run locally with `python3 -m http.server`; run data tests with `node --test tests/smoke.mjs`.
+
+## Order Studio
+
+Inside the existing NEX demo, open **Orders**. Start with one of the 12 sample cases or make a new trade order. Drafts progress from representative to supervisor, commercial manager, finance, then Order Desk posting. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail.
+
+Only posted sales get added to the dashboard, on the demo reporting date (2026-12-15). Posted orders cannot be revised or posted twice. **View this order in sales** opens its exact movement lines, and the movement XLSX retains the source order reference.
+
+The sandbox uses IndexedDB in this browser and shares updates between same-profile tabs. It is not authenticated, does not synchronize across devices, and sends no orders to a server, customer, or ERP. Only fictional account names and sample trade rates are provided. Do not enter real or confidential information.
+
+Run model tests with `node --test tests/*.mjs`. Use Playwright with Chromium for `tests/browser.cjs` and `tests/orders-browser.cjs`.

@@ -1,6 +1,9 @@
-import {generateDataset} from './data.mjs?v=nex1';
+import {generateDataset} from './data.mjs?v=nex2';
 import {catalog,routine,store} from './brand.mjs?v=1';
-import {createAnalytics} from './analytics.mjs?v=nex1';
+import {createAnalytics} from './analytics.mjs?v=nex2';
+import {createOrderDB} from './order-db.mjs?v=1';
+import {orderRows} from './order-model.mjs?v=1';
+import {buildOrderStudio} from './order-studio.mjs?v=1';
 
 const $=id=>document.getElementById(id);
 const searchKey=value=>String(value??'').toLowerCase().normalize('NFKC').replace(/[\u0640\u064b-\u065f\u0670]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').trim();
@@ -18,6 +21,7 @@ const icons={
  dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  opportunities:'M12 22a10 10 0 1 1 10-10 M8 13l3 3 8-9 M15 3h6v6',
  follow:'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
+ orders:'M6 3h9l3 3v15H6z M14 3v4h4 M9 11h6 M9 15h6',
  catalog:'M3 4h18v15H3z M3 9h18 M12 9v10 M8 14h8',
  customer:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
  filter:'M3 5h18l-7 8v6l-4 2v-8z', arrow:'M4 12h15m-6-6 6 6-6 6'
@@ -28,7 +32,8 @@ const pages=[
  ['opportunities','Sales Opportunities','Opportunities','Spot retail accounts with no positive sales under your current filters.'],
  ['follow','Follow-up Priorities','Follow-up','Turn declines and missed coverage into a field action list.'],
  ['customer','Customer Profile','Customers','Review one retail account, its order history and product mix.'],
- ['catalog','Product Edit','Catalog','The five products behind this NEX Wellness sales demo.']
+ ['catalog','Product Edit','Catalog','The five products behind this NEX Wellness sales demo.'],
+ ['orders','Order Studio','Orders','Local trade orders and stage-by-stage approvals.']
 ];
 const roleSeeds=[
  ['mr','Field Representative','Assigned retail accounts','Leen Nassar'],
@@ -105,6 +110,29 @@ let data, analytics, result, baseResult, role='country', page='dashboard', rank=
 let filters=initial(), filterDraft=null, search='', order='net', ascending=false, prompt=null, saved={};
 let dashboardTab='overview',quickOpen=false,directorySearch='',directoryLimit=directoryPageSize;
 let movementPage=1,movementMonth=0,exporting=false;
+let orderDB, orderStudio, postedKey='';
+function reloadSales(state){
+ const posted=orderRows(state), next=JSON.stringify(posted);
+ if(next===postedKey&&analytics)return;
+ postedKey=next;
+ analytics=createAnalytics({...data,rows:data.rows.concat(posted)});
+}
+async function initOrderStudio(){
+ orderDB=createOrderDB(data,async()=>{
+  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);if(before!==postedKey&&page!=='orders'&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
+ });
+ orderStudio=buildOrderStudio({
+  data,host:$('view'),read:()=>orderDB.read(),
+  async save(command){const update=await orderDB.mutate(command);reloadSales(update.state);return update},
+  showSale(o){
+   saved[role]={...filters,orderRef:''};role='country';resetRank();roleRoute(role);session.set(role);
+   filters={...initial(),customer:o.customerId,orderRef:o.id};
+   dashboardTab='movements';goto('dashboard');
+  }
+ });
+ try{const state=await orderDB.read();reloadSales(state);orderStudio.prime(state)}
+ catch{analytics=createAnalytics(data)}
+}
 const session={get(){try{return sessionStorage.getItem('nex-wellness-demo-role')}catch{}},set(v){try{v?sessionStorage.setItem('nex-wellness-demo-role',v):sessionStorage.removeItem('nex-wellness-demo-role')}catch{}}};
 const roleEntry=()=>data?.roles.find(x=>x.id===role);
 const labelFor=k=>roleEntry()?.label||roleSeeds.find(x=>x[0]===k)?.[1]||k;
@@ -133,7 +161,7 @@ async function enter(id,remember=true){
  try{
   // Paint the welcome scene before the first local dataset calculation.
   await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
-  if(!data){data=generateDataset();analytics=createAnalytics(data)}
+  if(!data){data=generateDataset();await initOrderStudio()}
   refresh();$('shell').hidden=false;if(remember)session.set(role);
   if(!reduced){
    await pauseFor(Math.max(0,1900-(performance.now()-shown)));
@@ -154,7 +182,7 @@ function leave(){
 }
 function refresh({keepScroll=true}={}){
  const before=window.scrollY;
- result=analytics.query(role,filters);
+ if(page!=='orders')result=analytics.query(role,filters);
  if(page==='customer')baseResult=filters.customer?analytics.query(role,{...filters,customer:''}):result;
  navView();render();
  if(keepScroll&&window.scrollY!==before)window.scrollTo(0,before);
@@ -175,6 +203,7 @@ function render(){
  const [,baseTitle,,baseDesc]=pages.find(x=>x[0]===page),w=workspace();
  const title=page==='dashboard'?w.title:baseTitle,desc=page==='dashboard'?w.description:roleCopy[role]?.[page]||baseDesc;
  $('shell').dataset.workspace=role;document.title=`${title} | NEX Wellness Sales`;
+ if(page==='orders'){orderStudio.render();return;}
  if(page==='catalog'){ $('view').innerHTML=catalogPage(); return; }
  const filterCount=facets.filter(k=>filters[k]).length;
  const r=roleEntry();
@@ -184,7 +213,8 @@ function render(){
  <div class="period-switch"><button type="button" data-period="FULL" aria-pressed="${filters.period==='FULL'}">Full year</button></div>
  <span class="date-caption">${E(result.periodLabel||filters.period)}</span><button class="button ghost filter-trigger" data-filters type="button">${icon('filter')} Filters${filterCount?` <b>${filterCount}</b>`:''}</button></div>
  ${inlineFilters()}</div>`;
- $('view').innerHTML=head+({dashboard,opportunities,follow,customer}[page])()+floatingControls();
+ const scope=filters.orderRef?`<div class="nex-order-scope"><span>Sales for internal order <strong>${E(filters.orderRef)}</strong></span><button type="button" class="button ghost" data-clear-order-sale>Clear order filter</button></div>`:'';
+ $('view').innerHTML=head+scope+({dashboard,opportunities,follow,customer}[page])()+floatingControls();
 
 }
 function catalogPage(){
@@ -333,7 +363,7 @@ function salesBreakdown(){
  ].map(([key,kicker,sub,body])=>`<section class="panel insight-panel insight-${key}"><header class="insight-header"><span>${kicker}</span><h2>Net sales by ${key}</h2><p>${sub}</p></header>${body}</section>`).join('');
 }
 function movements(rows=[]){
- return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Retail account</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(money(r.value))}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
+ return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Retail account</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th><th>Source</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(r.orderRef?'JOD '+r.value.toFixed(3):money(r.value))}</td><td>${r.orderRef?'<span class="nw-state nw-posted">'+E(r.orderRef)+'</span>':'Sample sales'}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
 }
 function exportButton(kind){return `<button type="button" class="button excel-export" data-export="${kind}" ${exporting?'disabled':''}><span aria-hidden="true">↧</span> ${exporting?'Preparing Excel…':'Export Excel'}</button>`}
 function movementPanel(title){
@@ -487,7 +517,7 @@ function applyFilters(){
  $('view').querySelector('[data-filters]')?.focus({preventScroll:true});
 }
 $('filter-dialog').addEventListener('close',()=>{filterDraft=null});
-function goto(id){if(!pages.some(x=>x[0]===id))return;page=id;linePage=1;movementPage=1;movementMonth=0;quickOpen=false;search='';order=id==='follow'||id==='opportunities'?'potential':'net';ascending=false;refresh({keepScroll:false});window.scrollTo(0,0);$('view').focus({preventScroll:true})}
+function goto(id){if(id!=='dashboard'&&filters.orderRef)filters=initial();if(!pages.some(x=>x[0]===id))return;page=id;linePage=1;movementPage=1;movementMonth=0;quickOpen=false;search='';order=id==='follow'||id==='opportunities'?'potential':'net';ascending=false;refresh({keepScroll:false});window.scrollTo(0,0);$('view').focus({preventScroll:true})}
 function useScenario(id){
  saved[role]={...filters};
  if(id==='gap'){
@@ -511,13 +541,13 @@ async function exportExcel(kind){
  if(exporting)return;
  const snapshot=result, yr=filters.year, month=kind==='movements'?movementMonth:0, includeBonus=buRole();
  const c=(label,width,kind)=>({label,width,kind});
- const scope=[snapshot.periodLabel,month?monthNames[month-1]+' movements':'',...facets.filter(k=>filters[k]).map(k=>facetNames[k]+': '+(snapshot.facets[k]?.find(x=>x.value===filters[k])?.label||filters[k]))].filter(Boolean).join('  |  ');
+ const scope=[snapshot.periodLabel,month?monthNames[month-1]+' movements':'',...(filters.orderRef?['Order '+filters.orderRef]:[]),...facets.filter(k=>filters[k]).map(k=>facetNames[k]+': '+(snapshot.facets[k]?.find(x=>x.value===filters[k])?.label||filters[k]))].filter(Boolean).join('  |  ');
  let title,columns,rows,total,count;
  if(kind==='movements'){
   const stats=snapshot.movementStats(month);count=stats.count;
   title='Sales Movements';
-  columns=[c('Date',15,'date'),c('Retail account',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money')];
-  rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value]})();
+  columns=[c('Date',15,'date'),c('Retail account',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money'),c('Source / order reference',25)];
+  rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value,r.orderRef||'Sample sales']})();
   total=['TOTAL',null,null,null,stats.units,stats.bonus,...(includeBonus?[stats.units>0?stats.bonus/stats.units:null]:[]),stats.net];
  }else{
   const list=matchingAccountRows(kind==='follow'?snapshot.followUp:snapshot.opportunities);
@@ -609,6 +639,7 @@ document.addEventListener('click',e=>{
  else if(d.drill)dataChange({[d.drill]:d.value});
  else if(d.customer){filters={...filters,customer:d.customer};goto('customer')}
  else if(d.export)void exportExcel(d.export);
+ else if(d.clearOrderSale!==undefined){filters=initial();refresh();}
  else if(d.step){linePage+=Number(d.step);render()}
  else if(d.sort){ascending=order===d.sort?!ascending:d.sort==='label';order=d.sort;linePage=1;render()}
 });

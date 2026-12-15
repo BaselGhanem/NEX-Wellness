@@ -66,9 +66,9 @@ function serializeGroup(x,older) {
 }
 function shortRow(r,customer,product) {
   return {date:r.date,customer:customer.name,customerId:customer.id,product:product.name,productId:product.id,
-    area:customer.area,value:Number(r.value)||0,units:Number(r.units)||0,bonus:Number(r.bonus)||0};
+    area:customer.area,orderRef:r.orderRef||'',value:Number(r.value)||0,units:Number(r.units)||0,bonus:Number(r.bonus)||0};
 }
-function movementOrder(a,b){return b.date.localeCompare(a.date)||Math.abs(b.value)-Math.abs(a.value)||ordinal(a.customerId,b.customerId)||ordinal(a.productId,b.productId);}
+function movementOrder(a,b){return b.date.localeCompare(a.date)||Number(Boolean(b.orderRef))-Number(Boolean(a.orderRef))||Math.abs(b.value)-Math.abs(a.value)||ordinal(a.customerId,b.customerId)||ordinal(a.productId,b.productId);}
 function targetFraction(window,month) {
   if(month < window.first || month > window.last) return 0;
   return month===window.last ? window.lastDay/daysInMonth(window.year,month) : 1;
@@ -94,8 +94,9 @@ export function createAnalytics(data) {
     const role = roles.get(roleId);
     if(!role) throw new RangeError('Unknown demo role');
     const criteria = DIMENSIONS.map(key => filters[key] == null ? '' : String(filters[key]));
+    const orderRef=String(filters.orderRef||'');
     const window = periodFor(data.asOf,years,filters);
-    const key = JSON.stringify([roleId,window.year,window.period,window.month,...criteria]);
+    const key = JSON.stringify([roleId,window.year,window.period,window.month,orderRef,...criteria]);
     if(cachedKey===key && cachedResult) return cachedResult;
     const makeMap = () => new Map();
     const scope = scopeFor(role), scopeReps = new Set(), scopeItems = new Set();
@@ -152,6 +153,7 @@ export function createAnalytics(data) {
     function collect(rs, from, to, current){
       if(!from||!rs)return;
       for(let m=window.first;m<=window.last;m++) for(const row of rs[m]){
+        if(orderRef&&row.orderRef!==orderRef)continue;
         if(!scopeItems.has(row.productId)||!scopeReps.has(row.repId)||row.date < from||row.date > to)continue;
         const p=items.get(row.productId), c=buyers.get(row.customerId), r=reps.get(row.repId);
         if(!p||!c||!r)continue;
