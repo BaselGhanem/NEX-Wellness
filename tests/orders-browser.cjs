@@ -27,13 +27,8 @@ test('local order studio approves, posts, reconciles, and reloads on mobile',asy
   await p.locator('#nw-order-list').waitFor();
  }
  try{
-  await p.goto('http://127.0.0.1:'+server.address().port+'/#team='+encodeURIComponent('First Rep|Second Rep|Third Rep|Fourth Rep|Test Supervisor|Test GM'));
-  assert.equal(new URL(p.url()).hash,'');
-  await p.locator('#open-roles').click();
-  assert.equal(await p.locator('[data-role]').count(),7);
-  assert.match(await p.locator('[data-role=country]').innerText(),/Test GM/);
-  await p.locator('#close-roles').click();
-  await p.locator('#start-showcase').click();
+  await p.goto('http://127.0.0.1:'+server.address().port+'/');
+  await login('country');
   await p.locator('#shell[data-workspace=country]').waitFor();
   await p.locator('#sidebar-nav [data-page=opportunities]').click();
   await shot('opportunities-signature.png');

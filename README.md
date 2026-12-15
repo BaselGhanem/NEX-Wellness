@@ -2,7 +2,7 @@
 
 An independent, interactive demo for Jordan. NEX Wellness' public five-item skincare catalog informs the product edit, imagery, typography and palette. This is not an official NEX Wellness reporting system or shop.
 
-- **Public demo code:** `123456`. This browser-only cue is not authentication. No credentials, real customers, employee records, commercial prices, transactions, or private company data are in this repository.
+- **Single entry:** Open workspace → choose a team profile → Continue. This browser-only selector is not authentication. No credentials, real customers, employee records, commercial prices, transactions, or private company data are in this repository.
 - Seven demo profiles: four Sales Representatives, Commercial Supervisor, GM and Finance Controller.
 - Dashboard, opportunities, follow-up priorities, account profile, and product edit. Includes filters, scenarios, invoice/return drill-down, Excel export and PWA support.
 - **Sample analytics:** 36,000 deterministic fictional invoice/return lines per year for 2025 and 2026, 480 invented pharmacies and four representative demo profiles. Matches are restricted to the selected role and period; illustrative net trade values are distinct from store list prices.
@@ -11,7 +11,7 @@ An independent, interactive demo for Jordan. NEX Wellness' public five-item skin
 
 ## Order Studio
 
-Inside the existing NEX demo, open **Orders**. Use the one-click preview or select a demo role on the entry screen. The representative can make a new order or open their existing sample. Drafts progress from Sales Representative to Commercial Supervisor to GM. Finance Controller is the last reviewer and approves/posts directly. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Change demo roles from the top bar to continue a walkthrough.
+Inside the existing NEX demo, open **Orders**. Choose a team profile from the same workspace entry. The representative can make a new order or open their existing sample. Drafts progress from Sales Representative to Commercial Supervisor to GM. Finance Controller is the last reviewer and approves/posts directly. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Switch profile from the top bar to continue a walkthrough.
 
 Only posted sales get added to the dashboard, on the demo reporting date (2026-12-15). Posted orders cannot be revised or posted twice. **View this order in sales** opens its exact movement lines, and the movement XLSX retains the source order reference.
 
@@ -21,4 +21,4 @@ The sandbox uses IndexedDB in this browser and shares updates between same-profi
 
 Run model tests with `node --test tests/*.mjs`. Use Playwright with Chromium for `tests/browser.cjs` and `tests/orders-browser.cjs`.
 
-The landing cover is intentionally one viewport. Role selection is a separate modal so all seven profiles remain available on small phones. The default public demo shows generic names. Optional browser-session presentation names are provided via a URL fragment, are not placed on GitHub and do not grant access.
+The landing cover is intentionally one viewport. Role selection is a separate modal so all seven profiles remain available on small phones. The named profiles are available from the single public workspace. Profile names are display labels, not authenticated accounts.

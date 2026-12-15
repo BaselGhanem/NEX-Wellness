@@ -1,11 +1,11 @@
-import {generateDataset} from './data.mjs?v=nex3';
+import {generateDataset} from './data.mjs?v=nex4';
 import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex3';
 import {createOrderDB} from './order-db.mjs?v=3';
 import {orderRows} from './order-model.mjs?v=3';
-import {buildOrderStudio} from './order-studio.mjs?v=3';
+import {buildOrderStudio} from './order-studio.mjs?v=4';
 
-import {teamRoles,presentationNames,isRep} from './team.mjs?v=1';
+import {teamRoles,defaultNames,isRep} from './team.mjs?v=2';
 
 const $=id=>document.getElementById(id);
 const searchKey=value=>String(value??'').toLowerCase().normalize('NFKC').replace(/[\u0640\u064b-\u065f\u0670]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').trim();
@@ -34,11 +34,12 @@ const pages=[
  ['opportunities','Sales Opportunities','Gaps','Spot pharmacies with no positive sales under your current filters.'],
  ['follow','Follow-up Priorities','Actions','Turn declines and missed coverage into a field action list.'],
  ['customer','Pharmacy Profile','Pharmacies','Review one pharmacy, its order history and product mix.'],
- ['catalog','Product Edit','Catalog','The five products behind this NEX Wellness sales demo.'],
+ ['catalog','Product Edit','Catalog','The products in the NEX Wellness collection.'],
  ['orders','Order Studio','Orders','Local trade orders and stage-by-stage approvals.']
 ];
-const names=presentationNames();
+const names=defaultNames;
 const roleSeeds=teamRoles(names).map(r=>[r.id,r.label,r.description,r.person]);
+let selectedRole='country';
 const workspaces={
  mr:{title:'My Sales Dashboard',kicker:'MY TERRITORY',description:'Start with your own target, pharmacies and products.',rank:['item','area','customer'],quick:null,locked:['team','supervisor','rep'],tone:'territory'},
  supervisor:{title:'Commercial Supervisor',kicker:'COMMERCIAL TEAM',description:'Track performance, review orders and coach your four representatives.',rank:['rep','area','item','customer'],quick:'rep',locked:['supervisor'],tone:'team'},
@@ -102,7 +103,7 @@ const facetNames={governorate:'Governorate',area:'Area',segment:'Account tier',u
 const facets=Object.keys(facetNames);
 const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const initial=()=>({year:2026,period:'YTD',month:12});
-let data, analytics, result, baseResult, role='country', page='dashboard', rank='item', linePage=1, scenario='';
+let data, analytics, result, baseResult, role='country', page='dashboard', rank='item', linePage=1;
 let filters=initial(), filterDraft=null, search='', order='net', ascending=false, prompt=null, saved={};
 let dashboardTab='overview',quickOpen=false,directorySearch='',directoryLimit=directoryPageSize;
 let movementPage=1,movementMonth=0,exporting=false;
@@ -133,12 +134,18 @@ const session={get(){try{return sessionStorage.getItem('nex-wellness-demo-role')
 const roleEntry=()=>data?.roles.find(x=>x.id===role);
 const labelFor=k=>data?.roles.find(r=>r.id===k)?.label||roleSeeds.find(x=>x[0]===k)?.[1]||k;
 function rolesView(){
- $('roles').innerHTML=roleSeeds.map(([id,name,description,person],i)=>`<button type="button" class="role-card" data-role="${id}" aria-pressed="${id===role}">
-  <span class="role-icon" aria-hidden="true">${icon(i>1?'dashboard':'customer')}</span><span><strong>${E(name)}</strong><small title="${E(description)}">${E(person)}</small></span><span class="role-dot" aria-hidden="true"></span></button>`).join('');
+ const groups=[['FIELD SALES',roleSeeds.filter(([id])=>isRep(id))],['APPROVALS & MANAGEMENT',roleSeeds.filter(([id])=>!isRep(id))]];
+ $('roles').innerHTML=groups.map(([group,profiles])=>`<section class="nx-profile-section" aria-label="${group}"><p class="eyebrow">${group}</p><div class="role-grid" role="group" aria-label="${group}">${profiles.map(([id,label,description,name])=>`<button type="button" class="role-card" data-role="${id}" aria-pressed="${id===selectedRole}">
+  <span class="role-icon" aria-hidden="true">${icon(isRep(id)?'customer':id==='finance'?'orders':'dashboard')}</span><span><strong>${E(name)}</strong><small title="${E(description)}">${E(name===label?description:label)}</small></span><span class="role-dot" aria-hidden="true"></span></button>`).join('')}</div></section>`).join('');
+}
+function openProfiles(){
+ const dialog=$('roles-dialog');
+ if(dialog.open)return;
+ selectedRole=role;rolesView();
+ dialog.showModal();dialog.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
 }
 function navView(){
  for(const [mid,mobile] of [['sidebar-nav',false],['mobile-nav',true]])$(mid).innerHTML=pages.filter(([id])=>canViewPage(id)).map(([id,title,short])=>`<button type="button" class="nav-link" data-page="${id}" ${page===id?'aria-current="page"':''}>${icon(id)}<span>${E(mobile?short:title)}</span></button>`).join('');
- $('open-tour').hidden=operators.has(role);
  const r=roleEntry(),name=r?.person||roleSeeds.find(x=>x[0]===role)?.[3]||labelFor(role);$('side-user').innerHTML=`<div class="side-account"><i>${E(name.split(' ').slice(0,2).map(w=>w[0]).join(''))}</i><div><strong>${E(name)}</strong><small>${E(labelFor(role))}</small></div></div>`;
 
 }
@@ -148,7 +155,9 @@ async function enter(id,remember=true){
  if(!seed||!boot.hidden)return;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  $('gate-error').hidden=true;
- role=id; movementPage=1;movementMonth=0; directorySearch=''; directoryLimit=directoryPageSize; filters={...initial(),...saved[id],orderRef:''};page=operators.has(role)?'orders':'dashboard';dashboardTab='overview';quickOpen=false;resetRank();roleRoute(id);linePage=1;scenario=''; search='';
+ $('export-notice').hidden=true;
+ if(!$('shell').hidden)saved[role]={...filters};
+ role=id; selectedRole=id; movementPage=1;movementMonth=0; directorySearch=''; directoryLimit=directoryPageSize; filters={...initial(),...saved[id],orderRef:''};page=operators.has(role)?'orders':'dashboard';dashboardTab='overview';quickOpen=false;resetRank();roleRoute(id);linePage=1;search='';
  boot.dataset.role=id;
  $('boot-name').textContent=(remember?'Welcome, ':'Welcome back, ')+seed[3];
  $('boot-role').textContent=seed[1];
@@ -161,24 +170,18 @@ async function enter(id,remember=true){
   // Paint the welcome scene before the first local dataset calculation.
   await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
   if(!data){data=generateDataset(names);await initOrderStudio()}
-  refresh();$('shell').hidden=false;if(remember)session.set(role);
+  refresh({keepScroll:false});$('shell').hidden=false;window.scrollTo(0,0);if(remember)session.set(role);
   if(!reduced){
    await pauseFor(Math.max(0,520-(performance.now()-shown)));
    boot.classList.add('is-leaving');
    await pauseFor(150);
   }
  }catch(error){
-  console.error(error);$('shell').hidden=true;$('gate').hidden=false;$('gate-error').hidden=false;$('gate-error').textContent='The demo could not load. Refresh and try again.';
+  console.error(error);$('shell').hidden=true;$('gate').hidden=false;$('gate-error').hidden=false;$('gate-error').textContent='The workspace could not load. Refresh and try again.';
  }finally{
   boot.hidden=true;boot.classList.remove('is-leaving');$('shell').inert=false;
   if(!$('shell').hidden)$('view').focus({preventScroll:true});
  }
-}
-function leave(){
- $('export-notice').hidden=true;
- saved[role]={...filters};session.set(null);roleRoute(null);
- $('shell').hidden=true;$('gate').hidden=false;$('password').value='';$('login-error').hidden=true;rolesView();
- window.scrollTo(0,0);$('roles-dialog').showModal();$('roles').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
 }
 function refresh({keepScroll=true}={}){
  const before=window.scrollY;
@@ -193,11 +196,6 @@ function dataChange(patch){
 function panel(title,sub,content,extra=''){return `<section class="panel"><div class="panel-head"><div><h2>${/^صيدلية /.test(title)?arabicName(title):E(title)}</h2><p>${E(sub)}</p></div>${extra}</div>${content}</section>`}
 function kpi(label,value,sub,variant=''){return `<div class="kpi ${variant}"><span>${E(label)}</span><strong>${E(value)}</strong><small>${E(sub)}</small></div>`}
 function empty(text){return `<div class="empty"><strong>Nothing to show yet</strong><p>${E(text)}</p><button class="button ghost" data-reset type="button">Clear filters</button></div>`}
-const demoScenarios=[
- ['gap','Coverage gap','See which assigned accounts have not purchased'],
- ['growth','2026 vs 2025','Compare matched year-to-date performance'],
- ['target','Target shortfall','Find a field team below plan']
-];
 function render(){
  hideSalesTip();
  const [,baseTitle,,baseDesc]=pages.find(x=>x[0]===page),w=workspace();
@@ -226,7 +224,7 @@ function catalogPage(){
  return `<header class="title-row nex-catalog-intro"><div><span class="eyebrow title-kicker">THE PRODUCT EDIT</span><h1>The skincare collection.</h1><p>Five items from the public NEX Wellness catalog. Store prices are a reference snapshot, not the synthetic trade prices behind the dashboard.</p></div><a class="button ghost" href="${E(store)}" target="_blank" rel="noopener noreferrer">Visit official store ↗</a></header>
  <nav class="nex-ritual" aria-label="NEX Wellness routine">${routine.map(([id,label],i)=>`<a href="${E(catalog.find(p=>p.id===id).url)}" target="_blank" rel="noopener noreferrer"><small>0${i+1}</small><strong>${label}</strong></a>`).join('')}</nav>
  <section class="nex-catalog-grid" aria-label="Five NEX Wellness products">${links}</section>
- <p class="nex-source-note">Catalog and imagery: <a href="${E(store)}" target="_blank" rel="noopener noreferrer">NEX Wellness</a>. Reference snapshot: December 15, 2026. Independent demo, not a live company reporting system.</p>`;
+ <p class="nex-source-note">Catalog and imagery: <a href="${E(store)}" target="_blank" rel="noopener noreferrer">NEX Wellness</a>. Reference snapshot: December 15, 2026. Commercial reports use sample data.</p>`;
 }
 function showHeroProduct(id){
  const product=catalog.find(item=>item.id===id)||catalog[0];
@@ -240,9 +238,6 @@ function showHeroProduct(id){
 }
 $('hero-products').innerHTML=catalog.map((p,i)=>`<button type="button" data-hero-product="${p.id}" aria-label="${E(p.short)}" aria-pressed="false"><span style="--swatch:${p.accent}"></span><small>0${i+1}</small><strong>${E(p.short.replace(' Serum','').replace('Hyaluronic ',''))}</strong></button>`).join('');
 showHeroProduct('glow');
-function scenarios(){
- return `<div class="tour-grid">${demoScenarios.map(([id,title,desc],i)=>`<button type="button" class="tour-choice" data-scenario="${id}"><span class="tour-index">0${i+1}</span><span><strong>${E(title)}</strong><small>${E(desc)}</small></span>${icon('arrow')}</button>`).join('')}</div>`;
-}
 const dashboardTabs=[['overview','Overview'],['charts','Charts'],['analysis','Role analysis'],['movements','Movements']];
 function dashboard(){
  const tabs=`<nav class="dashboard-tabs" aria-label="Dashboard sections">${dashboardTabs.map(([id,title])=>`<button type="button" data-tab="${id}" aria-pressed="${dashboardTab===id}">${title}</button>`).join('')}</nav>`;
@@ -521,18 +516,6 @@ function applyFilters(){
 }
 $('filter-dialog').addEventListener('close',()=>{filterDraft=null});
 function goto(id){if(!canViewPage(id))return;if(id!=='dashboard'&&filters.orderRef)filters=initial();if(!pages.some(x=>x[0]===id))return;$('export-notice').hidden=true;page=id;linePage=1;movementPage=1;movementMonth=0;quickOpen=false;search='';order=id==='follow'||id==='opportunities'?'potential':'net';ascending=false;refresh({keepScroll:false});window.scrollTo(0,0);$('view').focus({preventScroll:true})}
-function useScenario(id){
- if(operators.has(role))return;
- saved[role]={...filters};
- filters=initial();
- if(id==='gap'){
-   if(role==='mr'||role==='supervisor'||role==='country')filters.area='Gardens';
-   page='opportunities';order='potential';
- }else if(id==='growth'){page='dashboard';rank='item'}
- else {if(role==='country')filters.team='Southern Territory';page='follow';order='potential'}
- scenario=id;dashboardTab='overview';quickOpen=false;resetRank();search='';linePage=1;ascending=false;refresh({keepScroll:false});window.scrollTo(0,0);
- $('live-status').textContent=`Loaded scenario: ${demoScenarios.find(x=>x[0]===id)?.[1]||''}.`;
-}
 let exportNoticeTimer;
 function exportNotice(text,error=false){
  const toast=$('export-notice');
@@ -565,7 +548,7 @@ async function exportExcel(kind){
  for(const b of buttons()){b.disabled=true;b.textContent='Preparing Excel…'}
  try{
   const {buildWorkbook}=await import('./xlsx.mjs?v=1');
-  const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows  ·  Demo`,columns,rows,total});
+  const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows  ·  Sample data`,columns,rows,total});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
   a.href=url;a.download=`nex-wellness-${kind}-${yr}${month?`-${String(month).padStart(2,'0')}`:''}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   exportNotice(`Excel ready · ${units(count)} rows`);
@@ -612,15 +595,14 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
  if(d.heroProduct){showHeroProduct(d.heroProduct);return}
- if(b.id==='open-roles'){$('roles-dialog').showModal();return}
+ if(b.id==='open-roles'||b.id==='switch-role'){openProfiles();return}
  if(b.id==='close-roles'){$('roles-dialog').close();return}
- if(b.id==='start-showcase'){void enter('country');return}
- if(b.id==='fill-demo-code'){$('password').value='123456';$('password').focus();return}
- if(d.role){role=d.role; rolesView();$('roles').querySelector(`[data-role="${role}"]`)?.focus();return}
- if(b.id==='switch-role'){leave();return}
- if(b.id==='open-tour'){$('tour-body').innerHTML=scenarios();$('tour-dialog').showModal();return}
- if(d.tourClose!==undefined){$('tour-dialog').close();return}
- if(b.id==='install-gate'||b.id==='install-app'){void install();return}
+ if(d.role&&roleSeeds.some(([id])=>id===d.role)){
+   selectedRole=d.role;
+   $('roles').querySelectorAll('[data-role]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.role===selectedRole)));
+   return;
+ }
+ if(b.id==='install-app'){void install();return}
  if(d.installClose!==undefined){$('install-dialog').close();return}
  if(d.close!==undefined){$('filter-dialog').close();return}
  if(d.filterReset!==undefined&&filterDraft){filterDraft=periodOnly(filterDraft);filterView();return}
@@ -635,7 +617,6 @@ document.addEventListener('click',e=>{
  if(d.movementPage!==undefined){setMovementPage(Number(d.movementPage));return}
  if(d.page)goto(d.page);
  else if(d.period){dataChange({period:d.period});$('view').querySelector(`[data-period="${d.period}"]`)?.focus({preventScroll:true})}
- else if(d.scenario){$('tour-dialog').close();useScenario(d.scenario)}
  else if(d.tab){dashboardTab=d.tab;render();$('view').querySelector(`[data-tab="${dashboardTab}"]`)?.focus({preventScroll:true})}
  else if(d.quickToggle!==undefined){quickOpen=!quickOpen;render();$('view').querySelector('[data-quick-toggle]')?.focus({preventScroll:true})}
  else if(d.filters!==undefined)openFilters();
@@ -703,18 +684,20 @@ document.addEventListener('input',e=>{
   if(pos!=null)try{next?.setSelectionRange(pos,pos)}catch{}
  }
 });
-$('login').addEventListener('submit',e=>{
+$('select-profile').addEventListener('submit',e=>{
  e.preventDefault();
- if($('password').value.trim()&&$('password').value.trim()!=='123456'){const msg=$('login-error');msg.hidden=false;msg.textContent='Incorrect demo passcode. Please try again.';$('password').focus();return}
- $('login-error').hidden=true;void enter(role);
+ if(!$('roles-dialog').open)return;
+ if(!$('shell').hidden&&selectedRole===role){$('roles-dialog').close();return;}
+ void enter(selectedRole);
 });
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-function installVisibility(){for(const id of ['install-gate','install-app'])$(id).hidden=standalone()}
+function installVisibility(){$('install-app').hidden=standalone()}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;installVisibility()});
-window.addEventListener('appinstalled',()=>{prompt=null;for(const id of ['install-gate','install-app'])$(id).hidden=true;$('live-status').textContent='App installed.'});
+window.addEventListener('appinstalled',()=>{prompt=null;$('install-app').hidden=true;$('live-status').textContent='App installed.'});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 const requested=new URLSearchParams(location.search).get('role');
 if(roleSeeds.some(x=>x[0]===requested))role=requested;
+selectedRole=role;
 rolesView();installVisibility();
 const existing=session.get();if(roleSeeds.some(x=>x[0]===existing)&&requested===existing)void enter(existing,false);
 

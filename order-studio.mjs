@@ -1,5 +1,5 @@
 import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers} from './order-model.mjs?v=3';
-import {isRep} from './team.mjs?v=1';
+import {isRep} from './team.mjs?v=2';
 import {catalog} from './brand.mjs?v=1';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=f=>new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3}).format(f/1000);
@@ -22,7 +22,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  }
  function header(){
   const rows=visible(), waiting=rows.filter(o=>['supervisor','commercial','finance'].includes(o.status)), posted=rows.filter(o=>o.status==='posted');
-  return `<header class="nw-head"><div><div class="eyebrow">NEX WELLNESS / INTERNAL DEMO</div><h1>Order studio<span>.</span></h1><p>Create a trade order, see who needs to approve it, and post cleared orders to sales.</p></div><div class="nw-seal"><span>ORDERS TO SALES</span><strong>One workflow.</strong><small>Local demo · no orders sent</small></div></header>
+  return `<header class="nw-head"><div><div class="eyebrow">NEX WELLNESS / COMMERCIAL OPERATIONS</div><h1>Order studio<span>.</span></h1><p>Create a trade order, see who needs to approve it, and post cleared orders to sales.</p></div><div class="nw-seal"><span>ORDERS TO SALES</span><strong>One workflow.</strong><small>Approvals and sales posting</small></div></header>
   <section class="nw-metrics" aria-label="Order overview">
    <div><span>In approval</span><strong>${waiting.length}</strong><small>Across the review stages</small></div>
    <div><span>With Finance</span><strong>${waiting.filter(o=>o.status==='finance').length}</strong><small>Ready for final review</small></div>
@@ -75,7 +75,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  }
  function formView(){
   const c=customers.get(form.customerId);
-  return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Demo trade prices only. No invoice or customer notification is sent.</p></div>${button('cancel','Cancel')}</div>
+  return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Trade prices are sample values. No invoice or pharmacy notification is sent.</p></div>${button('cancel','Cancel')}</div>
    <label class="nw-field"><span>Pharmacy</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Try Gardens or NX-0006" value="${esc(form.lookup)}"></label>
    ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${c.id} · ${esc(c.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
    <div class="nw-products">${data.products.map(p=>{const brand=catalog.find(x=>x.id===p.id);return `<label class="nw-product"><img alt="" src="${esc(brand.card)}"><span><strong>${esc(brand.short)}</strong><small>${money(Math.round(p.price*1000))} / unit</small></span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(brand.short)} units" data-nw-qty="${p.id}" value="${esc(form.qty[p.id]||'')}" placeholder="0"></label>`}).join('')}</div>
@@ -86,7 +86,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  function draw(){
   host.innerHTML='<div class="nw-studio">'+header()+(!state?'<div class="nw-paper nw-empty">'+(problem?'Local order storage is unavailable. '+button('retry','Retry'):'Opening the local order sandbox…')+'</div>':
    '<p id="nw-feedback" class="nw-feedback" role="'+(problem?'alert':'status')+'" '+(!problem&&!info?'hidden':'')+'>'+esc(problem||info)+'</p>'+
-   (mode==='form'?formView():mode==='detail'&&current()?detail(current()):list()))+'<p class="nw-local">Demo only. Orders are stored on this browser, not sent to NEX Wellness or shared with other devices.</p></div>';
+   (mode==='form'?formView():mode==='detail'&&current()?detail(current()):list()))+'<p class="nw-local">Sample records · Changes are saved on this browser only.</p></div>';
  }
  async function load({redraw=true}={}){
   const token=++refreshToken;

@@ -1,4 +1,4 @@
-import {consolidateTeam} from './team.mjs?v=1';
+import {consolidateTeam} from './team.mjs?v=2';
 import { catalog } from './brand.mjs?v=1';
 
 /** Independent sample data. Only the public item identities are real. */

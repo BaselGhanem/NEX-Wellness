@@ -1,23 +1,7 @@
-// The public demo has generic labels. Presentation names may be supplied in
-// the URL fragment; this file, GitHub Pages and analytics get no roster payload.
+// Client-facing demonstration profiles. No credentials or contact details.
 export const repRoles=['mr','rep2','rep3','rep4'];
 export const isRep=id=>repRoles.includes(id);
-export const defaultNames=['Rep 01','Rep 02','Rep 03','Rep 04','Commercial Supervisor','General Manager'];
-export const cleanRoster=value=>Array.isArray(value)&&value.length===6&&value.every(x=>typeof x==='string'&&/^[\p{L}\p{M} .’'-]{2,45}$/u.test(x.trim()))?value.map(x=>x.trim()):null;
-export function presentationNames(){
- const key='nex-team-preview';
- const hash=new URLSearchParams(location.hash.slice(1));
- if(hash.has('team')){
-  const incoming=cleanRoster(hash.get('team').split('|'));
-  // Clear the fragment without navigation, even if the preset is malformed.
-  hash.delete('team');const url=new URL(location.href);
-  url.hash=hash.size?hash.toString():'';
-  history.replaceState(null,'',url);
-  try{if(incoming)sessionStorage.setItem(key,JSON.stringify(incoming));else sessionStorage.removeItem(key)}catch{}
-  return incoming||defaultNames;
- }
- try{return cleanRoster(JSON.parse(sessionStorage.getItem(key)))||defaultNames}catch{return defaultNames}
-}
+export const defaultNames=['Zaid Yaghmour','Aseel Morad','Waleed abu oun','Layan Haddad','Maha Mahroos','Batool Alkhawaldeh'];
 export function teamRoles(names=defaultNames){
  return [
  ...repRoles.map((id,i)=>({id,label:'Sales Representative',person:names[i],repId:'NE-0'+(i+1),description:'Your assigned pharmacies and orders.'})),
