@@ -187,10 +187,12 @@ async function enter(id,remember=true){
  boot.dataset.role=id;
  $('boot-name').textContent=(remember?'Welcome, ':'Welcome back, ')+seed[3];
  $('boot-role').textContent=seed[1];
- const shown=performance.now();
+ const minSceneMs=reduced?0:remember?2650:900;
+ boot.style.setProperty('--boot-scene', minSceneMs+'ms');
  boot.classList.remove('is-leaving');
  if($('roles-dialog').open)$('roles-dialog').close();
  boot.hidden=false;$('gate').hidden=true;$('shell').inert=true;
+ const shown=performance.now();
  delete document.documentElement.dataset.resume;
  try{
   // Paint the welcome scene before the first local dataset calculation.
@@ -198,9 +200,9 @@ async function enter(id,remember=true){
   if(!data){data=generateDataset(names);await initOrderStudio()}
   refresh({keepScroll:false});$('shell').hidden=false;window.scrollTo(0,0);if(remember)session.set(role);
   if(!reduced){
-   await pauseFor(Math.max(0,520-(performance.now()-shown)));
+   await pauseFor(Math.max(0,minSceneMs-(performance.now()-shown)));
    boot.classList.add('is-leaving');
-   await pauseFor(150);
+   await pauseFor(230);
   }
  }catch(error){
   console.error(error);$('shell').hidden=true;$('gate').hidden=false;$('gate-error').hidden=false;$('gate-error').textContent='The workspace could not load. Refresh and try again.';

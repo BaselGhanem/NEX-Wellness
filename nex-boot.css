@@ -1,0 +1,87 @@
+/* Opening title sequence, scoped to the workspace entry screen. */
+.boot {
+ --boot-ink:#fff0e9; --boot-accent:#ffab93; --boot-scene:2650ms;
+ display:grid; place-content:center; padding: clamp(20px,5vw,70px); text-align:left;
+ color:var(--boot-ink); background:
+ radial-gradient(ellipse at 76% 49%,#652d3f 0%,transparent 60%),
+ linear-gradient(146deg,#28131e,#160d16 72%);
+ transition:opacity 230ms cubic-bezier(.32,0,.55,1);
+}
+.boot[hidden]{display:none}
+.boot.is-leaving{opacity:0}
+.boot[data-role=country]{--boot-accent:#ffd09c}
+.boot[data-role=supervisor]{--boot-accent:#ffb190}
+.boot[data-role=finance]{--boot-accent:#e9c6ea}
+.nx-boot-grain{
+ position:absolute;z-index:-1;inset:clamp(11px,2.4vw,29px);border:1px solid #efb3a138;
+ background:repeating-linear-gradient(0deg,#ffdad203 0 1px,transparent 1px 5px);pointer-events:none;
+}
+.nx-boot-slate,.nx-boot-foot{
+ position:absolute;left:clamp(27px,5.5vw,78px);display:flex;align-items:center;gap:10px;
+ font-weight:800;font-size:clamp(.53rem,1.2vw,.66rem);letter-spacing:.22em;color:#ebc9c3;
+}
+.nx-boot-slate{top:clamp(23px,5vh,55px)}
+.nx-boot-slate b,.nx-boot-foot i{display:block;height:1px;width:16px;background:var(--boot-accent)}
+.nx-boot-foot{bottom:clamp(23px,5vh,55px);opacity:.85}
+.nx-boot-foot i{width:8px}
+.boot .boot-stage{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);align-items:center;
+ justify-items:stretch;gap:clamp(22px,5vw,76px);width:min(84vw,960px);padding:0;
+}
+.nx-boot-art{
+ grid-column:2;grid-row:1;position:relative;display:grid;place-items:center;aspect-ratio:4/3;isolation:isolate;
+ border:1px solid #ffd6bf28;border-radius:8px;overflow:hidden;
+ background:radial-gradient(ellipse at 52% 48%,#a45560aa,#52263430 60%,#1e0c1b66 100%);
+ animation:nx-boot-frame min(650ms,var(--boot-scene)) cubic-bezier(.14,.72,.28,1) both;
+}
+.nx-boot-gridlines{
+ position:absolute;inset:0;z-index:-1;opacity:.5;
+ background:linear-gradient(90deg,transparent 49.8%,#ffc8ac36 50%,transparent 50.2%),
+ linear-gradient(transparent 49.8%,#ffc8ac36 50%,transparent 50.2%);
+ background-size:36px 36px;mask-image:radial-gradient(ellipse,#000,transparent 75%);
+}
+.nx-boot-trace{position:absolute;width:100%;height:100%;stroke:var(--boot-accent);color:var(--boot-accent)}
+.nx-boot-trace ellipse{stroke-opacity:.46;stroke-width:.85}
+.nx-boot-trace path{stroke-width:1.5;stroke-dasharray:1;animation:nx-boot-draw min(1500ms,var(--boot-scene)) .12s cubic-bezier(.33,.08,.16,1) both}
+.nx-boot-trace circle{fill:currentColor;filter:drop-shadow(0 0 8px currentColor);animation:nx-boot-copy .52s .45s both}
+.nx-boot-mark{
+ position:relative;display:grid;place-items:center;width:28%;aspect-ratio:1;border:1px solid #ffc9b37a;border-radius:29%;
+ background:linear-gradient(155deg,#562f35,#251521);box-shadow:0 0 55px #ff9b7c36,0 18px 35px #12050d90;
+ overflow:hidden;animation:nx-boot-mark-in min(900ms,var(--boot-scene)) cubic-bezier(.14,.72,.28,1) both;
+}
+.boot .nx-boot-mark img{width:92%;height:auto;display:block}
+.nx-boot-mark::after{
+ content:"";pointer-events:none;position:absolute;inset:-40% -60%;
+ background:linear-gradient(110deg,transparent 43%,#ffdcc242 50%,transparent 57%);
+ transform:translateX(65%);animation:nx-boot-glint 1.38s .25s ease-out both;
+}
+.nx-boot-artcap{position:absolute;right:12px;bottom:11px;color:#eac5c2;font-size:.55rem;letter-spacing:.2em;font-weight:800}
+.nx-boot-copy{
+ grid-column:1;grid-row:1;display:grid;justify-items:start;align-content:center;gap:10px;
+ animation:nx-boot-copy .62s .12s cubic-bezier(.17,.76,.28,1) both;
+}
+.nx-boot-kicker{color:var(--boot-accent);font-size:clamp(.56rem,1.4vw,.72rem);letter-spacing:.19em;font-weight:800}
+.boot #boot-name{color:var(--boot-ink);font-size:clamp(2rem,5.6vw,4.45rem);line-height:1.03;letter-spacing:-.06em;text-wrap:balance;overflow-wrap:anywhere}
+.boot #boot-role{color:#f1c9be;background:#ffc4b00a;border:1px solid #ffc4b04d;font-size:clamp(.66rem,1.4vw,.82rem);margin-top:3px}
+.nx-boot-progress{height:2px;width:min(100%,180px);background:#ffdcd134;margin-top:clamp(10px,4vh,30px);overflow:hidden}
+.nx-boot-progress i{display:block;width:100%;height:100%;transform-origin:left;background:linear-gradient(90deg,#b64f52,var(--boot-accent),#ffe8ca);animation:nx-boot-drawbar var(--boot-scene) cubic-bezier(.13,.53,.39,1) both}
+.nx-boot-status{font-size:.68rem;color:#ecc9bf;letter-spacing:.03em}
+@keyframes nx-boot-frame{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+@keyframes nx-boot-mark-in{from{opacity:0;transform:scale(.75) rotate(-8deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes nx-boot-copy{from{opacity:0;transform:translateY(11px)}to{opacity:1;transform:translateY(0)}}
+@keyframes nx-boot-glint{from{transform:translateX(-65%)}to{transform:translateX(65%)}}
+@keyframes nx-boot-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes nx-boot-drawbar{from{transform:scaleX(.08)}to{transform:scaleX(.94)}}
+@media(max-width:650px) and (min-height:440px){
+ .boot .boot-stage{width:min(79vw,360px);grid-template-columns:1fr;gap:clamp(17px,4vh,30px)}
+ .nx-boot-art{grid-column:1;grid-row:1;width:min(100%,36vh);justify-self:center}
+ .nx-boot-copy{grid-column:1;grid-row:2;justify-items:center;text-align:center}
+ .boot #boot-name{font-size:clamp(1.9rem,8.5vw,3rem)}
+}
+@media(max-height:439px){
+ .boot .boot-stage{width:min(84vw,740px);gap:17px}
+ .nx-boot-art{width:min(100%,42vh);justify-self:center}
+ .boot #boot-name{font-size:clamp(1.05rem,5vw,2.4rem)}
+ .nx-boot-copy{gap:5px}.nx-boot-progress{margin-top:7px}
+}
+@media(prefers-reduced-motion:reduce){.nx-boot-progress i{transform:scaleX(.38)}}

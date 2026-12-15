@@ -17,7 +17,7 @@ try {
 } catch {}
 </script>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/nex-icon-192.png"><link rel="apple-touch-icon" href="./assets/nex-icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=nex2"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=4"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=2"><link rel="stylesheet" href="./nex-cinematic.css?v=1"><link rel="stylesheet" href="./nex-controls.css?v=1"><script type="module" src="./app.mjs?v=nex9"></script>
+<link rel="stylesheet" href="./styles.css?v=nex2"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=4"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=2"><link rel="stylesheet" href="./nex-cinematic.css?v=1"><link rel="stylesheet" href="./nex-controls.css?v=1"><link rel="stylesheet" href="./nex-boot.css?v=1"><script type="module" src="./app.mjs?v=nex10"></script>
 </head><body>
 <main class="gate nx-cinema" id="gate" aria-labelledby="nx-launch-title">
  <header class="nx-launch-head">
@@ -58,27 +58,29 @@ try {
 <div id="roles"></div>
   <form id="select-profile"><button type="submit" id="enter" class="button primary">Continue to workspace <span aria-hidden="true">→</span></button></form></dialog>
 <div class="boot" id="boot" role="status" aria-live="polite" hidden>
- <div class="boot-grid" aria-hidden="true"></div>
+ <div class="nx-boot-grain" aria-hidden="true"></div>
+ <span class="nx-boot-slate" aria-hidden="true">NEX WELLNESS <b></b> COMMERCIAL</span>
  <div class="boot-stage">
-  <div class="boot-reveal" aria-hidden="true">
-   <svg class="boot-orbits" viewBox="0 0 360 190" fill="none">
-    <ellipse cx="180" cy="95" rx="162" ry="61" transform="rotate(-12 180 95)" />
-    <ellipse cx="180" cy="95" rx="153" ry="67" transform="rotate(15 180 95)" />
-    <path class="boot-gold-line" d="M28 105c31-63 171-91 271-58" />
-    <circle class="boot-star boot-star-one" cx="317" cy="50" r="3" />
-    <circle class="boot-star boot-star-two" cx="50" cy="129" r="2.5" />
-    <circle class="boot-star boot-star-three" cx="231" cy="161" r="2" />
+  <div class="nx-boot-art" aria-hidden="true">
+   <div class="nx-boot-gridlines"></div>
+   <svg class="nx-boot-trace" viewBox="0 0 440 330" fill="none">
+    <ellipse cx="220" cy="165" rx="190" ry="90" transform="rotate(-24 220 165)"/>
+    <ellipse cx="220" cy="165" rx="170" ry="74" transform="rotate(29 220 165)"/>
+    <path pathLength="1" d="M42 236c27 17 103 9 177-22 100-43 177-107 178-143"/>
+    <circle cx="397" cy="71" r="3"/>
    </svg>
-   <div class="boot-logo"><img width="165" height="60" src="./assets/nex-mark.svg" alt=""></div>
+   <div class="nx-boot-mark"><img width="104" height="104" src="./assets/nex-mark.svg" alt=""></div>
+   <span class="nx-boot-artcap">NEX / JORDAN</span>
   </div>
-  <div class="boot-copy">
-   <div class="boot-eyebrow">NEX WELLNESS <i aria-hidden="true"></i> SALES WORKSPACE</div>
+  <div class="nx-boot-copy">
+   <span class="nx-boot-kicker">THE COMMERCIAL WORKSPACE</span>
    <strong id="boot-name">Welcome</strong>
-   <span id="boot-role" class="boot-role"></span>
+   <span id="boot-role"></span>
+   <div class="nx-boot-progress" aria-hidden="true"><i></i></div>
+   <span class="nx-boot-status">Preparing your workspace</span>
   </div>
-  <div class="boot-track" aria-hidden="true"><i></i></div>
-  <span class="boot-note">Preparing your dashboard</span>
  </div>
+ <span class="nx-boot-foot" aria-hidden="true">PHARMACIES <i></i> SALES <i></i> ORDERS</span>
 </div>
 <div class="shell" id="shell" hidden>
  <aside class="sidebar"><div class="brand"><img src="./assets/nex-mark.svg" alt="NEX Wellness"><span>NEX<br>WELLNESS</span></div>
