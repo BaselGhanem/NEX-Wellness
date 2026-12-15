@@ -17,7 +17,7 @@ try {
 } catch {}
 </script>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/nex-icon-192.png"><link rel="apple-touch-icon" href="./assets/nex-icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=nex1"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=3"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=1"><link rel="stylesheet" href="./nex-cinematic.css?v=1"><script type="module" src="./app.mjs?v=nex7"></script>
+<link rel="stylesheet" href="./styles.css?v=nex1"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=3"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=1"><link rel="stylesheet" href="./nex-cinematic.css?v=1"><link rel="stylesheet" href="./nex-controls.css?v=1"><script type="module" src="./app.mjs?v=nex8"></script>
 </head><body>
 <main class="gate nx-cinema" id="gate" aria-labelledby="nx-launch-title">
  <header class="nx-launch-head">
@@ -35,7 +35,7 @@ try {
   <p id="gate-error" class="auth-warning" role="alert" hidden></p>
  </div>
  </div>
- <section class="nx-launch-stage" aria-label="NEX Wellness collection">
+ <section class="nx-launch-stage" aria-roledescription="carousel" aria-label="NEX Wellness collection">
   <div class="nx-stage-art">
    <svg class="nx-stage-orbits" viewBox="0 0 800 590" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><linearGradient id="nx-orbit-ink" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#f2ae9b" stop-opacity=".68"/><stop offset=".48" stop-color="#f2ae9b" stop-opacity=".09"/><stop offset="1" stop-color="#f2ae9b" stop-opacity=".55"/></linearGradient></defs>
@@ -47,10 +47,10 @@ try {
    </svg>
    <span class="nx-stage-label"><i aria-hidden="true"></i> THE NEX COLLECTION</span>
    <figure class="nex-hero-product"><div class="nex-hero-media"><img id="hero-product-image" alt="Collagen Firming Serum" width="720" height="720" src="./assets/nex/firm-hero.webp" referrerpolicy="no-referrer" fetchpriority="high"></div>
-    <figcaption class="nx-stage-caption" aria-live="polite"><span id="hero-product-category">Serums · 32 mL</span><strong id="hero-product-name">Collagen Firming Serum</strong></figcaption></figure>
+    <figcaption class="nx-stage-caption" aria-live="off"><span id="hero-product-category">Serums · 32 mL</span><strong id="hero-product-name">Collagen Firming Serum</strong></figcaption></figure>
    <span class="nx-stage-frame" aria-hidden="true"><span id="nx-edition-index">02</span><small>/ 05</small></span>
   </div>
-  <div class="nx-product-dock"><span class="nx-dock-label">EXPLORE<br>THE COLLECTION</span><div id="hero-products" class="hero-products" role="group" aria-label="Featured NEX Wellness products"></div></div>
+  <div class="nx-product-dock"><span class="nx-dock-label">EXPLORE<br>THE COLLECTION</span><div id="hero-products" class="hero-products" role="group" aria-label="Featured NEX Wellness products"></div><button id="nx-carousel-toggle" class="nx-carousel-toggle" type="button" data-playing="false" aria-label="Play automatic rotation"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="nx-pause" d="M9 5v14m6-14v14"/><path class="nx-play" d="m9 5 11 7-11 7z"/></svg></button></div>
  </section>
  <footer class="nx-launch-foot"><span><b>01</b> SALES</span><span><b>02</b> APPROVALS</span><span><b>03</b> PHARMACIES</span><span class="nx-launch-disclosure">SAMPLE DATA</span></footer>
 </main>

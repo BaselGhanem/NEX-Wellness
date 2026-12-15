@@ -22,7 +22,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  }
  function header(){
   const rows=visible(), waiting=rows.filter(o=>['supervisor','commercial','finance'].includes(o.status)), posted=rows.filter(o=>o.status==='posted');
-  return `<header class="nw-head"><div><div class="eyebrow">NEX WELLNESS / COMMERCIAL OPERATIONS</div><h1>Order studio<span>.</span></h1><p>Create a trade order, see who needs to approve it, and post cleared orders to sales.</p></div><div class="nw-seal"><span>ORDERS TO SALES</span><strong>One workflow.</strong><small>Approvals and sales posting</small></div></header>
+  return `<header class="nw-head"><div><div class="eyebrow">NEX WELLNESS / COMMERCIAL OPERATIONS</div><h1>Orders</h1><p>Create a trade order, see who needs to approve it, and post cleared orders to sales.</p></div><div class="nw-seal"><span>ORDERS TO SALES</span><strong>One workflow.</strong><small>Approvals and sales posting</small></div></header>
   <section class="nw-metrics" aria-label="Order overview">
    <div><span>In approval</span><strong>${waiting.length}</strong><small>Across the review stages</small></div>
    <div><span>With Finance</span><strong>${waiting.filter(o=>o.status==='finance').length}</strong><small>Ready for final review</small></div>

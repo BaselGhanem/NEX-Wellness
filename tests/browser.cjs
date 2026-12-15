@@ -52,6 +52,7 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   assert.equal(await page.locator('#start-showcase,#password,#open-tour').count(),0);
   await page.locator('#open-roles').click();
   assert.equal(await page.locator('#roles-dialog [data-role]').count(),7);
+  await shot('roles-list-desktop.png');
   assert.match(await page.locator('[data-role=country]').innerText(),/Batool Alkhawaldeh/);
   assert.match(await page.locator('[data-role=supervisor]').innerText(),/Maha Mahroos/);
   await signIn('country');

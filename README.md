@@ -9,7 +9,7 @@ An independent, interactive demo for Jordan. NEX Wellness' public five-item skin
 - Product names, published photos and store price references are credited to the [NEX Wellness public store](https://shop.nexoffic.com/), snapshot supplied December 15, 2026. Confirm prices, availability and asset permissions with the brand before commercial use. Package copy and manufacturer logos have not been redrawn. No ambiguous cleanser volume or efficacy claims are reproduced.
 - Run locally with `python3 -m http.server`; run data tests with `node --test tests/smoke.mjs`.
 
-## Order Studio
+## Orders
 
 Inside the existing NEX demo, open **Orders**. Choose a team profile from the same workspace entry. The representative can make a new order or open their existing sample. Drafts progress from Sales Representative to Commercial Supervisor to GM. Finance Controller is the last reviewer and approves/posts directly. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Switch profile from the top bar to continue a walkthrough.
 
@@ -26,3 +26,7 @@ The landing cover is intentionally one viewport. Role selection is a separate mo
 The toolbar bell opens role-scoped order notifications. Read state persists locally and does not approve, reject or post anything. Approval alerts open the exact order. The phone layout uses touch navigation, cards and bottom sheets rather than scaled desktop tables.
 
 The viewport-fitted cover animates the product scene and headlines, with a reduced-motion fallback. Demo pharmacy names use a Jordanian-style full name and their Arabic locality, while preserving the same IDs and transaction ownership.
+
+The collection advances automatically on the landing with a pause control. It stays still in the background, during profile selection, and by default when reduced motion is enabled.
+
+Changing sales filters animates the displayed KPI totals briefly. Reduced motion switches directly to the final values; analytics and Excel exports are unaffected.

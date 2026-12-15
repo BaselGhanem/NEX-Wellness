@@ -1,0 +1,27 @@
+/* Roles, sidebar rhythm and carousel controls. */
+.sidebar .side-caption{margin-block:14px 1px;padding-inline:8px;line-height:1.4}
+.sidebar #sidebar-nav{margin-top:5px}
+.nx-profile-section--sales .role-grid{grid-template-columns:minmax(0,1fr);gap:6px}
+#roles-dialog .role-card{grid-template-columns:37px minmax(0,1fr) 11px;gap:8px;border-radius:11px}
+#roles-dialog .nx-role-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#fae8df;color:#954531}
+#roles-dialog .nx-role-icon svg{width:19px;height:19px;stroke:currentColor}
+#roles-dialog .nx-role-supervisor{background:#f7ebd7;color:#80521f}
+#roles-dialog .nx-role-country{background:#efe3f1;color:#694173}
+#roles-dialog .nx-role-finance{background:#dfefe8;color:#2d654f}
+#roles-dialog .role-card[aria-pressed=true]{background:#fae8e0;border-color:#b87765;box-shadow:0 0 0 1px #ad655633 inset}
+#roles-dialog .role-card:hover{background:#f9efea}
+#roles-dialog .role-card strong{font-size:.82rem}
+#roles-dialog .role-card .role-dot{width:8px;height:8px}
+#roles-dialog .nx-profile-section{margin-block:6px 11px}
+#roles-dialog .nx-profile-section>.eyebrow{margin-bottom:6px}
+.nx-carousel-toggle{flex:none;display:grid;place-items:center;min-width:42px;width:42px;min-height:42px;padding:0;border:1px solid #f4bfad43;border-radius:9px;color:#f7cabb;background:#321d27;cursor:pointer}
+.nx-carousel-toggle:hover{background:#663c4a;color:#fff7ee}
+.nx-carousel-toggle svg{width:17px;height:17px}
+.nx-carousel-toggle[data-playing=true] .nx-play,.nx-carousel-toggle[data-playing=false] .nx-pause{display:none}
+@media(max-width:760px){
+ .nx-carousel-toggle{min-width:40px;width:40px;min-height:40px}
+ #roles-dialog .role-card{grid-template-columns:32px minmax(0,1fr) 8px;padding:7px;min-height:47px}
+ #roles-dialog .nx-role-icon{width:30px;height:30px;border-radius:9px}
+ #roles-dialog .nx-role-icon svg{width:17px;height:17px}
+}
+@media(max-width:359px){#roles-dialog .nx-profile-section:not(.nx-profile-section--sales) .role-grid{grid-template-columns:1fr}}
