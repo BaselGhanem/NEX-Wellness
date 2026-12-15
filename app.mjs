@@ -1,5 +1,5 @@
 import {createNotifications} from './notifications.mjs?v=1';
-import {generateDataset} from './data.mjs?v=nex4';
+import {generateDataset} from './data.mjs?v=nex5';
 import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex3';
 import {createOrderDB} from './order-db.mjs?v=3';
@@ -245,10 +245,24 @@ function showHeroProduct(id){
  $('hero-product-name').textContent=product.short;
  frame.closest('figure').style.setProperty('--product',product.accent);
  frame.closest('figure').style.setProperty('--product-paper',product.surface);
+ const stage=frame.closest('.nx-launch-stage');
+ if(stage){
+  stage.style.setProperty('--launch-product',product.accent);
+  $('nx-edition-index').textContent=String(catalog.indexOf(product)+1).padStart(2,'0');
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   frame.getAnimations().forEach(animation=>animation.cancel());
+   frame.animate([{opacity:.48,transform:'scale(1.035)'},{opacity:1,transform:'scale(1)'}],{duration:570,easing:'cubic-bezier(.23,.75,.2,1)'});
+   stage.querySelectorAll('.nx-orbit-signal animate, .nx-orbit-signal animateMotion').forEach(track=>track.beginElement?.());
+   stage.querySelectorAll('.nx-trace').forEach(trace=>{
+    trace.getAnimations().forEach(animation=>animation.cancel());
+    trace.animate([{strokeDasharray:'0 1',opacity:.15},{strokeDasharray:'1 1',opacity:1}],{duration:1100,easing:'cubic-bezier(.2,.7,.2,1)'});
+   });
+  }
+ }
  $('hero-products').querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.heroProduct===product.id)));
 }
-$('hero-products').innerHTML=catalog.map((p,i)=>`<button type="button" data-hero-product="${p.id}" aria-label="${E(p.short)}" aria-pressed="false"><span style="--swatch:${p.accent}"></span><small>0${i+1}</small><strong>${E(p.short.replace(' Serum','').replace('Hyaluronic ',''))}</strong></button>`).join('');
-showHeroProduct('glow');
+$('hero-products').innerHTML=catalog.map((p,i)=>`<button type="button" data-hero-product="${p.id}" aria-label="${E(p.short)}" aria-pressed="false"><span style="--swatch:${p.accent}"></span><small>0${i+1}</small><strong>${E(['Brighten','Firm','Hydrate','Eye mask','Cleanse'][i]||p.short)}</strong></button>`).join('');
+showHeroProduct('firm');
 const dashboardTabs=[['overview','Overview'],['charts','Charts'],['analysis','Role analysis'],['movements','Movements']];
 function dashboard(){
  const tabs=`<nav class="dashboard-tabs" aria-label="Dashboard sections">${dashboardTabs.map(([id,title])=>`<button type="button" data-tab="${id}" aria-pressed="${dashboardTab===id}">${title}</button>`).join('')}</nav>`;

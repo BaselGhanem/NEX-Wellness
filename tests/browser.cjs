@@ -43,6 +43,12 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await page.locator('[data-hero-product="eye"]').click();
   await page.locator('#hero-product-image').evaluate(img=>img.decode());
   assert.match(await page.locator('#hero-product-name').innerText(),/Collagen Eye Mask/);
+  assert.equal(await page.locator('.nx-trace').first().evaluate(el=>el.getAnimations().length),0);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.locator('[data-hero-product="firm"]').click();
+  assert.equal(await page.locator('#nx-edition-index').innerText(),'02');
+  assert(await page.locator('.nx-trace').first().evaluate(el=>el.getAnimations().some(a=>a.playState==='running')));
+  await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await page.locator('#start-showcase,#password,#open-tour').count(),0);
   await page.locator('#open-roles').click();
   assert.equal(await page.locator('#roles-dialog [data-role]').count(),7);

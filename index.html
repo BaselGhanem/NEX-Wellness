@@ -17,30 +17,43 @@ try {
 } catch {}
 </script>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/nex-icon-192.png"><link rel="apple-touch-icon" href="./assets/nex-icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=nex1"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=3"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=1"><script type="module" src="./app.mjs?v=nex6"></script>
+<link rel="stylesheet" href="./styles.css?v=nex1"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=3"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=1"><link rel="stylesheet" href="./nex-cinematic.css?v=1"><script type="module" src="./app.mjs?v=nex7"></script>
 </head><body>
-<section class="gate" id="gate">
- <div class="gate-story">
-  <div class="brand"><img src="./assets/nex/logo-horizontal.webp" alt="NEX Wellness" width="146" height="44" referrerpolicy="no-referrer"><span>COMMERCIAL<br>WORKSPACE</span></div>
-  <div class="story-body">
-   <div class="story-copy-block"><p class="eyebrow">BUILT AROUND THE NEX COLLECTION</p>
-   <h1>From shelf<br> <em>to strategy.</em></h1>
-   <p class="story-copy">See what sells, get orders approved and know which account needs your attention. All in one workspace.</p></div>
-   <figure class="nex-hero-product"><div class="nex-hero-media"><img id="hero-product-image" alt="" width="720" height="720" referrerpolicy="no-referrer" fetchpriority="high"><span>THE NEX COLLECTION</span></div>
-   <figcaption><span id="hero-product-category"></span><strong id="hero-product-name"></strong></figcaption></figure>
-  </div>
-  <div id="hero-products" class="hero-products" role="group" aria-label="Featured NEX Wellness products"></div>
-  <div class="story-stats"><div><strong>Sales</strong><span>Targets and pharmacy coverage</span></div><div><strong>Orders</strong><span>Approvals and posting</span></div><div><strong>72K</strong><span>Sample transactions</span></div></div>
-  <span class="story-foot">SAMPLE DATA · NO LIVE COMPANY RECORDS</span>
+<main class="gate nx-cinema" id="gate" aria-labelledby="nx-launch-title">
+ <header class="nx-launch-head">
+  <img class="nx-launch-logo" src="./assets/nex/logo-horizontal.webp" alt="NEX Wellness" width="176" height="48" referrerpolicy="no-referrer">
+  <div class="nx-launch-edition"><i aria-hidden="true"></i><span>COMMERCIAL WORKSPACE</span></div>
+ </header>
+ <div class="nx-launch-left"><div class="gate-story nx-launch-copy">
+  <p class="nx-launch-kicker"><span aria-hidden="true">01</span> PHARMACY INTELLIGENCE</p>
+  <h1 id="nx-launch-title"><span>Every shelf.</span><em>In focus.</em></h1>
+  <p class="nx-launch-lede">See what sells. Move orders through approvals. Know which pharmacy needs your next visit.</p>
  </div>
- <main class="gate-form">
-  <div class="gate-inner"><div class="gate-kicker"><span class="eyebrow">NEX WORKSPACE</span></div>
-  <h2>Your commercial<br> workspace.</h2><p class="auth-copy">Sales, pharmacy coverage and order approvals in one place.</p>
-  <button id="open-roles" type="button" class="button primary nx-entry-action"><span><strong>Open workspace</strong><small>Choose your team profile</small></span><span aria-hidden="true">↗</span></button>
+ <div class="nx-launch-action">
+  <button id="open-roles" type="button" class="button primary nx-entry-action"><span>Open workspace</span><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13m-6-6 6 6-6 6"/></svg></button>
+  <span class="nx-launch-caption">Sales <i></i> Trade orders <i></i> Pharmacy coverage</span>
   <p id="gate-error" class="auth-warning" role="alert" hidden></p>
  </div>
- </main>
-</section>
+ </div>
+ <section class="nx-launch-stage" aria-label="NEX Wellness collection">
+  <div class="nx-stage-art">
+   <svg class="nx-stage-orbits" viewBox="0 0 800 590" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="nx-orbit-ink" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#f2ae9b" stop-opacity=".68"/><stop offset=".48" stop-color="#f2ae9b" stop-opacity=".09"/><stop offset="1" stop-color="#f2ae9b" stop-opacity=".55"/></linearGradient></defs>
+    <ellipse class="nx-trace" cx="400" cy="295" rx="343" ry="194" transform="rotate(-15 400 295)" pathLength="1" stroke="url(#nx-orbit-ink)"/>
+    <ellipse class="nx-trace nx-trace-late" cx="400" cy="295" rx="328" ry="226" transform="rotate(19 400 295)" pathLength="1" stroke="url(#nx-orbit-ink)"/>
+    <ellipse cx="400" cy="295" rx="365" ry="249" transform="rotate(-4 400 295)" stroke="#e898842c" stroke-dasharray="3 9"/>
+    <path d="M96 400h56m-28-28v56M649 174h42m-21-21v42M400 65v22m-11-11h22" stroke="#fabca26d"/>
+    <circle class="nx-orbit-signal" cx="0" cy="0" r="3.5" fill="#ffe4d4" opacity="0"><animateMotion begin="indefinite" dur="1.9s" repeatCount="1" path="M 73,345 C 150,126 607,26 742,236 C 806,365 599,520 325,527"/><animate attributeName="opacity" values="0;1;1;0" begin="indefinite" dur="1.9s" repeatCount="1"/></circle><circle cx="599" cy="110" r="4" fill="#ffccb1"/><circle cx="171" cy="413" r="3.5" fill="#f7af9c"/><circle cx="682" cy="350" r="2.5" fill="#fee5d6"/>
+   </svg>
+   <span class="nx-stage-label"><i aria-hidden="true"></i> THE NEX COLLECTION</span>
+   <figure class="nex-hero-product"><div class="nex-hero-media"><img id="hero-product-image" alt="Collagen Firming Serum" width="720" height="720" src="./assets/nex/firm-hero.webp" referrerpolicy="no-referrer" fetchpriority="high"></div>
+    <figcaption class="nx-stage-caption" aria-live="polite"><span id="hero-product-category">Serums · 32 mL</span><strong id="hero-product-name">Collagen Firming Serum</strong></figcaption></figure>
+   <span class="nx-stage-frame" aria-hidden="true"><span id="nx-edition-index">02</span><small>/ 05</small></span>
+  </div>
+  <div class="nx-product-dock"><span class="nx-dock-label">EXPLORE<br>THE COLLECTION</span><div id="hero-products" class="hero-products" role="group" aria-label="Featured NEX Wellness products"></div></div>
+ </section>
+ <footer class="nx-launch-foot"><span><b>01</b> SALES</span><span><b>02</b> APPROVALS</span><span><b>03</b> PHARMACIES</span><span class="nx-launch-disclosure">SAMPLE DATA</span></footer>
+</main>
 <dialog id="roles-dialog" class="nx-role-options nx-role-dialog" aria-labelledby="roles-dialog-title"><div class="sheet-head"><div><span class="eyebrow">NEX WORKSPACE</span><h2 id="roles-dialog-title">Choose your profile</h2></div><button id="close-roles" class="button ghost" type="button" aria-label="Close role picker">×</button></div>
 <div id="roles"></div>
   <form id="select-profile"><button type="submit" id="enter" class="button primary">Continue to workspace <span aria-hidden="true">→</span></button></form></dialog>

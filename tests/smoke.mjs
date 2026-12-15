@@ -26,7 +26,15 @@ assert.throws(()=>query('finance',current));
 console.log('PASS dataset, scopes, matched periods, national sales, coverage and target story');
 
 assert.equal(new Set(data.customers.map(x=>x.name)).size,480);
-assert.ok(data.customers.every(x=>/^صيدلية [\p{Script=Arabic} ]+$/u.test(x.name) && !/\p{Number}/u.test(x.name)));
+assert.ok(data.customers.every(x=>/^صيدلية [\p{Script=Arabic} ]+ \/ [\p{Script=Arabic} ]+$/u.test(x.name) && !/\p{Number}/u.test(x.name)));
+assert.equal(data.customers.find(x=>x.id==='NX-0025').name,'صيدلية محمد المعاني / جبل عمان');
+assert.equal(data.customers.find(x=>x.id==='NX-0025').area,'Jabal Amman');
+assert.ok(data.customers.every(x=>x.areaAr && x.name.endsWith(' / '+x.areaAr)));
+const uniqueTranslations=new Map();
+for(const {area,areaAr} of data.customers){
+ if(uniqueTranslations.has(area))assert.equal(uniqueTranslations.get(area),areaAr);
+ uniqueTranslations.set(area,areaAr);
+}
 for(const {id} of data.roles.filter(x=>x.id!=='finance')){
  const view=query(id,current);
  assert.ok(view.groups.customer.length>0);
