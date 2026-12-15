@@ -1,0 +1,686 @@
+import {generateDataset} from './data.mjs?v=nex1';
+import {catalog,routine,store} from './brand.mjs?v=1';
+import {createAnalytics} from './analytics.mjs?v=nex1';
+
+const $=id=>document.getElementById(id);
+const searchKey=value=>String(value??'').toLowerCase().normalize('NFKC').replace(/[\u0640\u064b-\u065f\u0670]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').trim();
+const directoryPageSize=12;
+const movementPageSize=50;
+const arabicName=value=>`<bdi lang="ar">${E(value)}</bdi>`;
+const E=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const fmt=new Intl.NumberFormat('en-JO',{maximumFractionDigits:0});
+const dec=new Intl.NumberFormat('en-JO',{maximumFractionDigits:1});
+const money=v=>v==null?'—':`JOD ${fmt.format(v)}`;
+const units=v=>v==null?'—':fmt.format(v);
+const pct=v=>v==null?'—':`${dec.format(v*100)}%`;
+const signed=v=>v==null?'—':`${v>0?'+':''}${pct(v)}`;
+const icons={
+ dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ opportunities:'M12 22a10 10 0 1 1 10-10 M8 13l3 3 8-9 M15 3h6v6',
+ follow:'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
+ catalog:'M3 4h18v15H3z M3 9h18 M12 9v10 M8 14h8',
+ customer:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
+ filter:'M3 5h18l-7 8v6l-4 2v-8z', arrow:'M4 12h15m-6-6 6 6-6 6'
+};
+const icon=name=>`<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]||icons.dashboard}"/></svg>`;
+const pages=[
+ ['dashboard','Sales Dashboard','Dashboard','Net sales, target attainment and performance by product or territory.'],
+ ['opportunities','Sales Opportunities','Opportunities','Spot retail accounts with no positive sales under your current filters.'],
+ ['follow','Follow-up Priorities','Follow-up','Turn declines and missed coverage into a field action list.'],
+ ['customer','Customer Profile','Customers','Review one retail account, its order history and product mix.'],
+ ['catalog','Product Edit','Catalog','The five products behind this NEX Wellness sales demo.']
+];
+const roleSeeds=[
+ ['mr','Field Representative','Assigned retail accounts','Leen Nassar'],
+ ['supervisor','Supervisor','District team performance','Nadia Al-Rayhan'],
+ ['serums','Portfolio Manager · Serums','Brightening & firming','Samer Al-Nakhil'],
+ ['routine','Portfolio Manager · Daily Ritual','Cleansers, moisture & eye care','Rana Al-Qasab'],
+ ['country','Country Manager','Jordan-wide performance','Tareq Al-Shorouq']
+];
+const workspaces={
+ mr:{title:'My Sales Dashboard',kicker:'MY TERRITORY',description:'Start with your own target, retail accounts and products.',rank:['item','area','customer'],quick:null,locked:['team','supervisor','rep'],tone:'territory'},
+ supervisor:{title:'Supervisor Dashboard',kicker:'FIELD TEAM COMMAND',description:'Compare your representatives and spot coaching needs in your district.',rank:['rep','area','item','customer'],quick:'rep',locked:['supervisor'],tone:'team'},
+ serums:{title:'Serum Portfolio Dashboard',kicker:'SERUM PORTFOLIO',description:'Track serum sales, team achievement and bonus rates.',rank:['category','item','team','rep','area','customer'],quick:'team',locked:['unit'],tone:'serums'},
+ routine:{title:'Daily Ritual Dashboard',kicker:'DAILY RITUAL PORTFOLIO',description:'Compare cleanser, moisturizer and eye-mask performance and spot which products drive the portfolio.',rank:['item','category','team','rep','area','customer'],quick:'team',locked:['unit'],tone:'routine'},
+ country:{title:'Country Manager Dashboard',kicker:'JORDAN COMMERCIAL INTELLIGENCE',description:'See both business units, national team targets and representative performance.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
+};
+const workspace=()=>workspaces[role];
+const buRole=()=>role==='serums'||role==='routine';
+const rankLabels={item:'Products',area:'Areas',team:'Teams',rep:'Representatives',category:'Categories',customer:'Retail accounts',unit:'Business units'};
+const roleCopy={
+ mr:{opportunities:'Find your next retail account visit and see where your products have not sold.',follow:'Prioritize your own retail accounts for the next field visit.',customer:'Review a retail account assigned to your territory.'},
+ supervisor:{opportunities:'Identify retail account coverage gaps across your representatives.',follow:'Compare representatives and see which accounts need coaching or follow-up.',customer:'Review an account across your district and see its assigned representative.'},
+ serums:{opportunities:'Find retail accounts that have not purchased from your serum portfolio.',follow:'Prioritize recovery actions and check bonus investment for this unit.',customer:'Review serum activity at one retail account.'},
+ routine:{opportunities:'Find retail accounts with gaps in your daily ritual portfolio.',follow:'Recover lost routine purchases and compare commercial bonus rates.',customer:'Review the daily ritual portfolio and product mix at one retail account.'},
+ country:{opportunities:'See coverage gaps across Jordan and narrow them by unit or territory.',follow:'Prioritize below-plan teams and compare national recovery opportunities.',customer:'Review a Jordan account and its performance across both portfolios.'}
+};
+function resetRank(){rank=workspace().rank[0]}
+function roleRoute(id){
+ const u=new URL(location.href);
+ if(id)u.searchParams.set('role',id);else u.searchParams.delete('role');
+ history.replaceState(null,'',u);
+}
+function roleMetrics(secondary=false){
+ const k=result.kpis, reps=result.groups.rep||[], teams=result.groups.team||[], items=result.groups.item||[];
+ const below=rows=>rows.filter(x=>x.target>0&&x.net<x.target).length;
+ const sale=kpi(role==='mr'?'My net sales':'Net sales',money(k.net),k.previous==null?'No previous-year dataset':`${signed(k.growth)} vs matched period`,k.growth==null?'':k.growth<0?'red':'green');
+ const plan=kpi('Target achievement',pct(k.achievement),`Target ${money(k.target)}`,k.achievement==null?'':k.achievement<1?'red':'green');
+ const coverage=kpi('Coverage',pct(k.coverage),`${units(k.active)} of ${units(k.eligible)} eligible retail accounts`,k.coverage==null?'':k.coverage<.5?'red':'green');
+ const customers=kpi(role==='mr'?'My active retail accounts':'Active retail accounts',units(k.active),`${units(k.transactions)} sales and return lines`);
+ let extra;
+ if(role==='mr')extra=kpi('Opportunities',units(result.opportunities.length),'Retail accounts without a purchase')+kpi('Net units',filters.item?units(k.units):'—',filters.item?'Returns included':'Select one product');
+ else if(role==='supervisor')extra=kpi('Representatives in scope',units(reps.length),'With activity or an assigned target')+kpi('Reps below target',units(below(reps)),'Coaching priority',below(reps)?'red':'green');
+ else if(buRole())extra=kpi('Bonus %',pct(k.bonusRate),`${units(k.bonus)} bonus units ÷ ${units(k.units)} net units`)+kpi('Products sold',units(items.filter(x=>x.net>0).length),'Positive net sales in this portfolio');
+ else extra=kpi('Business units',units((result.groups.unit||[]).length),'Commercial portfolios in scope')+kpi('Teams below target',units(below(teams)),`${units(teams.length)} teams in current scope`,below(teams)?'red':'green');
+ return secondary?`<div class="summary-grid role-signals">${extra}</div>`:`<div class="summary-grid dashboard-kpis">${sale}${plan}${customers}${coverage}</div>`;
+}
+function comparison(key,title,sub){
+ const list=result.groups[key]||[];
+ return panel(title,sub,list.length?`<div class="table-wrap"><table class="comparison-table"><thead><tr><th>Scope</th><th>Target</th><th>Achievement</th><th>YoY</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th></tr></thead><tbody>${list.slice(0,12).map(x=>{
+ const achievement=x.target>0?x.net/x.target:null,growth=x.previous>0?(x.net-x.previous)/x.previous:null;
+ return `<tr><td><button type="button" class="text-link" data-drill="${key}" data-value="${E(x.id)}">${E(x.label)}</button></td><td>${E(money(x.target))}</td><td><span class="badge ${achievement==null?'':achievement<1?'red':'green'}">${E(pct(achievement))}</span></td><td>${E(signed(growth))}</td>${buRole()?`<td>${E(pct(x.units>0?x.bonus/x.units:null))}</td>`:''}<td>${E(money(x.net))}</td></tr>`;
+ }).join('')}</tbody></table></div>`:empty('No matching performance for this scope.'));
+}
+function personalTarget(){
+ return panel('Sales vs Target','Your matched sales and assigned target by reporting period.',`<div class="table-wrap"><table class="comparison-table"><thead><tr><th>Period</th><th>Target</th><th>Achievement</th><th>Net sales</th></tr></thead><tbody>${result.trend.map(x=>`<tr><td>${E(x.label)}</td><td>${E(money(x.target))}</td><td><span class="badge ${x.target>0&&x.net<x.target?'red':'green'}">${E(pct(x.target>0?x.net/x.target:null))}</span></td><td>${E(money(x.net))}</td></tr>`).join('')}</tbody></table></div>`);
+}
+function portfolio(){
+ const list=result.groups.category||[],headline=role==='serums'?'Brightening & firming mix':'Daily ritual mix';
+ const total=Math.max(0,result.kpis.net);
+ return panel(headline,'Category share within this business unit. Select a category to explore.',list.length?`<div class="rankings portfolio-mix">${list.map((c,i)=>`<button class="rank-row" type="button" data-drill="category" data-value="${E(c.id)}"><span>${String(i+1).padStart(2,'0')}</span><div><strong>${E(c.label)}</strong><span class="rank-track"><i style="width:${Math.min(100,Math.max(0,total?100*c.net/total:0))}%"></i></span></div><b>${E(pct(total?c.net/total:null))}</b></button>`).join('')}</div>`:empty('No matching categories.'));
+}
+function roleAnalysis(){
+ if(role==='mr')return personalTarget();
+ if(role==='supervisor')return comparison('rep','Representative sales comparison','Your district representatives. Select a rep to filter the workspace.');
+ if(role==='country')return comparison('unit','Business unit sales comparison','Compare country-level commercial portfolios, or open a unit to drill down.')
+ + `<div class="dash-grid role-grid-detail">${comparison('team','Team sales comparison','National team performance and target achievement.')}${comparison('rep','Representative sales comparison','Top representatives across Jordan in this selection.')}</div>`;
+ return `<div class="dash-grid role-grid-detail">${portfolio()}${comparison('team','Team sales comparison','Teams selling products from this portfolio.')}</div>`
+ + comparison('rep','Representative sales comparison','Field team performance, including weighted bonus % for this unit.');
+}
+const facetNames={governorate:'Governorate',area:'Area',segment:'Account tier',unit:'Business unit',category:'Category',item:'Product',supervisor:'Supervisor',team:'Team',rep:'Representative',customer:'Retail account'};
+const facets=Object.keys(facetNames);
+const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const initial=()=>({year:2026,period:'YTD',month:12});
+let data, analytics, result, baseResult, role='country', page='dashboard', rank='item', linePage=1, scenario='';
+let filters=initial(), filterDraft=null, search='', order='net', ascending=false, prompt=null, saved={};
+let dashboardTab='overview',quickOpen=false,directorySearch='',directoryLimit=directoryPageSize;
+let movementPage=1,movementMonth=0,exporting=false;
+const session={get(){try{return sessionStorage.getItem('nex-wellness-demo-role')}catch{}},set(v){try{v?sessionStorage.setItem('nex-wellness-demo-role',v):sessionStorage.removeItem('nex-wellness-demo-role')}catch{}}};
+const roleEntry=()=>data?.roles.find(x=>x.id===role);
+const labelFor=k=>roleEntry()?.label||roleSeeds.find(x=>x[0]===k)?.[1]||k;
+function rolesView(){
+ $('roles').innerHTML=roleSeeds.map(([id,name,description,person],i)=>`<button type="button" class="role-card" data-role="${id}" aria-pressed="${id===role}">
+  <span class="role-icon" aria-hidden="true">${icon(i>1?'dashboard':'customer')}</span><span><strong>${E(name)}</strong><small title="${E(description)}">${E(person)}</small></span><span class="role-dot" aria-hidden="true"></span></button>`).join('');
+}
+function navView(){
+ for(const [mid,mobile] of [['sidebar-nav',false],['mobile-nav',true]])$(mid).innerHTML=pages.map(([id,title,short])=>`<button type="button" class="nav-link" data-page="${id}" ${page===id?'aria-current="page"':''}>${icon(id)}<span>${E(mobile?short:title)}</span></button>`).join('');
+ const r=roleEntry(),name=r?.person||labelFor(role);$('side-user').innerHTML=`<div class="side-account"><i>${E(name.split(' ').slice(0,2).map(w=>w[0]).join(''))}</i><div><strong>${E(name)}</strong><small>${E(labelFor(role))}</small></div></div>`;
+
+}
+const pauseFor=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function enter(id,remember=true){
+ const seed=roleSeeds.find(x=>x[0]===id), boot=$('boot');
+ if(!seed||!boot.hidden)return;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ role=id; movementPage=1;movementMonth=0; directorySearch=''; directoryLimit=directoryPageSize; filters={...initial(),...saved[id]};page='dashboard';dashboardTab='overview';quickOpen=false;resetRank();roleRoute(id);linePage=1;scenario=''; search='';
+ boot.dataset.role=id;
+ $('boot-name').textContent=(remember?'Welcome, ':'Welcome back, ')+seed[3];
+ $('boot-role').textContent=seed[1];
+ const shown=performance.now();
+ boot.classList.remove('is-leaving');
+ boot.hidden=false;$('gate').hidden=true;$('shell').inert=true;
+ delete document.documentElement.dataset.resume;
+ try{
+  // Paint the welcome scene before the first local dataset calculation.
+  await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+  if(!data){data=generateDataset();analytics=createAnalytics(data)}
+  refresh();$('shell').hidden=false;if(remember)session.set(role);
+  if(!reduced){
+   await pauseFor(Math.max(0,1900-(performance.now()-shown)));
+   boot.classList.add('is-leaving');
+   await pauseFor(240);
+  }
+ }catch(error){
+  console.error(error);$('shell').hidden=true;$('gate').hidden=false;$('login-error').hidden=false;$('login-error').textContent='The demo could not load. Refresh and try again.';
+ }finally{
+  boot.hidden=true;boot.classList.remove('is-leaving');$('shell').inert=false;
+  if(!$('shell').hidden)$('view').focus({preventScroll:true});
+ }
+}
+function leave(){
+ saved[role]={...filters};session.set(null);roleRoute(null);
+ $('shell').hidden=true;$('gate').hidden=false;$('password').value='';$('login-error').hidden=true;rolesView();
+ window.scrollTo(0,0);$('password').focus();
+}
+function refresh({keepScroll=true}={}){
+ const before=window.scrollY;
+ result=analytics.query(role,filters);
+ if(page==='customer')baseResult=filters.customer?analytics.query(role,{...filters,customer:''}):result;
+ navView();render();
+ if(keepScroll&&window.scrollY!==before)window.scrollTo(0,before);
+}
+function dataChange(patch){
+ filters={...filters,...patch};linePage=1;movementPage=1;refresh();
+}
+function panel(title,sub,content,extra=''){return `<section class="panel"><div class="panel-head"><div><h2>${/^نقطة عناية /.test(title)?arabicName(title):E(title)}</h2><p>${E(sub)}</p></div>${extra}</div>${content}</section>`}
+function kpi(label,value,sub,variant=''){return `<div class="kpi ${variant}"><span>${E(label)}</span><strong>${E(value)}</strong><small>${E(sub)}</small></div>`}
+function empty(text){return `<div class="empty"><strong>Nothing to show yet</strong><p>${E(text)}</p><button class="button ghost" data-reset type="button">Clear filters</button></div>`}
+const demoScenarios=[
+ ['gap','Coverage gap','Four of ten Gardens retail accounts purchased'],
+ ['growth','2026 vs 2025','Compare matched year-to-date performance'],
+ ['target','Target shortfall','Find a field team below plan']
+];
+function render(){
+ hideSalesTip();
+ const [,baseTitle,,baseDesc]=pages.find(x=>x[0]===page),w=workspace();
+ const title=page==='dashboard'?w.title:baseTitle,desc=page==='dashboard'?w.description:roleCopy[role]?.[page]||baseDesc;
+ $('shell').dataset.workspace=role;document.title=`${title} | NEX Wellness Sales`;
+ if(page==='catalog'){ $('view').innerHTML=catalogPage(); return; }
+ const filterCount=facets.filter(k=>filters[k]).length;
+ const r=roleEntry();
+ const head=`<header class="title-row"><div><p class="mobile-account">${E(r?.person||labelFor(role))}</p><span class="eyebrow title-kicker">${E(w.kicker)}</span><h1>${E(title)}</h1><p>${E(desc)}</p></div><div class="workspace-receipt"><span>THE COMMERCIAL EDIT</span><strong>Jordan</strong><small>Synthetic dataset</small></div></header>
+ <div class="control-deck"><div class="primary-controls">
+ <label class="year-control"><span>Year</span><select data-year aria-label="Sales year"><option value="2026" ${filters.year===2026?'selected':''}>2026</option><option value="2025" ${filters.year===2025?'selected':''}>2025</option></select></label>
+ <div class="period-switch"><button type="button" data-period="FULL" aria-pressed="${filters.period==='FULL'}">Full year</button></div>
+ <span class="date-caption">${E(result.periodLabel||filters.period)}</span><button class="button ghost filter-trigger" data-filters type="button">${icon('filter')} Filters${filterCount?` <b>${filterCount}</b>`:''}</button></div>
+ ${inlineFilters()}</div>`;
+ $('view').innerHTML=head+({dashboard,opportunities,follow,customer}[page])()+floatingControls();
+
+}
+function catalogPage(){
+ const links=catalog.map((p,i)=>`<article class="nex-product-card" style="--product:${E(p.accent)};--product-paper:${E(p.surface)}">
+  <figure><img src="${E(p.card)}" alt="${E(p.short)}" loading="lazy" referrerpolicy="no-referrer"><span>${String(i+1).padStart(2,'0')} / 05</span></figure>
+  <div><span class="eyebrow">${E(p.category)} · ${E(p.brand)}</span><h2>${E(p.short)}</h2><p>${E(p.name)}</p>
+  <div class="product-meta"><span>${E(p.detail)}</span><strong>JOD ${p.retail.toFixed(2)}</strong></div>
+  <a href="${E(p.url)}" target="_blank" rel="noopener noreferrer">View at NEX Wellness <span aria-hidden="true">↗</span></a></div></article>`).join('');
+ return `<header class="title-row nex-catalog-intro"><div><span class="eyebrow title-kicker">THE PRODUCT EDIT</span><h1>The skincare collection.</h1><p>Five items from the public NEX Wellness catalog. Store prices are a reference snapshot, not the synthetic trade prices behind the dashboard.</p></div><a class="button ghost" href="${E(store)}" target="_blank" rel="noopener noreferrer">Visit official store ↗</a></header>
+ <nav class="nex-ritual" aria-label="NEX Wellness routine">${routine.map(([id,label],i)=>`<a href="${E(catalog.find(p=>p.id===id).url)}" target="_blank" rel="noopener noreferrer"><small>0${i+1}</small><strong>${label}</strong></a>`).join('')}</nav>
+ <section class="nex-catalog-grid" aria-label="Five NEX Wellness products">${links}</section>
+ <p class="nex-source-note">Catalog and imagery: <a href="${E(store)}" target="_blank" rel="noopener noreferrer">NEX Wellness</a>. Reference snapshot: December 15, 2026. Independent demo, not a live company reporting system.</p>`;
+}
+function showHeroProduct(id){
+ const product=catalog.find(item=>item.id===id)||catalog[0];
+ const frame=$('hero-product-image');
+ frame.src=product.hero;frame.alt=product.short;
+ $('hero-product-category').textContent=product.category+' · '+product.detail;
+ $('hero-product-name').textContent=product.short;
+ frame.closest('figure').style.setProperty('--product',product.accent);
+ frame.closest('figure').style.setProperty('--product-paper',product.surface);
+ $('hero-products').querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.heroProduct===product.id)));
+}
+$('hero-products').innerHTML=catalog.map((p,i)=>`<button type="button" data-hero-product="${p.id}" aria-pressed="false"><span style="--swatch:${p.accent}"></span><small>0${i+1}</small><strong>${E(p.short.replace(' Serum','').replace('Hyaluronic ',''))}</strong></button>`).join('');
+showHeroProduct('glow');
+function scenarios(){
+ return `<div class="tour-grid">${demoScenarios.map(([id,title,desc],i)=>`<button type="button" class="tour-choice" data-scenario="${id}"><span class="tour-index">0${i+1}</span><span><strong>${E(title)}</strong><small>${E(desc)}</small></span>${icon('arrow')}</button>`).join('')}</div>`;
+}
+const dashboardTabs=[['overview','Overview'],['charts','Charts'],['analysis','Role analysis'],['movements','Movements']];
+function dashboard(){
+ const tabs=`<nav class="dashboard-tabs" aria-label="Dashboard sections">${dashboardTabs.map(([id,title])=>`<button type="button" data-tab="${id}" aria-pressed="${dashboardTab===id}">${title}</button>`).join('')}</nav>`;
+ if(dashboardTab==='charts')return tabs+chartCollection();
+ if(dashboardTab==='analysis')return tabs+roleMetrics(true)+roleAnalysis()+additionalRanking();
+ if(dashboardTab==='movements')return tabs+movementPanel('Sales movements');
+ const trendPanel=panel('Net sales trend',result.kpis.previous==null?'Net sales over the selected period. No prior-year data available.':'Compared with the matching prior-year period.',trend(result.trend));
+ return tabs+roleMetrics()+`<div class="dash-grid overview-grid territory-overview">${trendPanel}</div>
+ <div class="dash-grid territory-rank-grid" aria-label="Sales breakdown">${salesBreakdown()}</div>`;
+}
+function additionalRanking(){
+ const dimensions=workspace().rank.filter(key=>!['item','area','customer'].includes(key));
+ if(!dimensions.length)return '';
+ const active=dimensions.includes(rank)?rank:dimensions[0];
+ return panel(`Net sales by ${rankLabels[active].toLowerCase()}`,'Select a row to drill down.',rankings(active),`<select class="compact-select" data-rank aria-label="Ranking dimension">${dimensions.map(v=>`<option value="${v}" ${active===v?'selected':''}>${rankLabels[v]}</option>`).join('')}</select>`);
+
+}
+function planChart(rows){
+ if(!rows.length)return empty('No sales or target in this selection.');
+ const W=600,H=246,left=56,right=581,top=20,bottom=196,
+  min=Math.min(0,...rows.map(r=>r.net||0)),max=Math.max(1,...rows.flatMap(r=>[r.target||0,r.net||0]));
+ const slot=(right-left)/rows.length,bar=Math.max(2,Math.min(24,slot*.29));
+ const y=v=>bottom-(v-min)*(bottom-top)/(max-min),zero=y(0);
+ const rect=(x,val,color,label)=>`<rect x="${x}" y="${Math.min(y(val),zero)}" width="${bar}" height="${Math.abs(zero-y(val))}" rx="1.5" fill="${color}"><title>${E(label)}</title></rect>`;
+ const step=Math.max(1,Math.ceil(rows.length/7));
+ return `<div class="trend-chart added-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sales and allocated target by period">
+ ${[0,1,2,3].map(i=>{const n=max-(max-min)*i/3;return `<line x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}" stroke="#e3dbe0" stroke-dasharray="3 4"/><text x="${left-7}" y="${y(n)+4}" text-anchor="end">${new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n)}</text>`}).join('')}
+ ${rows.map((r,i)=>{const center=left+slot*(i+.5);return rect(center-bar-1,r.net||0,'#b2204c',`${r.label} sales: ${money(r.net)}`)+rect(center+1,r.target||0,'#a9a4b2',`${r.label} allocated target: ${money(r.target)}`)+(i%step===0?`<text x="${center}" y="221" text-anchor="middle">${E(r.label)}</text>`:'')}).join('')}</svg>
+ <div class="legend"><span>Net sales</span><span>Allocated target</span></div></div>`;
+}
+function coverageChart(){
+ const k=result.kpis;
+ if(!k.eligible)return empty('No eligible retail accounts in this scope.');
+ const series=[{name:'Active retail accounts',value:k.active,color:'#A34438'},{name:'Coverage gap',value:k.eligible-k.active,color:'#F5EFEC'}];
+ return `<div class="coverage-chart"><svg viewBox="0 0 180 180" role="img" aria-label="${E(pct(k.coverage))} retail account coverage">
+ <circle cx="90" cy="90" r="65" fill="none" stroke="#F5EFEC" stroke-width="19"/>
+ <circle cx="90" cy="90" r="65" fill="none" stroke="#A34438" stroke-width="19" pathLength="100" stroke-dasharray="${(k.coverage||0)*100} 100" transform="rotate(-90 90 90)"/>
+ <text x="90" y="91" text-anchor="middle" class="coverage-percent">${E(pct(k.coverage))}</text><text x="90" y="109" text-anchor="middle" class="coverage-caption">COVERAGE</text></svg>
+ <div class="coverage-values">${series.map(x=>`<div><i style="--legend-color:${x.color}"></i><span>${x.name}</span><strong>${units(x.value)}</strong></div>`).join('')}</div></div>`;
+}
+function attainmentChart(){
+ const key=role==='mr'?'area':role==='supervisor'?'rep':'team';
+ const list=(result.groups[key]||[]).filter(x=>x.target>0).slice(0,8).map(x=>({...x,ratio:x.net/x.target}));
+ if(!list.length)return empty('No matched target for this selection.');
+ const cap=Math.max(1.05,...list.map(x=>x.ratio)),goal=100/cap;
+ return `<div class="goal-chart"><div class="goal-note"><span>${E(rankLabels[key])}</span><span>Benchmark: 100%</span></div>
+ ${list.map(x=>`<button type="button" data-drill="${key}" data-value="${E(x.id)}" data-tip="${E(rankTip(x))}" class="goal-row"><strong>${E(x.label)}</strong><span class="goal-track"><i class="${x.ratio<1?'':'on-plan'}" style="width:${Math.max(0,x.ratio/cap*100)}%"></i><em style="left:${goal}%"></em></span><b>${pct(x.ratio)}</b></button>`).join('')}</div>`;
+}
+function chartCollection(){
+ const dimension=role==='country'?'unit':role==='supervisor'?'rep':buRole()?'category':'item';
+ const rows=(result.groups[dimension]||[]).filter(x=>x.net>0).slice(0,7);
+ const total=result.kpis.net;
+ return `<div class="dash-grid chart-collection">
+ ${panel('Sales vs allocated target','Sales and plan shown on the same scale.',planChart(result.trend))}
+ ${panel('Retail account coverage','Active accounts and the remaining coverage gap.',coverageChart())}
+ ${panel('Target attainment','Select a row to apply the scope as a filter.',attainmentChart())}
+ ${panel('Sales contribution',`Top ${rankLabels[dimension].toLowerCase()} by share of selected net sales.`,rows.length?`<div class="rankings contribution-rank">${rows.map((r,i)=>{const share=total>0?r.net/total:null;return `<button type="button" class="rank-row" data-drill="${dimension}" data-value="${E(r.id)}" data-tip="${E(rankTip(r))}"><span>${String(i+1).padStart(2,'0')}</span><div><strong>${E(r.label)}</strong><span class="rank-track"><i style="width:${Math.min(100,Math.max(0,(share||0)*100))}%"></i></span></div><b>${pct(share)}</b></button>`}).join('')}</div>`:empty('No positive sales in this selection.'))}
+ </div>`;
+}
+function trendTip(point){
+ const hasPrior=Number.isFinite(point.previous), delta=hasPrior?point.net-point.previous:null;
+ return [`${point.label} · ${filters.year}`,`Net sales: ${preciseMoney.format(point.net)}`,hasPrior?`Matched period ${filters.year-1}: ${preciseMoney.format(point.previous)}`:'No prior-year data for this period.',hasPrior?`Change: ${preciseMoney.format(delta)}${point.previous>0?` (${signed(delta/point.previous)})`:''}`:''].filter(Boolean).join('\n');
+}
+function trend(rows=[]){
+ if(!rows.length)return empty('No movements match these filters.');
+ const W=700,H=230,left=52,top=14,bottom=190,right=682;
+ const vals=rows.flatMap(x=>[x.net,x.previous]).filter(Number.isFinite);
+ const min=Math.min(0,...vals),max=Math.max(1,...vals);
+ const x=i=>rows.length===1?(left+right)/2:left+(right-left)*i/(rows.length-1);
+ const y=v=>bottom-(v-min)*(bottom-top)/(max-min);
+ const line=key=>rows.map((p,i)=>[p[key],i]).filter(([v])=>Number.isFinite(v)).map(([v,i])=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+ const prior=rows.some(r=>r.previous!=null), points=line('net');
+ const stride=Math.max(1,Math.ceil(rows.length/7));
+ const compact=v=>Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(v);
+ return `<div class="trend-chart"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Net sales trend. Use Tab to explore points."
+ xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="salesGlow" x2="0" y2="1"><stop stop-color="#bc1743" stop-opacity=".21"/><stop offset="1" stop-color="#bc1743" stop-opacity="0"/></linearGradient></defs>
+ ${[0,1,2,3,4].map(i=>{const ypos=top+(bottom-top)*i/4;return `<path d="M${left} ${ypos} H${right}" stroke="#d9dbe1" stroke-dasharray="3 5"/><text x="${left-8}" y="${ypos+4}" text-anchor="end">${compact(max-(max-min)*i/4)}</text>`}).join('')}
+ ${points&&rows.length>1?`<polygon points="${x(0)},${y(0)} ${points} ${x(rows.length-1)},${y(0)}" fill="url(#salesGlow)"/>`:''}
+ ${prior?`<polyline points="${line('previous')}" fill="none" stroke="#748094" stroke-width="2" stroke-dasharray="5 4"/>`:''}
+ <polyline points="${points}" fill="none" stroke="#b31741" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+ ${rows.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.net||0)}" r="3.5" fill="#b31741"></circle>${(i%stride===0||i===rows.length-1)?`<text x="${x(i)}" y="216" text-anchor="middle">${E(p.label)}</text>`:''}`).join('')}
+ ${rows.map((p,i)=>{const from=i===0?left-7:(x(i-1)+x(i))/2,to=i===rows.length-1?right+7:(x(i)+x(i+1))/2;
+  return `<rect class="trend-hit" tabindex="0" role="img" x="${from}" y="${top-6}" width="${to-from}" height="${bottom-top+12}" fill="transparent" aria-label="${E(p.label)}: ${E(money(p.net))}" data-tip="${E(trendTip(p))}"/>`;
+ }).join('')}</svg>
+ <p class="trend-guide">Hover, tap or tab through the chart to see period details.</p><div class="legend"><span>Selected period</span>${prior?'<span>Previous year</span>':''}</div></div>`;
+}
+const preciseMoney=new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:2,maximumFractionDigits:2});
+function rankTip(g){
+ const share=result.kpis.net>0?g.net/result.kpis.net:null;
+ return [g.label,`Net sales: ${preciseMoney.format(g.net)}`,share==null?'':`${pct(share)} of selected net sales`,g.target>0?`Target: ${preciseMoney.format(g.target)} · ${pct(g.net/g.target)} achieved`:'','Select to filter.'].filter(Boolean).join('\n');
+}
+function rankings(dimension){
+ const groups=(result.groups[dimension]||[]).slice(0,8);
+ if(!groups.length)return empty('No groups match the current selection.');
+ const max=Math.max(1,...groups.map(x=>Math.abs(x.net||0)));
+ return `<div class="rankings">${groups.map((g,i)=>`<button type="button" class="rank-row" data-drill="${E(dimension)}" data-value="${E(g.id)}" data-tip="${E(rankTip(g))}"><span>${String(i+1).padStart(2,'0')}</span><div><strong>${E(g.label)}</strong><span class="rank-track"><i ${g.net<0?'data-negative':''} style="width:${Math.min(100,Math.abs(g.net||0)/max*100)}%"></i></span></div><b>${E(money(g.net))}</b></button>`).join('')}</div>`;
+}
+function areaColumns(){
+ const rows=(result.groups.area||[]).slice(0,8);
+ if(!rows.length)return empty('No areas match the current selection.');
+ const min=Math.min(0,...rows.map(x=>x.net)),max=Math.max(1,...rows.map(x=>x.net)),pctOf=n=>100*(n-min)/(max-min);
+ const zero=pctOf(0);
+ return `<div class="area-plot" style="--zero-ratio:${zero/100};--columns:${rows.length}">
+ ${rows.map((x,i)=>`<button class="area-column ${x.net<0?'negative':''}" type="button" data-drill="area" data-value="${E(x.id)}" data-tip="${E(rankTip(x))}" aria-label="${E(x.label)}: ${E(money(x.net))}" style="--base:${Math.min(zero,pctOf(x.net))}%;--height:${Math.abs(pctOf(x.net)-zero)}%"><i></i><span aria-hidden="true">${i+1}</span></button>`).join('')}</div>
+ <div class="area-key">${rows.map((x,i)=>`<button type="button" data-drill="area" data-value="${E(x.id)}" data-tip="${E(rankTip(x))}"><small>${i+1}</small><strong>${E(x.label)}</strong><b>${E(money(x.net))}</b></button>`).join('')}</div>`;
+}
+function pharmacyLeaders(){
+ const [lead,...rest]=(result.groups.customer||[]).slice(0,8);
+ if(!lead)return empty('No retail accounts match the current selection.');
+ return `<div class="pharmacy-leaders"><button type="button" class="pharmacy-feature" data-drill="customer" data-value="${E(lead.id)}" data-tip="${E(rankTip(lead))}"><span>TOP ACCOUNT</span><strong>${arabicName(lead.label)}</strong><b>${E(money(lead.net))}</b></button>
+ ${rest.map((x,i)=>`<button type="button" class="pharmacy-line" data-drill="customer" data-value="${E(x.id)}" data-tip="${E(rankTip(x))}"><small>${String(i+2).padStart(2,'0')}</small><strong>${arabicName(x.label)}</strong><b>${E(money(x.net))}</b></button>`).join('')}</div>`;
+}
+function salesBreakdown(){
+ return [
+  ['products','01 / PRODUCT MIX','Ranked by net sales. Select a product to filter.',rankings('item')],
+  ['areas','02 / TERRITORY','Compare net sales across areas. Select an area to filter.',areaColumns()],
+  ['accounts','03 / CUSTOMER LEADERS','Top accounts by net sales. Select a retail account to filter.',pharmacyLeaders()]
+ ].map(([key,kicker,sub,body])=>`<section class="panel insight-panel insight-${key}"><header class="insight-header"><span>${kicker}</span><h2>Net sales by ${key}</h2><p>${sub}</p></header>${body}</section>`).join('');
+}
+function movements(rows=[]){
+ return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Retail account</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(money(r.value))}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
+}
+function exportButton(kind){return `<button type="button" class="button excel-export" data-export="${kind}" ${exporting?'disabled':''}><span aria-hidden="true">↧</span> ${exporting?'Preparing Excel…':'Export Excel'}</button>`}
+function movementPanel(title){
+ if(movementMonth&&!result.movementMonths.includes(movementMonth))movementMonth=0;
+ const stats=result.movementStats(movementMonth),pages=Math.max(1,Math.ceil(stats.count/movementPageSize));
+ movementPage=Math.min(pages,Math.max(1,movementPage));
+ const start=(movementPage-1)*movementPageSize;
+ const rows=Array.from(result.movementRows(movementMonth,start,movementPageSize));
+ const controls=`<div class="movement-tools"><label class="field">Month<select data-movement-month aria-label="Movement month"><option value="0">${result.movementMonths.length===1?'Current period':'All months in reporting period'}</option>${result.movementMonths.map(m=>`<option value="${m}" ${movementMonth===m?'selected':''}>${monthNames[m-1]} ${result.year}</option>`).join('')}</select></label>
+ <p class="movement-count" aria-live="polite">${stats.count?`${units(start+1)}–${units(start+rows.length)} of ${units(stats.count)} movements`:'0 movements'} <span> · Net sales <strong>${E(money(stats.net))}</strong></span></p></div>`;
+ const pager=pages>1?`<nav class="movement-pages" aria-label="Movement pages">
+  <button class="button ghost" type="button" data-movement-page="1" ${movementPage===1?'disabled':''}>First</button>
+  <button class="button ghost" type="button" data-movement-page="${movementPage-1}" ${movementPage===1?'disabled':''}>Previous</button>
+  <label class="movement-page-number">Page <input type="number" inputmode="numeric" data-movement-page-input min="1" max="${pages}" value="${movementPage}" aria-label="Movement page number"> of ${units(pages)}</label>
+  <button class="button ghost" type="button" data-movement-page="${movementPage+1}" ${movementPage===pages?'disabled':''}>Next</button>
+  <button class="button ghost" type="button" data-movement-page="${pages}" ${movementPage===pages?'disabled':''}>Last</button>
+ </nav>`:'';
+ return panel(title,'All matching sales and returns. Export includes every matching row.',controls+movements(rows)+pager,exportButton('movements'));
+}
+function opportunities(){
+ const k=result.kpis, list=result.opportunities||[];
+ const title={mr:'My retail account opportunities',supervisor:'District retail account opportunities',serums:'Serum portfolio opportunities',routine:'Daily ritual opportunities',country:'Retail accounts to unlock nationally'}[role];
+ return `<div class="summary-grid">${kpi('Eligible retail accounts',units(k.eligible),'After all current filters')}${kpi('Sales opportunities',units(list.length),'No positive net purchases')}${kpi('Coverage',pct(k.coverage),`${units(k.active)} active retail accounts`,k.coverage==null?'':k.coverage<.5?'red':'green')}${kpi('Indicative potential',money(list.reduce((s,x)=>s+(x.potential||0),0)),'Estimated from purchase history and comparable retail accounts')}</div>`+panel(title,'Open a retail account to review its purchase history and product mix.',listRows(list,'opportunities'),exportButton('opportunities'));
+}
+function follow(){
+ const list=result.followUp||[], k=result.kpis, personal=role==='mr',lead=role==='supervisor';
+ const scope=lead?'rep':'team', rows=result.groups[scope]||[];
+ const under=personal?[]:rows.filter(x=>x.target>0&&x.net<x.target);
+ const gap=under.reduce((sum,x)=>sum+x.target-x.net,0);
+ const sumPotential=list.reduce((sum,x)=>sum+(x.potential||0),0);
+ const headline=personal?'My follow-up list':lead?'Representative follow-up':buRole()?'Portfolio follow-up':'Priority retail account list';
+ const details=personal?'Retail accounts in your territory, ranked by money to recover.':'Matched prior sales and estimated opportunity size.';
+ const kpis=personal?
+  kpi('My follow-ups',units(list.length),'Retail accounts assigned to you')
+  +kpi('Estimated recovery',money(sumPotential),'Based on the matching prior period')
+  +kpi('My coverage',pct(k.coverage),`${units(k.active)} active retail accounts`,k.coverage==null?'':k.coverage<.5?'red':'green')
+  +kpi('My net sales',money(k.net),`${signed(k.growth)} vs prior year`):
+  kpi('Retail accounts to follow up',units(list.length),'Prioritized by impact')
+  +kpi(lead?'Reps below target':'Teams below target',units(under.length),`${units(rows.length)} ${lead?'reps':'teams'} in scope`,under.length?'red':'green')
+  +kpi(lead?'Representative target gap':'Team target gap',money(gap),'Cumulative shortfall',gap?'red':'green')
+  +(buRole()?kpi('Portfolio bonus %',pct(k.bonusRate),'Bonus units ÷ net units'):kpi('Net sales',money(k.net),`${signed(k.growth)} vs prior year`));
+ return `<div class="summary-grid">${kpis}</div>`
+ + (under.length?panel(lead?'Representatives to coach':'Teams to coach',lead?'Select a representative to narrow this follow-up list.':'Select a team to narrow the workspace.',`<div class="rankings">${under.slice(0,5).map(x=>`<button class="rank-row" type="button" data-drill="${scope}" data-value="${E(x.id)}"><span class="badge red">Below plan</span><div><strong>${E(x.label)}</strong><small>Target ${E(money(x.target))}</small></div><b>${E(pct(x.net/x.target))}</b></button>`).join('')}</div>`):'')
+ +panel(headline,details,listRows(list,'follow'),exportButton('follow'));
+}
+function matchingAccountRows(rows){
+ const q=searchKey(search),visible=rows.filter(r=>!q||searchKey(`${r.label} ${r.area} ${r.reason||''}`).includes(q));
+ return visible.sort((a,b)=>{const v=order==='label'?a.label.localeCompare(b.label):(Number(a[order]||0)-Number(b[order]||0));return ascending?v:-v});
+}
+function listRows(rows,kind){
+ const teamView=role!=='mr';
+ const sorted=matchingAccountRows(rows),visible=sorted;
+ const size=12,max=Math.max(1,Math.ceil(sorted.length/size));linePage=Math.min(linePage,max);
+ const head=(k,l)=>`<button type="button" data-sort="${k}">${l}${order===k?(ascending?' ↑':' ↓'):''}</button>`;
+ return `<div class="table-tools"><label class="field">Search retail accounts<input data-search dir="auto" type="search" value="${E(search)}" placeholder="Search by retail account or area"></label><span aria-live="polite">${units(visible.length)} matches</span></div>`+
+ (sorted.length?`<div class="table-wrap account-table" tabindex="0" role="region" aria-label="Retail account results table"><table><thead><tr><th>${head('label','Retail account')}</th><th>Area</th>${teamView?'<th>Representative</th>':''}${kind==='follow'?'<th>Reason</th>':''}<th>${head('previous','Prior sales')}</th><th>${head('potential','Potential')}</th><th>${head('net','Net sales')}</th></tr></thead><tbody>${sorted.slice((linePage-1)*size,linePage*size).map(r=>`<tr><td><button type="button" class="text-link" data-customer="${E(r.id)}">${arabicName(r.label)}</button></td><td>${E(r.area)}</td>${teamView?`<td>${E(r.rep||'—')}</td>`:''}${kind==='follow'?'<td><span class="badge">'+E(r.reason||'Review')+'</span></td>':''}<td>${E(money(r.previous))}</td><td>${E(money(r.potential))}</td><td>${E(money(r.net))}</td></tr>`).join('')}</tbody></table></div><div class="pager"><button class="button ghost" type="button" data-step="-1" ${linePage===1?'disabled':''}>Previous</button><span>${linePage} of ${max}</span><button class="button ghost" type="button" data-step="1" ${linePage===max?'disabled':''}>Next</button></div>`:empty('No retail accounts match this view.'));
+}
+function directoryResults(){
+ const needle=searchKey(directorySearch);
+ if(needle.replace(/\s/g,'').length<2)return '<p class="directory-hint" role="status">Type at least two characters to see matching retail accounts.</p>';
+ const list=(baseResult?.facets?.customer||[]).filter(c=>searchKey(c.label).includes(needle));
+ const matches=list.slice(0,directoryLimit);
+ return `<p class="directory-count" role="status">${list.length?`${units(list.length)} matching retail accounts`:'No matching retail accounts in your current filters.'}</p>
+ ${matches.length?`<ul class="directory-results" aria-label="Matching retail accounts">${matches.map(c=>{
+ const account=data.customers.find(x=>x.id===c.value);
+ return `<li><button type="button" data-directory-choice="${E(c.value)}"><span class="directory-result-icon" aria-hidden="true">${icon('customer')}</span><span><strong>${arabicName(c.label)}</strong><small>${E(account?.area||'')}${account?.governorate&&account.governorate!==account.area?` · ${E(account.governorate)}`:''}</small></span><span class="directory-arrow" aria-hidden="true">›</span></button></li>`;
+ }).join('')}</ul>`:''}
+ ${list.length>directoryLimit?`<button type="button" class="button ghost" data-directory-more>Show more</button>`:''}`;
+}
+function customer(){
+ const selected=result.profile;
+ const select=`<div class="directory-search-wrap">
+ <label class="field">Search retail accounts<input data-directory-search type="search" dir="auto" value="${E(directorySearch)}" placeholder="Type a retail account name" autocomplete="off" aria-controls="directory-results"></label>
+ <div id="directory-results">${directoryResults()}</div></div>`;
+ if(!selected)return panel('Customer directory','Select a retail account in your current role and territory.',select);
+ const owner=data.reps.find(r=>r.id===selected.repId),k=result.kpis;
+ return panel(selected.name,`${selected.area} · ${selected.governorate} · ${selected.segment} · ${owner?.name||''}`,select+`<div class="profile-summary summary-grid">${kpi('Net sales',money(k.net),'Selected period')}${kpi('Prior sales',money(k.previous),signed(k.growth))}${kpi('Purchase lines',units(k.transactions),'Returns included')}</div>`)
+ +`<div class="dash-grid">${panel('Purchase trend','Matched-period sales.',trend(result.trend))}${panel('Products purchased','Performance ranked by product.',`<div class="rankings">${(result.groups.item||[]).slice(0,8).map(g=>`<div class="rank-row"><div><strong>${E(g.label)}</strong></div><b>${E(money(g.net))}</b></div>`).join('')||'<p class="empty">No purchases for this period.</p>'}</div>`)}</div>`+movementPanel('Retail account transaction history');
+}
+function floatingControls(){
+ const chips=facets.filter(k=>filters[k]).map(k=>{
+  const value=filters[k], option=result.facets?.[k]?.find(x=>x.value===value);
+  const fallback=k==='item'?data.products.find(x=>x.id===value)?.name:k==='customer'?data.customers.find(x=>x.id===value)?.name:k==='rep'?data.reps.find(x=>x.id===value)?.name:null;
+  return `<button type="button" class="floating-chip" data-clear="${k}" data-tip="Remove ${E(facetNames[k])} from all charts: ${E(option?.label||fallback||value)}" aria-label="Remove ${E(facetNames[k])} filter"><span>${E(facetNames[k])}: <strong>${k==='customer'?arabicName(option?.label||fallback||value):E(option?.label||fallback||value)}</strong></span><b aria-hidden="true">×</b></button>`;
+ });
+ return `<aside class="period-dock" aria-label="Sales shortcuts">
+ ${chips.length?`<div class="floating-filters" aria-label="Selected filters">${chips.length>2?`<details><summary>+${chips.length-2} filters</summary><div>${chips.slice(2).join('')}</div></details>`:''}${chips.slice(0,2).join('')}</div>`:''}
+ <div class="period-fabs" role="group" aria-label="Sales period">
+ ${['MTD','YTD'].map(value=>`<button type="button" data-period="${value}" data-tip="${value==='MTD'?'Month to date: sales from the start of the selected month.':'Year to date: sales from January through the selected month.'}" aria-pressed="${filters.period===value}"><span class="fab-indicator" aria-hidden="true">${filters.period===value?'✓':'•'}</span>${value}</button>`).join('')}
+ </div></aside>`;
+}
+function clearFloatingFilter(button,key){
+ if(button.classList.contains('floating-chip')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&button.animate){
+  const rect=button.getBoundingClientRect(),ghost=button.cloneNode(true);
+  ghost.removeAttribute('data-clear');ghost.tabIndex=-1;ghost.setAttribute('aria-hidden','true');ghost.classList.add('chip-ghost');
+  Object.assign(ghost.style,{position:'fixed',top:rect.top+'px',left:rect.left+'px',width:rect.width+'px',zIndex:45,pointerEvents:'none'});
+  document.body.append(ghost);
+  ghost.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translate(12px,-15px) scale(.86)',filter:'blur(2px)'}],{duration:230,easing:'ease-out'}).finished.finally(()=>ghost.remove());
+ }
+ dataChange({[key]:''});
+ $('view').querySelector('.floating-chip, .period-fabs [aria-pressed="true"], .period-fabs button')?.focus({preventScroll:true});
+}
+function filterOptions(key,values,picked,{hint=false}={}){
+ const opts=[...(values||[])];
+ if(picked&&!opts.some(x=>x.value===picked)){
+  const known=key==='item'?data.products.find(x=>x.id===picked)?.name:key==='customer'?data.customers.find(x=>x.id===picked)?.name:key==='rep'?data.reps.find(x=>x.id===picked)?.name:null;
+  opts.unshift({value:picked,label:known||picked});
+ }
+ const base=key==='item'?'All products':key==='area'?'All areas':'All in role';
+ return `<option value="">${base}</option>${opts.map(o=>`<option value="${E(o.value)}" ${o.value===picked?'selected':''}>${E(o.label)}${hint&&o.count===0?' · no lines':''}</option>`).join('')}`;
+}
+function inlineFilters(){
+ const n=facets.filter(k=>filters[k]).length,quick=workspace().quick;
+ return `<div class="quick-filter-shell"><button type="button" class="button ghost quick-toggle" data-quick-toggle aria-expanded="${quickOpen}" aria-controls="quick-filters-inline">Quick filters ${quickOpen?'−':'+'}</button>
+ <div class="quick-filters ${quick?'has-role-quick':''} ${quickOpen?'is-open':''}" id="quick-filters-inline">
+ ${[...(quick?[quick]:[]),'area','item'].map(k=>`<label class="field"><span>${E(facetNames[k])}</span><select data-quick-facet="${k}" aria-label="Quick ${E(facetNames[k])}">${filterOptions(k,result.facets?.[k],filters[k])}</select></label>`).join('')}
+ ${n?`<button type="button" class="button ghost quick-reset" data-reset>Clear</button>`:''}</div></div>`;
+}
+function periodOnly(from){return {...initial(),year:from.year,period:from.period,month:from.month}}
+function filterView(){
+ if(!filterDraft)return;
+ const preview=analytics.query(role,filterDraft),k=preview.kpis,n=facets.filter(key=>filterDraft[key]).length;
+ $('filter-preview').innerHTML=`<div><span>IF APPLIED</span><strong>${E(money(k.net))}</strong></div><div><span>SALES LINES</span><strong>${E(units(k.transactions))}</strong></div><div><span>ELIGIBLE ACCOUNTS</span><strong>${E(units(k.eligible))}</strong></div>`;
+ const grid=$('filter-grid');
+ if(!grid.children.length){
+  grid.innerHTML=`<label class="field">Reporting month<select data-month>${monthNames.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select></label>`+facets.map(key=>`<label class="field">${E(facetNames[key])}<select data-facet="${E(key)}"></select><small class="filter-scope" hidden>Fixed by your role</small></label>`).join('');
+ }
+ const month=grid.querySelector('[data-month]');
+ month.disabled=filterDraft.period!=='MTD';month.value=String(filterDraft.month);
+ for(const key of facets){
+  const select=grid.querySelector(`[data-facet="${key}"]`),options=preview.facets?.[key]||[];
+  const next=filterOptions(key,options,filterDraft[key],{hint:true});
+  // Keep the actual select node stable; do not reopen/reset the native picker.
+  if(select.innerHTML!==next)select.innerHTML=next;
+  select.value=filterDraft[key]||'';
+  const roleFixed=workspace().locked.includes(key);
+  select.disabled=roleFixed;
+  select.nextElementSibling.hidden=!roleFixed;
+ }
+ $('apply-filters').textContent=n?`Apply filters (${n})`:'Apply filters';
+}
+function openFilters(){
+ filterDraft={...filters};filterView();$('filter-dialog').showModal();
+}
+function applyFilters(){
+ if(!filterDraft)return;
+ const next=filterDraft;filterDraft=null;
+ $('filter-dialog').close();
+ filters=next;linePage=1;refresh();
+ $('live-status').textContent=`Filters applied. ${units(result.kpis.transactions)} matching sales lines.`;
+ $('view').querySelector('[data-filters]')?.focus({preventScroll:true});
+}
+$('filter-dialog').addEventListener('close',()=>{filterDraft=null});
+function goto(id){if(!pages.some(x=>x[0]===id))return;page=id;linePage=1;movementPage=1;movementMonth=0;quickOpen=false;search='';order=id==='follow'||id==='opportunities'?'potential':'net';ascending=false;refresh({keepScroll:false});window.scrollTo(0,0);$('view').focus({preventScroll:true})}
+function useScenario(id){
+ saved[role]={...filters};
+ if(id==='gap'){
+   role='mr';filters={...initial(),area:'Gardens'};
+   page='opportunities';order='potential';
+ }else if(id==='growth'){
+   role='country';filters=initial();page='dashboard';rank='item';
+ }else{
+   role='country';filters={...initial(),team:'Southern Territory'};page='follow';order='potential';
+ }
+ scenario=id;dashboardTab='overview';quickOpen=false;resetRank();roleRoute(role);session.set(role);search='';linePage=1;ascending=false;refresh({keepScroll:false});window.scrollTo(0,0);
+ $('live-status').textContent=`Loaded scenario: ${demoScenarios.find(x=>x[0]===id)?.[1]||''}.`;
+}
+let exportNoticeTimer;
+function exportNotice(text,error=false){
+ const toast=$('export-notice');
+ toast.textContent=text;toast.classList.toggle('error',error);toast.hidden=false;
+ clearTimeout(exportNoticeTimer);exportNoticeTimer=setTimeout(()=>{toast.hidden=true},4500);
+}
+async function exportExcel(kind){
+ if(exporting)return;
+ const snapshot=result, yr=filters.year, month=kind==='movements'?movementMonth:0, includeBonus=buRole();
+ const c=(label,width,kind)=>({label,width,kind});
+ const scope=[snapshot.periodLabel,month?monthNames[month-1]+' movements':'',...facets.filter(k=>filters[k]).map(k=>facetNames[k]+': '+(snapshot.facets[k]?.find(x=>x.value===filters[k])?.label||filters[k]))].filter(Boolean).join('  |  ');
+ let title,columns,rows,total,count;
+ if(kind==='movements'){
+  const stats=snapshot.movementStats(month);count=stats.count;
+  title='Sales Movements';
+  columns=[c('Date',15,'date'),c('Retail account',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money')];
+  rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value]})();
+  total=['TOTAL',null,null,null,stats.units,stats.bonus,...(includeBonus?[stats.units>0?stats.bonus/stats.units:null]:[]),stats.net];
+ }else{
+  const list=matchingAccountRows(kind==='follow'?snapshot.followUp:snapshot.opportunities);
+  count=list.length;title=kind==='follow'?'Follow-up Priorities':'Sales Opportunities';
+  columns=[c('Retail account',32),c('Area',25),c('Representative',27),c('Prior sales (JOD)',19,'money'),c('Estimated potential (JOD)',24,'money'),c('Net sales (JOD)',20,'money'),c('Reason',52)];
+  rows=(function*(){for(const r of list)yield [r.label,r.area,r.rep,r.previous,r.potential,r.net,r.reason]})();
+  const sum=k=>list.some(r=>r[k]!=null)?list.reduce((n,r)=>n+(r[k]||0),0):null;
+  total=['TOTAL',null,null,sum('previous'),sum('potential'),sum('net'),null];
+ }
+ if(!count){exportNotice('No matching rows to export.');return}
+ exporting=true;
+ const buttons=()=>Array.from(document.querySelectorAll('[data-export]'));
+ for(const b of buttons()){b.disabled=true;b.textContent='Preparing Excel…'}
+ try{
+  const {buildWorkbook}=await import('./xlsx.mjs?v=1');
+  const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows  ·  Demo`,columns,rows,total});
+  const url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url;a.download=`nex-wellness-${kind}-${yr}${month?`-${String(month).padStart(2,'0')}`:''}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  exportNotice(`Excel ready · ${units(count)} rows`);
+ }catch(error){console.error(error);exportNotice('Could not prepare the Excel file. Please try again.',true);}
+ finally{exporting=false;for(const b of buttons()){b.disabled=false;b.innerHTML='<span aria-hidden="true">↧</span> Export Excel'}}
+}
+function installHint(){
+ const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ $('install-instructions').textContent=ios?'In Safari, tap Share, then Add to Home Screen. If shown, turn on Open as Web App.':'Open the browser menu, then choose Install app or Add to Home Screen. On desktop Chrome, check the install icon in the address bar.';
+ $('install-dialog').showModal();
+}
+async function install(){
+ if(!prompt)return installHint();
+ const event=prompt;prompt=null;
+ try{await event.prompt();await event.userChoice}catch{installHint()}
+}
+let tipAnchor=null,tipNode=null;
+function hideSalesTip(){
+ if(tipAnchor)tipAnchor.removeAttribute('aria-describedby');
+ if(tipNode)tipNode.hidden=true;
+ tipAnchor=null;
+}
+function showSalesTip(anchor){
+ if(anchor===tipAnchor)return;
+ hideSalesTip();
+ if(!tipNode){
+  tipNode=document.createElement('div');tipNode.id='sales-tooltip';tipNode.className='sales-tooltip';tipNode.setAttribute('role','tooltip');document.body.append(tipNode);
+ }
+ tipAnchor=anchor;tipNode.textContent=anchor.dataset.tip;tipNode.hidden=false;
+ anchor.setAttribute('aria-describedby',tipNode.id);
+ const r=anchor.getBoundingClientRect(),box=tipNode.getBoundingClientRect();
+ tipNode.style.left=Math.max(8,Math.min(innerWidth-box.width-8,r.left+(r.width-box.width)/2))+'px';
+ tipNode.style.top=Math.max(8,r.top>box.height+12?r.top-box.height-8:Math.min(r.bottom+8,innerHeight-box.height-8))+'px';
+}
+document.addEventListener('pointerover',e=>{const a=e.target.closest?.('[data-tip]');if(a&&(e.pointerType==='mouse'||e.pointerType==='pen'))showSalesTip(a)});
+document.addEventListener('pointerout',e=>{if(tipAnchor?.contains(e.target)&&!tipAnchor.contains(e.relatedTarget)&&document.activeElement!==tipAnchor)hideSalesTip()});
+document.addEventListener('focusin',e=>{if(e.target.matches?.('[data-tip]:focus-visible'))showSalesTip(e.target);else hideSalesTip()});
+document.addEventListener('focusout',e=>{if(e.target===tipAnchor)hideSalesTip()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSalesTip()});
+window.addEventListener('scroll',hideSalesTip,{passive:true,capture:true});
+window.addEventListener('resize',hideSalesTip,{passive:true});
+document.addEventListener('click',e=>{
+ const point=e.target.closest?.('.trend-hit');if(point){showSalesTip(point);return}
+ const b=e.target.closest('button');if(!b)return;
+ const d=b.dataset;
+ if(d.heroProduct){showHeroProduct(d.heroProduct);return}
+ if(b.id==='fill-demo-code'){$('password').value='123456';$('password').focus();return}
+ if(d.role){role=d.role; rolesView();$('roles').querySelector(`[data-role="${role}"]`)?.focus();return}
+ if(b.id==='switch-role'){leave();return}
+ if(b.id==='open-tour'){$('tour-body').innerHTML=scenarios();$('tour-dialog').showModal();return}
+ if(d.tourClose!==undefined){$('tour-dialog').close();return}
+ if(b.id==='install-gate'||b.id==='install-app'){void install();return}
+ if(d.installClose!==undefined){$('install-dialog').close();return}
+ if(d.close!==undefined){$('filter-dialog').close();return}
+ if(d.filterReset!==undefined&&filterDraft){filterDraft=periodOnly(filterDraft);filterView();return}
+ if(d.apply!==undefined){applyFilters();return}
+ if(!analytics)return;
+ if(d.directoryChoice){openDirectoryResult(d.directoryChoice);return}
+ if(d.directoryMore!==undefined){
+  const at=directoryLimit;directoryLimit+=directoryPageSize;
+  updateDirectory();$('directory-results')?.querySelectorAll('[data-directory-choice]')[at]?.focus();
+  return;
+ }
+ if(d.movementPage!==undefined){setMovementPage(Number(d.movementPage));return}
+ if(d.page)goto(d.page);
+ else if(d.period){dataChange({period:d.period});$('view').querySelector(`[data-period="${d.period}"]`)?.focus({preventScroll:true})}
+ else if(d.scenario){$('tour-dialog').close();useScenario(d.scenario)}
+ else if(d.tab){dashboardTab=d.tab;render();$('view').querySelector(`[data-tab="${dashboardTab}"]`)?.focus({preventScroll:true})}
+ else if(d.quickToggle!==undefined){quickOpen=!quickOpen;render();$('view').querySelector('[data-quick-toggle]')?.focus({preventScroll:true})}
+ else if(d.filters!==undefined)openFilters();
+ else if(d.reset!==undefined){filters=periodOnly(filters);linePage=1;search='';refresh()}
+ else if(d.clear)clearFloatingFilter(b,d.clear);
+ else if(d.drill)dataChange({[d.drill]:d.value});
+ else if(d.customer){filters={...filters,customer:d.customer};goto('customer')}
+ else if(d.export)void exportExcel(d.export);
+ else if(d.step){linePage+=Number(d.step);render()}
+ else if(d.sort){ascending=order===d.sort?!ascending:d.sort==='label';order=d.sort;linePage=1;render()}
+});
+document.addEventListener('change',e=>{
+ const el=e.target,d=el.dataset;
+ if(!analytics)return;
+ if(d.movementMonth!==undefined){movementMonth=Number(el.value);movementPage=1;render();$('view').querySelector('[data-movement-month]')?.focus({preventScroll:true});return}
+ if(d.movementPageInput!==undefined){setMovementPage(Number(el.value));return}
+ if(d.year!==undefined)dataChange({year:Number(el.value)});
+ else if(d.month!==undefined&&filterDraft){filterDraft.month=Number(el.value);filterView()}
+ else if(d.facet&&filterDraft){filterDraft[d.facet]=el.value;filterView()}
+ else if(d.quickFacet)dataChange({[d.quickFacet]:el.value});
+ else if(d.rank!==undefined){rank=el.value;render()}
+});
+function setMovementPage(pageNumber){
+ if(!Number.isFinite(pageNumber))return;
+ movementPage=Math.max(1,Math.trunc(pageNumber));render();
+ const input=$('view').querySelector('[data-movement-page-input]');
+ if(input)input.focus({preventScroll:true});
+ $('view').querySelector('.movement-tools')?.scrollIntoView({block:'nearest'});
+}
+function updateDirectory(){
+ const host=$('directory-results');
+ if(host)host.innerHTML=directoryResults();
+}
+function openDirectoryResult(id){
+ if(!(baseResult?.facets?.customer||[]).some(c=>c.value===id))return;
+ directorySearch='';directoryLimit=directoryPageSize;
+ dataChange({customer:id});
+ const heading=$('view').querySelector('h2');
+ if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
+}
+document.addEventListener('compositionend',e=>{
+ if(e.target.matches?.('[data-directory-search]')){directorySearch=e.target.value;updateDirectory()}
+});
+document.addEventListener('keydown',e=>{
+ if(e.isComposing)return;
+ if(e.key==='Enter'&&e.target.matches?.('[data-movement-page-input]')){e.preventDefault();setMovementPage(Number(e.target.value));return}
+ const input=e.target.matches?.('[data-directory-search]'), choice=e.target.closest?.('[data-directory-choice]');
+ if(!input&&!choice)return;
+ const matches=Array.from($('directory-results')?.querySelectorAll('[data-directory-choice]')||[]);
+ if(input&&matches.length&&e.key==='Enter'){e.preventDefault();openDirectoryResult(matches[0].dataset.directoryChoice)}
+ else if(e.key==='ArrowDown'&&matches.length){e.preventDefault();matches[Math.min(matches.length-1,choice?matches.indexOf(choice)+1:0)]?.focus()}
+ else if(e.key==='ArrowUp'&&choice){e.preventDefault();const i=matches.indexOf(choice);(i>0?matches[i-1]:$('view').querySelector('[data-directory-search]'))?.focus()}
+});
+document.addEventListener('input',e=>{
+ const el=e.target;
+ if(el.matches('[data-directory-search]')){
+  directorySearch=el.value;directoryLimit=directoryPageSize;
+  if(!e.isComposing)updateDirectory();
+  return;
+ }
+ if(el.matches('[data-search]')){
+  const pos=el.selectionStart;search=el.value;linePage=1;render();
+  const next=$('view').querySelector('[data-search]');next?.focus({preventScroll:true});
+  if(pos!=null)try{next?.setSelectionRange(pos,pos)}catch{}
+ }
+});
+$('login').addEventListener('submit',e=>{
+ e.preventDefault();
+ if($('password').value.trim()!=='123456'){const msg=$('login-error');msg.hidden=false;msg.textContent='Incorrect demo passcode. Please try again.';$('password').focus();return}
+ $('login-error').hidden=true;void enter(role);
+});
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function installVisibility(){for(const id of ['install-gate','install-app'])$(id).hidden=standalone()}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;installVisibility()});
+window.addEventListener('appinstalled',()=>{prompt=null;for(const id of ['install-gate','install-app'])$(id).hidden=true;$('live-status').textContent='App installed.'});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+const requested=new URLSearchParams(location.search).get('role');
+if(Object.hasOwn(workspaces,requested))role=requested;
+rolesView();installVisibility();
+const existing=session.get();if(Object.hasOwn(workspaces,existing)&&(!Object.hasOwn(workspaces,requested)||requested===existing))void enter(existing,false);
+
+$('hero-product-image').addEventListener('error',e=>e.target.closest('.nex-hero-media').classList.add('media-unavailable'));
+$('hero-product-image').addEventListener('load',e=>e.target.closest('.nex-hero-media').classList.remove('media-unavailable'));

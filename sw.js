@@ -1,0 +1,12 @@
+const CACHE='nex-wellness-sales-v1';
+const ROOT=new URL('./',self.location).href;
+const FILES=["./","./index.html","./styles.css?v=nex1","./nex-editorial.css?v=1","./app.mjs?v=nex1","./brand.mjs?v=1","./data.mjs?v=nex1","./analytics.mjs?v=nex1","./xlsx.mjs?v=1","./assets/fonts/almarai-regular.woff2","./assets/fonts/almarai-bold.woff2","./assets/nex-mark.svg","./assets/nex-icon-192.png","./assets/nex-icon-512.png","./manifest.webmanifest","./assets/nex/cream-card.webp","./assets/nex/cream-hero.webp","./assets/nex/eye-card.webp","./assets/nex/eye-hero.webp","./assets/nex/firm-card.webp","./assets/nex/firm-hero.webp","./assets/nex/foam-card.webp","./assets/nex/foam-hero.webp","./assets/nex/glow-card.webp","./assets/nex/glow-hero.webp","./assets/nex/logo-horizontal.webp","./assets/nex/logo-stacked.webp"];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('nex-wellness-sales-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{
+ if(e.request.method!=='GET'||!e.request.url.startsWith(ROOT))return;
+ e.respondWith(fetch(e.request).then(r=>{
+   if(r.ok){const copy=r.clone();e.waitUntil(caches.open(CACHE).then(c=>c.put(e.request,copy)))}
+   return r;
+ }).catch(async()=>{const c=await caches.open(CACHE);return (await c.match(e.request))||(e.request.mode==='navigate'?await c.match('./index.html'):null)||Response.error()}));
+});

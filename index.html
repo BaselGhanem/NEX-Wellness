@@ -1,1 +1,85 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#A34438"><meta name="robots" content="noindex,nofollow">
+<meta name="description" content="An independent NEX Wellness sales workspace with the public skincare catalog and synthetic Jordanian retail data.">
+<title>NEX Wellness Sales | Demo</title>
+<meta name="referrer" content="no-referrer">
+<script>
+try {
+ const remembered=sessionStorage.getItem('nex-wellness-demo-role');
+ const requested=new URLSearchParams(location.search).get('role');
+ const roles=['mr','supervisor','serums','routine','country'];
+ if(roles.includes(remembered)&&(!roles.includes(requested)||requested===remembered)){
+  document.documentElement.dataset.resume='nex';
+  setTimeout(()=>delete document.documentElement.dataset.resume,2500);
+ }
+} catch {}
+</script>
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/nex-icon-192.png"><link rel="apple-touch-icon" href="./assets/nex-icon-192.png">
+<link rel="stylesheet" href="./styles.css?v=nex1"><link rel="stylesheet" href="./nex-editorial.css?v=1"><script type="module" src="./app.mjs?v=nex1"></script>
+</head><body>
+<section class="gate" id="gate">
+ <div class="gate-story">
+  <div class="brand"><img src="./assets/nex/logo-horizontal.webp" alt="NEX Wellness" width="146" height="44" referrerpolicy="no-referrer"><span>COMMERCIAL STUDIO</span></div>
+  <div class="story-body">
+   <div class="story-copy-block"><span class="demo-pill"><i></i> INTERACTIVE DEMO</span><p class="eyebrow">JORDAN RETAIL INTELLIGENCE</p>
+   <h1>Retail clarity.<br><em>From the shelf up.</em></h1>
+   <p class="story-copy">Explore how five skincare products become clearer sales decisions, stronger coverage and better field follow-up.</p></div>
+   <figure class="nex-hero-product"><div class="nex-hero-media"><img id="hero-product-image" alt="" width="720" height="720" referrerpolicy="no-referrer" fetchpriority="high"><span>THE NEX EDIT</span></div>
+   <figcaption><span id="hero-product-category"></span><strong id="hero-product-name"></strong></figcaption></figure>
+  </div>
+  <div id="hero-products" class="hero-products" role="group" aria-label="Featured NEX Wellness products"></div>
+  <div class="story-stats"><div><strong>5</strong><span>Catalog products</span></div><div><strong>24K</strong><span>Synthetic movements</span></div><div><strong>2025–26</strong><span>Demo seasons</span></div></div>
+  <span class="story-foot">INDEPENDENT PRESENTATION · FICTIONAL SALES DATA</span>
+ </div>
+ <main class="gate-form">
+  <div class="gate-inner"><div class="gate-kicker"><span class="eyebrow">SALES INTELLIGENCE STUDIO</span><button class="button ghost" id="install-gate" type="button" hidden>Install app</button></div>
+  <h2>Pick your perspective.</h2><p class="auth-copy">Choose a role to enter its NEX Wellness demo workspace.</p>
+  <div class="role-grid" id="roles" role="group" aria-label="Employee role"></div>
+  <form id="login" novalidate><label class="field" for="password">Demo passcode<input id="password" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Enter passcode" required></label>
+  <p class="nex-code-note">Public demo code: <button type="button" id="fill-demo-code">123456</button>. No company login or real sales data.</p><p id="login-error" class="auth-warning" role="alert" hidden></p><button type="submit" id="enter" class="button primary">Enter workspace <span aria-hidden="true">→</span></button></form>
+ </div>
+ </main>
+</section>
+<div class="boot" id="boot" role="status" aria-live="polite" hidden>
+ <div class="boot-grid" aria-hidden="true"></div>
+ <div class="boot-stage">
+  <div class="boot-reveal" aria-hidden="true">
+   <svg class="boot-orbits" viewBox="0 0 360 190" fill="none">
+    <ellipse cx="180" cy="95" rx="162" ry="61" transform="rotate(-12 180 95)" />
+    <ellipse cx="180" cy="95" rx="153" ry="67" transform="rotate(15 180 95)" />
+    <path class="boot-gold-line" d="M28 105c31-63 171-91 271-58" />
+    <circle class="boot-star boot-star-one" cx="317" cy="50" r="3" />
+    <circle class="boot-star boot-star-two" cx="50" cy="129" r="2.5" />
+    <circle class="boot-star boot-star-three" cx="231" cy="161" r="2" />
+   </svg>
+   <div class="boot-logo"><img width="165" height="60" src="./assets/nex-mark.svg" alt=""></div>
+  </div>
+  <div class="boot-copy">
+   <div class="boot-eyebrow">NEX WELLNESS <i aria-hidden="true"></i> SALES WORKSPACE</div>
+   <strong id="boot-name">Welcome</strong>
+   <span id="boot-role" class="boot-role"></span>
+  </div>
+  <div class="boot-track" aria-hidden="true"><i></i></div>
+  <span class="boot-note">Preparing your dashboard</span>
+ </div>
+</div>
+<div class="shell" id="shell" hidden>
+ <aside class="sidebar"><div class="brand"><img src="./assets/nex-mark.svg" alt="NEX Wellness"><span>NEX<br>WELLNESS</span></div>
+ <div class="side-caption">SALES WORKSPACE</div><nav id="sidebar-nav" aria-label="Workspace"></nav>
+ <div class="sidebar-foot"><div id="side-user"></div></div></aside>
+ <div class="workspace">
+  <header class="topbar"><div class="top-identity"><img class="mobile-mark" src="./assets/nex-mark.svg" alt="NEX Wellness"><span class="eyebrow">NEX WELLNESS STUDIO</span><span class="demo-pill"><i></i> Demo</span></div>
+  <div class="top-actions"><button class="button ghost app-install" id="install-app" type="button" hidden>Install app</button><button class="button ghost" id="open-tour" type="button">Demo tour</button><button class="button ghost" id="switch-role" type="button">Switch role</button></div></header>
+  <main class="view" id="view" tabindex="-1"></main>
+ </div>
+ <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile workspace"></nav>
 
+</div>
+<dialog id="filter-dialog" class="filter-dialog" aria-labelledby="filter-title"><div class="sheet-head"><div><span class="eyebrow">SALES LENS</span><h2 id="filter-title">Filters</h2></div><button class="button ghost" type="button" data-close aria-label="Close filters">×</button></div><div class="filter-preview" id="filter-preview" role="status" aria-live="polite"></div><div id="filter-grid" class="filter-grid"></div><div class="filter-actions"><button class="button ghost" type="button" data-filter-reset>Clear selections</button><button class="button primary" id="apply-filters" type="button" data-apply>Apply filters</button></div></dialog>
+<dialog id="tour-dialog" class="filter-dialog tour-dialog" aria-labelledby="tour-title"><div class="sheet-head"><div><span class="eyebrow">WORKSPACE TOUR</span><h2 id="tour-title">Demo tour</h2></div><button class="button ghost round-close" type="button" data-tour-close aria-label="Close demo tour">×</button></div><div id="tour-body"></div></dialog>
+<dialog id="install-dialog" class="filter-dialog" aria-labelledby="install-title"><div class="sheet-head"><h2 id="install-title">Install NEX Wellness Sales</h2><button class="button ghost" type="button" data-install-close aria-label="Close install instructions">×</button></div><p id="install-instructions"></p></dialog>
+<div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
+<div id="export-notice" class="export-notice" role="status" aria-live="polite" hidden></div>
+</body></html>

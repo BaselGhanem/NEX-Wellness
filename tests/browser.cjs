@@ -1,0 +1,79 @@
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const {chromium}=require('playwright');
+const {createServer}=require('node:http');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const mime={'.html':'text/html; charset=utf-8','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.woff2':'font/woff2'};
+test('New visual identity, role access, analytics, catalog, Excel and mobile support', async()=>{
+ const server=createServer((request,response)=>{
+  try{const u=new URL(request.url,'http://localhost');const p=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));if(!p.startsWith(root+'/'))throw Error('bad path');const bytes=fs.readFileSync(p);response.writeHead(200,{'Content-Type':mime[path.extname(p)]??'application/octet-stream'});response.end(bytes);}
+  catch { response.writeHead(404); response.end(); }
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const url='http://127.0.0.1:'+server.address().port+'/';
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined,args:['--no-sandbox','--disable-gpu','--single-process','--disable-software-rasterizer']}).catch(error=>{server.close();throw error;});
+ const page=await browser.newPage({viewport:{width:1440,height:950},reducedMotion:'reduce',acceptDownloads:true});
+ page.setDefaultTimeout(12000);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ async function shot(file){if(process.env.NEX_SHOTS){fs.mkdirSync(process.env.NEX_SHOTS,{recursive:true});await page.screenshot({path:process.env.NEX_SHOTS+'/'+file});}}
+ async function signIn(role) {
+  await page.locator('[data-role="'+role+'"]').click();
+  await page.locator('#fill-demo-code').click();
+  await page.locator('#enter').click();
+  await page.locator('#shell').waitFor();
+ }
+ try{
+  await page.goto(url);
+  await page.locator('.gate-story h1').waitFor();
+  assert.equal(await page.locator('#hero-products button').count(),5);
+  await page.locator('#hero-product-image').evaluate(img=>img.decode());
+  await shot('gate-desktop.png');
+  await page.locator('[data-hero-product="eye"]').click();
+  await page.locator('#hero-product-image').evaluate(img=>img.decode());
+  assert.match(await page.locator('#hero-product-name').innerText(),/Collagen Eye Mask/);
+  await page.locator('#enter').click();
+  assert(await page.locator('#login-error').isVisible());
+  await signIn('country');
+  assert.equal(await page.locator('#shell').getAttribute('data-workspace'),'country');
+  assert(await page.locator('.dashboard-kpis').isVisible());
+  await shot('dashboard-desktop.png');
+  await page.locator('#sidebar-nav [data-page=catalog]').click();
+  assert.equal(await page.locator('.nex-product-card').count(),5);
+  assert.equal(await page.locator('.nex-ritual a').count(),5);
+  assert.match(await page.locator('.nex-product-card').first().innerText(),/JOD 33.99/);
+  await page.locator('.nex-product-card img').evaluateAll(imgs=>Promise.all(imgs.map(img=>{img.loading='eager';return img.decode();})));
+  await shot('catalog-desktop.png');
+  for(const key of ['opportunities','follow','customer','dashboard']){
+   await page.locator('#sidebar-nav [data-page="'+key+'"]').click();
+   assert(await page.locator('.title-row h1').isVisible(),key);
+  }
+  await page.locator('[data-filters]').click();
+  assert(await page.locator('#filter-dialog').isVisible());
+  await page.locator('#apply-filters').click();
+  const anyExport=page.locator('[data-export=movements]').first();
+  if(!(await anyExport.isVisible())&&await page.locator('[data-tab=movements]').count())await page.locator('[data-tab=movements]').click();
+  const dl=page.waitForEvent('download',{timeout:10000}).catch(e=>e);
+  await anyExport.click();
+  const download=await dl; if(download instanceof Error)throw new Error(await page.locator("#export-notice").textContent(),{cause:download});
+  assert.match(download.suggestedFilename(),/^nex-wellness-.*\.xlsx$/);
+  for(const role of ['mr','supervisor','serums','routine']){
+   await page.locator('#switch-role').click();await signIn(role);
+   assert.equal(await page.locator('#shell').getAttribute('data-workspace'),role);
+   assert(await page.locator('.dashboard-kpis').isVisible(),role);
+  }
+  await page.locator('#switch-role').click();
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await shot('gate-mobile.png');
+  await signIn('mr');
+  assert(await page.locator('#mobile-nav [data-page=catalog]').isVisible());
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await shot('dashboard-mobile.png');
+  await page.locator('#mobile-nav [data-page=catalog]').click();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await shot('catalog-mobile.png');
+  assert.deepEqual(errors,[]);
+ } finally {await browser.close();server.close();}
+});
