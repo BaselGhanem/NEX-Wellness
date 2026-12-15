@@ -17,7 +17,8 @@ test('notification centre is role-specific, keyboard dismissible and read state 
  const shot=async name=>{if(process.env.NEX_SHOTS){mkdirSync(process.env.NEX_SHOTS,{recursive:true});await p.screenshot({path:path.join(process.env.NEX_SHOTS,name)})}};
  const bell=p.locator('#open-notifications'), rows=p.locator('[data-order-notice]'), panel=p.locator('#nx-notifications'), badge=p.locator('#nx-notification-badge');
  async function login(role){
-  await p.locator(await p.locator('#shell').isVisible()?'#switch-role':'#open-roles').click();
+  if(await p.locator('#shell').isVisible()){await p.getByRole('button',{name:'Log Out',exact:true}).click();await p.locator('#gate').waitFor()}
+  await p.locator('#open-roles').click();
   await p.locator('[data-role='+role+']').click();await p.locator('#enter').click();
   await p.locator('#shell[data-workspace='+role+']').waitFor();
   await p.locator('#boot').waitFor({state:'hidden'});

@@ -159,6 +159,10 @@ function rolesView(){
   return `<button type="button" class="role-card" data-role="${id}" aria-pressed="${id===selectedRole}"><span class="nx-role-icon nx-role-${glyph}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${profileIcons[glyph]}"/></svg></span><span><strong>${E(name)}</strong><small title="${E(description)}">${E(name===label?description:label)}</small></span><span class="role-dot" aria-hidden="true"></span></button>`
  }).join('')}</div></section>`).join('');
 }
+function logOut(){
+ session.set(null);
+ location.replace(new URL('./',location.href).href);
+}
 function openProfiles(){
  const dialog=$('roles-dialog');
  if(dialog.open)return;
@@ -636,7 +640,8 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
  if(d.heroProduct){productCarousel.select(d.heroProduct);return}
- if(b.id==='open-roles'||b.id==='switch-role'){openProfiles();return}
+ if(b.id==='open-roles'){openProfiles();return}
+ if(b.id==='log-out'){logOut();return}
  if(b.id==='close-roles'){$('roles-dialog').close();return}
  if(d.role&&roleSeeds.some(([id])=>id===d.role)){
    selectedRole=d.role;

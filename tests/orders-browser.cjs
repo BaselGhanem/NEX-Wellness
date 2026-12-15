@@ -17,7 +17,7 @@ test('local order studio approves, posts, reconciles, and reloads on mobile',asy
  const click=(name,value)=>p.locator('[data-ow="'+name+'"]'+(value?'[data-value="'+value+'"]':'')).click();
  const shot=async name=>{if(process.env.NEX_SHOTS){mkdirSync(process.env.NEX_SHOTS,{recursive:true});await p.screenshot({path:path.join(process.env.NEX_SHOTS,name)})}};
  async function login(role){
-  if(await p.locator('#shell').isVisible())await p.locator('#switch-role').click();
+  if(await p.locator('#shell').isVisible()){await p.getByRole('button',{name:'Log Out',exact:true}).click();await p.locator('#gate').waitFor()}
   if(!(await p.locator('#roles-dialog').evaluate(el=>el.open)))await p.locator('#open-roles').click();
   await p.locator('[data-role='+role+']').click();await p.locator('#enter').click();
   await p.locator('#shell[data-workspace='+role+']').waitFor();

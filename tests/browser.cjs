@@ -79,14 +79,20 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   const download=await dl; if(download instanceof Error)throw new Error(await page.locator("#export-notice").textContent(),{cause:download});
   assert.match(download.suggestedFilename(),/^nex-wellness-.*\.xlsx$/);
   for(const role of ['mr','rep2','rep3','rep4','supervisor']){
-   await page.locator('#switch-role').click();await signIn(role);
+   await page.getByRole('button',{name:'Log Out',exact:true}).click();
+   await page.locator('#gate').waitFor();await signIn(role);
    assert.equal(await page.locator('#shell').getAttribute('data-workspace'),role);
    assert(await page.locator('.dashboard-kpis').isVisible(),role);
   }
-  await page.locator('#switch-role').click();
-  await page.locator('[data-role=country]').click();
-  await page.locator('#close-roles').click();
-  assert.equal(await page.locator('#shell').getAttribute('data-workspace'),'supervisor');
+  const roleUrl=page.url();
+  await page.getByRole('button',{name:'Log Out',exact:true}).click();
+  await page.locator('#gate').waitFor();
+  assert.equal(new URL(page.url()).searchParams.has('role'),false);
+  assert(!(await page.locator('#roles-dialog').isVisible()));
+  assert(!(await page.locator('#shell').isVisible()));
+  await page.goto(roleUrl);
+  await page.locator('#gate').waitFor();
+  assert(!(await page.locator('#shell').isVisible()));
   await page.goto(url);
   await page.locator('#gate').waitFor();
   await page.setViewportSize({width:390,height:844});
@@ -94,6 +100,7 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await shot('gate-mobile.png');
   await signIn('mr');
   assert(await page.locator('#mobile-nav [data-page=catalog]').isVisible());
+  assert(await page.getByRole('button',{name:'Log Out',exact:true}).isVisible());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await shot('dashboard-mobile.png');
   await page.locator('#mobile-nav [data-page=catalog]').click();

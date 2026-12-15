@@ -11,7 +11,7 @@ An independent, interactive demo for Jordan. NEX Wellness' public five-item skin
 
 ## Orders
 
-Inside the existing NEX demo, open **Orders**. Choose a team profile from the same workspace entry. The representative can make a new order or open their existing sample. Drafts progress from Sales Representative to Commercial Supervisor to GM. Finance Controller is the last reviewer and approves/posts directly. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Switch profile from the top bar to continue a walkthrough.
+Inside the existing NEX demo, open **Orders**. Choose a team profile from the same workspace entry. The representative can make a new order or open their existing sample. Drafts progress from Sales Representative to Commercial Supervisor to GM. Finance Controller is the last reviewer and approves/posts directly. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Use **Log Out** in the top bar to return to the cover, then open the workspace and choose the next team profile. Saved orders and notification read state stay in this browser.
 
 Only posted sales get added to the dashboard, on the demo reporting date (2026-12-15). Posted orders cannot be revised or posted twice. **View this order in sales** opens its exact movement lines, and the movement XLSX retains the source order reference.
 

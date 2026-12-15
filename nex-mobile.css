@@ -10,7 +10,7 @@
  .shell .topbar #install-app span{display:none}
  .shell .topbar #install-app svg{display:block}
  @media(max-width:355px){.shell .topbar .top-identity .eyebrow{display:none}}
- .shell .topbar #switch-role{font-size:.68rem;min-height:44px;padding-inline:8px}
+ .shell .topbar #log-out{font-size:.68rem;min-height:44px;padding-inline:8px}
  .shell .view{padding:12px 12px calc(102px + env(safe-area-inset-bottom));}
  .shell .mobile-nav{bottom:0;left:0;right:0;padding:6px 8px max(8px,env(safe-area-inset-bottom));gap:2px;background:#fffaf6;border-radius:19px 19px 0 0;border:1px solid var(--mobile-border);box-shadow:0 -8px 32px #492c2422}
  #mobile-nav .nav-link{min-height:49px;font-size:.58rem;padding:4px 2px;gap:3px;border:0}

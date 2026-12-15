@@ -439,7 +439,7 @@ body{background:#faf8f7;color:var(--nex-foundation-ink)}
 .topbar .top-identity .demo-pill{background:#f7ecef;color:#76364b}
 .topbar .top-actions{display:flex;gap:6px;align-items:center}
 .topbar .button{min-height:34px;border-radius:8px;background:#fffdfc;color:#47323b;border-color:var(--nex-foundation-edge);white-space:nowrap}
-.topbar #switch-role{background:#f5ebef;border-color:#ead4dc;color:#7f1635}
+.topbar #log-out{background:#f5ebef;border-color:#ead4dc;color:#7f1635}
 .view{max-width:1510px;padding-top:22px}
 .title-row{align-items:end;margin:0 0 14px;gap:10px}
 .title-row h1{font-size:clamp(1.69rem,3.4vw,3.05rem);line-height:1.12;letter-spacing:-.049em;color:#242028;margin:0 0 5px}

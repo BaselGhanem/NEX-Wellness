@@ -56,7 +56,7 @@ body{background:var(--canvas);color:var(--ink)}
 .topbar{min-height:62px;background:#fffaf6f9;padding-inline:clamp(12px,2.5vw,32px)}
 .topbar .top-actions button{min-height:38px;border-radius:10px}
 .topbar .top-actions #open-tour{border-color:#dabaaf;color:#6f362e}
-.topbar .top-actions #switch-role{background:#f5e9e2;border-color:transparent}
+.topbar .top-actions #log-out{background:#f5e9e2;border-color:transparent}
 .topbar .top-identity .eyebrow{color:#513631}
 .topbar .top-identity .demo-pill{background:#f8e8df;color:#743c33}
 .view{padding:clamp(16px,2.6vw,32px) clamp(14px,2.8vw,40px) 35px;max-width:1550px}
@@ -127,7 +127,7 @@ body{background:var(--canvas);color:var(--ink)}
  .gate-form{padding:13px 12px 22px}.gate-inner{padding:17px;max-width:none;border-radius:17px}
  .gate-form h2{font-size:2.7rem}
  .shell{grid-template-columns:minmax(0,1fr)}
- .topbar{min-height:54px}.topbar .top-actions #switch-role{min-height:40px}
+ .topbar{min-height:54px}.topbar .top-actions #log-out{min-height:40px}
  .view{padding:12px 11px calc(84px + env(safe-area-inset-bottom))}
  .view .title-row.nx-page-hero,.view .nex-catalog-intro,.nw-head{padding:16px 14px;border-radius:14px;margin-bottom:9px}
  .view .title-row h1,.nw-head h1{font-size:clamp(2rem,8.3vw,3.15rem)}
