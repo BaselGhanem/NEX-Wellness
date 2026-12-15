@@ -1,4 +1,5 @@
-import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers} from './order-model.mjs?v=2';
+import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers} from './order-model.mjs?v=3';
+import {isRep} from './team.mjs?v=1';
 import {catalog} from './brand.mjs?v=1';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=f=>new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3}).format(f/1000);
@@ -20,16 +21,16 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   host.querySelector('#nw-customer-search')?.focus();
  }
  function header(){
-  const rows=visible(), waiting=rows.filter(o=>['supervisor','commercial','finance','desk'].includes(o.status)), posted=rows.filter(o=>o.status==='posted');
+  const rows=visible(), waiting=rows.filter(o=>['supervisor','commercial','finance'].includes(o.status)), posted=rows.filter(o=>o.status==='posted');
   return `<header class="nw-head"><div><div class="eyebrow">NEX WELLNESS / INTERNAL DEMO</div><h1>Order studio<span>.</span></h1><p>Create a trade order, see who needs to approve it, and post cleared orders to sales.</p></div><div class="nw-seal"><span>ORDERS TO SALES</span><strong>One workflow.</strong><small>Local demo · no orders sent</small></div></header>
   <section class="nw-metrics" aria-label="Order overview">
    <div><span>In approval</span><strong>${waiting.length}</strong><small>Across the review stages</small></div>
-   <div><span>Ready to post</span><strong>${waiting.filter(o=>o.status==='desk').length}</strong><small>Cleared by Finance</small></div>
+   <div><span>With Finance</span><strong>${waiting.filter(o=>o.status==='finance').length}</strong><small>Ready for final review</small></div>
    <div><span>Posted to sales</span><strong>${money(posted.reduce((sum,o)=>sum+orderTotal(o),0))}</strong><small>${posted.length} orders · this browser</small></div>
   </section>`;
  }
- const contextTitle={mr:'My orders',supervisor:'Team orders',country:'Commercial approval inbox',finance:'Finance approval inbox',desk:'Order desk'};
- const stageCaption={mr:'Only retail accounts assigned to you.',supervisor:'Only orders submitted by your district.',country:'Review submitted orders across the commercial team.',finance:'Orders ready for financial review and those already cleared.',desk:'Only orders ready for posting or already posted.'};
+ const contextTitle={mr:'My orders',supervisor:'Team orders',country:'GM approval inbox',finance:'Finance approval inbox'};
+ const stageCaption={mr:'Only pharmacies assigned to you.',supervisor:'Submitted orders from the four NEX representatives.',country:'Review orders cleared by the Commercial Supervisor.',finance:'Approve and post orders cleared by the GM.'};
  function listRows(){
   const k=normalize(term);
   const matches=visible().filter(o=>(tab==='all'||o.status===tab)&&(!k||normalize(o.id+' '+customers.get(o.customerId)?.name+' '+customers.get(o.customerId)?.area+' '+o.customerId).includes(k)));
@@ -40,7 +41,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  }
  function list(){
   const buckets=[['all','All orders'],...stages.map(([id,name])=>[id,name]),['rejected','Rejected']];
-  return `<section class="nw-paper"><div class="nw-section-head"><div><h2>${contextTitle[sessionRole]}</h2><p>${stageCaption[sessionRole]}</p></div>${sessionRole==='mr'?button('new','+ New order','primary'):''}</div>
+  return `<section class="nw-paper"><div class="nw-section-head"><div><h2>${contextTitle[isRep(sessionRole)?'mr':sessionRole]}</h2><p>${stageCaption[isRep(sessionRole)?'mr':sessionRole]}</p></div>${isRep(sessionRole)?button('new','+ New order','primary'):''}</div>
   <div class="nw-inbox-controls"><label><span class="sr-only">Search orders</span><input id="nw-search" type="search" placeholder="Search account, area or order ID" value="${esc(term)}"></label><label><span class="sr-only">Filter by stage</span><select id="nw-stage">${buckets.map(([id,name])=>`<option value="${id}" ${id===tab?'selected':''}>${esc(name)} (${visible().filter(o=>id==='all'||o.status===id).length})</option>`).join('')}</select></label></div>
   <div id="nw-order-list">${listRows()}</div></section>`;
  }
@@ -50,16 +51,16 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  }
  function detail(o){
   const c=customers.get(o.customerId), active=stageForRole[sessionRole]===o.status, approval=['supervisor','commercial','finance'].includes(o.status);
-  const legal=['draft','supervisor','commercial','finance','desk'].includes(o.status);
+  const legal=['draft','supervisor','commercial','finance'].includes(o.status);
   const roleHint=!active&&legal?`<p>Next action belongs to <strong>${esc(person(o.status))}</strong>.</p>`:'';
-  const actions=active&&(approval||o.status==='desk')?`<label for="nw-reason">Decision note</label><textarea id="nw-reason" rows="2" maxlength="240" placeholder="Required for send back or reject"></textarea><div class="nw-actions">${button('decide',o.status==='desk'?'Post to Sales Dashboard':'Approve and move forward','primary',o.status==='desk'?'post':'approve')}${button('decide','Send back one stage','ghost','return')}${approval?button('decide','Reject order','ghost','reject'):''}</div>`:'';
+  const actions=active&&approval?`<label for="nw-reason">Decision note</label><textarea id="nw-reason" rows="2" maxlength="240" placeholder="Required for send back or reject"></textarea><div class="nw-actions">${button('decide',o.status==='finance'?'Approve and post to sales':'Approve and move forward','primary',o.status==='finance'?'post':'approve')}${button('decide','Send back one stage','ghost','return')}${approval?button('decide','Reject order','ghost','reject'):''}</div>`:'';
   return `<section class="nw-paper nw-detail"><div class="nw-detail-top">${button('back','← Order inbox')} ${pill(o.status)}</div>
     <div class="nw-detail-title"><div><span class="eyebrow">${o.id} / TRADE ORDER</span><h2>${ar(c.name)}</h2><p>${esc(c.id)} · ${esc(c.area)}, ${esc(c.governorate)} · ${esc(reps.get(c.repId))}</p></div><div><span class="eyebrow">NET TRADE VALUE</span><strong>${money(orderTotal(o))}</strong></div></div>${timeline(o)}
     ${o.note?`<p class="nw-order-note">${esc(o.note)}</p>`:''}
     <div class="nw-line-scroll"><table><thead><tr><th>Product</th><th>Units</th><th>Trade price</th><th>Line total</th></tr></thead><tbody>${o.lines.map(l=>`<tr><td>${esc(products.get(l.productId).name)}</td><td>${l.qty}</td><td>${money(l.priceFils)}</td><td>${money(l.qty*l.priceFils)}</td></tr>`).join('')}</tbody></table></div>
     <div class="nw-decision"><h3>${o.status==='posted'?'Recorded in sales':o.status==='rejected'?'Order closed':'Next action'}</h3>
-    ${roleHint}${active&&o.status==='draft'?'<div class="nw-actions">'+button('decide','Submit for supervisor review','primary','submit')+button('edit','Edit draft')+'</div>':''}${actions}
-    ${o.status==='posted'?'<p>These lines are included exactly once in the sales dashboard on '+DEMO_DATE+'.</p>'+(['mr','supervisor','country'].includes(sessionRole)?button('sales','View this order in sales','primary'):''):''}
+    ${roleHint}${active&&o.status==='draft'?'<div class="nw-actions">'+button('decide','Submit to Commercial Supervisor','primary','submit')+button('edit','Edit draft')+'</div>':''}${actions}
+    ${o.status==='posted'?'<p>These lines are included exactly once in the sales dashboard on '+DEMO_DATE+'.</p>'+((isRep(sessionRole)||['supervisor','country'].includes(sessionRole))?button('sales','View this order in sales','primary'):''):''}
     ${o.status==='rejected'?'<p>No sales movement was recorded.</p>':''}</div>
     <details class="nw-history" open><summary>Audit trail <span>${o.history.length} events</span></summary><ol>${o.history.slice().reverse().map(a=>`<li><div><strong>${esc(a.action)}</strong><span>${esc(person(a.role))} · ${esc(label(a.to))}</span>${a.note?'<p>'+esc(a.note)+'</p>':''}</div><time datetime="${esc(a.at)}">${esc(dateTime(a.at))}</time></li>`).join('')}</ol></details></section>`;
  }
@@ -75,7 +76,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  function formView(){
   const c=customers.get(form.customerId);
   return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Demo trade prices only. No invoice or customer notification is sent.</p></div>${button('cancel','Cancel')}</div>
-   <label class="nw-field"><span>Retail account</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Try Gardens or NX-0006" value="${esc(form.lookup)}"></label>
+   <label class="nw-field"><span>Pharmacy</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Try Gardens or NX-0006" value="${esc(form.lookup)}"></label>
    ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${c.id} · ${esc(c.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
    <div class="nw-products">${data.products.map(p=>{const brand=catalog.find(x=>x.id===p.id);return `<label class="nw-product"><img alt="" src="${esc(brand.card)}"><span><strong>${esc(brand.short)}</strong><small>${money(Math.round(p.price*1000))} / unit</small></span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(brand.short)} units" data-nw-qty="${p.id}" value="${esc(form.qty[p.id]||'')}" placeholder="0"></label>`}).join('')}</div>
    <label class="nw-field"><span>Order note (optional)</span><textarea id="nw-order-note" rows="2" maxlength="240" placeholder="Example: replenishment for a winter skincare display">${esc(form.note)}</textarea></label>
@@ -119,12 +120,12 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   const b=e.target.closest('button[data-ow]');if(!b||busy)return;
   const action=b.dataset.ow,v=b.dataset.value;
   if(action==='retry'){problem='';draw();void load();return}
-  if(action==='new'&&sessionRole==='mr'){edit();return}
+  if(action==='new'&&isRep(sessionRole)){edit();return}
   if(action==='open'&&visible().some(o=>o.id===v)){openOrder(v);return}
   if(action==='back'||action==='cancel'){mode=action==='cancel'&&form?.id?'detail':'list';problem='';info='';draw();return}
-  if(action==='edit'&&sessionRole==='mr'&&current()?.status==='draft'){edit(current());return}
+  if(action==='edit'&&isRep(sessionRole)&&current()?.status==='draft'){edit(current());return}
   if(action==='choose'){form.customerId=v;form.lookup='';draw();host.querySelector('.nw-chosen')?.scrollIntoView({block:'nearest'});return}
-  if(action==='sales'&&current()?.status==='posted'&&['mr','supervisor','country'].includes(sessionRole)){showSale(current());return}
+  if(action==='sales'&&current()?.status==='posted'&&(isRep(sessionRole)||['supervisor','country'].includes(sessionRole))){showSale(current());return}
   if(action==='save'||action==='decide')void submit(action,b);
  });
  host.addEventListener('input',e=>{

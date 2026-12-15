@@ -3,20 +3,22 @@
 An independent, interactive demo for Jordan. NEX Wellness' public five-item skincare catalog informs the product edit, imagery, typography and palette. This is not an official NEX Wellness reporting system or shop.
 
 - **Public demo code:** `123456`. This browser-only cue is not authentication. No credentials, real customers, employee records, commercial prices, transactions, or private company data are in this repository.
-- Five role perspectives: field representative, sales supervisor, serum portfolio, daily ritual portfolio, and Jordan country manager.
+- Seven demo profiles: four Sales Representatives, Commercial Supervisor, GM and Finance Controller.
 - Dashboard, opportunities, follow-up priorities, account profile, and product edit. Includes filters, scenarios, invoice/return drill-down, Excel export and PWA support.
-- **Sample analytics:** 36,000 deterministic fictional invoice/return lines per year for 2025 and 2026, 480 invented retail accounts and 24 invented representatives. Matches are restricted to the selected role and period; illustrative net trade values are distinct from store list prices.
+- **Sample analytics:** 36,000 deterministic fictional invoice/return lines per year for 2025 and 2026, 480 invented pharmacies and four representative demo profiles. Matches are restricted to the selected role and period; illustrative net trade values are distinct from store list prices.
 - Product names, published photos and store price references are credited to the [NEX Wellness public store](https://shop.nexoffic.com/), snapshot supplied December 15, 2026. Confirm prices, availability and asset permissions with the brand before commercial use. Package copy and manufacturer logos have not been redrawn. No ambiguous cleanser volume or efficacy claims are reproduced.
 - Run locally with `python3 -m http.server`; run data tests with `node --test tests/smoke.mjs`.
 
 ## Order Studio
 
-Inside the existing NEX demo, open **Orders**. Use the one-click preview or select a demo role on the entry screen. The representative can make a new order or open their existing sample. Drafts progress from representative to supervisor, commercial manager, finance, then Order Desk posting. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Change demo roles from the top bar to continue a walkthrough.
+Inside the existing NEX demo, open **Orders**. Use the one-click preview or select a demo role on the entry screen. The representative can make a new order or open their existing sample. Drafts progress from Sales Representative to Commercial Supervisor to GM. Finance Controller is the last reviewer and approves/posts directly. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Change demo roles from the top bar to continue a walkthrough.
 
 Only posted sales get added to the dashboard, on the demo reporting date (2026-12-15). Posted orders cannot be revised or posted twice. **View this order in sales** opens its exact movement lines, and the movement XLSX retains the source order reference.
 
-Representative: assigned accounts and own orders. Supervisor: submitted orders for the Central District. Country manager: national dashboard and commercial approval. Finance and Order Desk have dedicated approval/posting inboxes without analytics navigation. Portfolio roles only see their portfolio analytics, not orders. These scopes are tested demo behavior, not a security boundary. Production requires verified identities, server-side authorization and a shared data store.
+Representative: assigned accounts and own orders. Commercial Supervisor: submitted orders for all four representatives. GM: national dashboard and GM approval. Finance Controller: dedicated final review and posting inbox without analytics navigation. These scopes are tested demo behavior, not a security boundary. Production requires verified identities, server-side authorization and a shared data store.
 
 The sandbox uses IndexedDB in this browser and shares updates between same-profile tabs. It is not authenticated, does not synchronize across devices, and sends no orders to a server, customer, or ERP. Only fictional account names and sample trade rates are provided. Do not enter real or confidential information.
 
 Run model tests with `node --test tests/*.mjs`. Use Playwright with Chromium for `tests/browser.cjs` and `tests/orders-browser.cjs`.
+
+The landing cover is intentionally one viewport. Role selection is a separate modal so all seven profiles remain available on small phones. The default public demo shows generic names. Optional browser-session presentation names are provided via a URL fragment, are not placed on GitHub and do not grant access.

@@ -37,7 +37,7 @@ function periodFor(asOf,years,filters) {
     label:period==='FULL'?`Full year ${year}`:`${period} · ${monthLabel(start,end)}`};
 }
 function scopeFor(role) {
-  if(role.id==='mr') return {rep:r=>r.id===role.repId,product:()=>true};
+  if(role.repId) return {rep:r=>r.id===role.repId,product:()=>true};
   if(role.id==='supervisor') return {rep:r=>r.supervisor===role.supervisor,product:()=>true};
   if(role.id==='serums'||role.id==='routine') return {rep:()=>true,product:p=>p.unit===role.id};
   return {rep:()=>true,product:()=>true};
@@ -92,7 +92,7 @@ export function createAnalytics(data) {
   let cachedKey='',cachedResult=null;
   function query(roleId, filters = {}) {
     const role = roles.get(roleId);
-    if(!role) throw new RangeError('Unknown demo role');
+    if(!role || role.id==='finance') throw new RangeError('Unknown demo role');
     const criteria = DIMENSIONS.map(key => filters[key] == null ? '' : String(filters[key]));
     const orderRef=String(filters.orderRef||'');
     const window = periodFor(data.asOf,years,filters);

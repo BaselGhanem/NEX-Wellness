@@ -19,13 +19,12 @@ test('approvals, resubmission and exactly-once sale in existing analytics',()=>{
  assert.equal(doIt('return','commercial','Clarify campaign').order.status,'supervisor');
  assert.equal(doIt('approve').order.status,'commercial');
  assert.equal(doIt('approve').order.status,'finance');
- assert.equal(doIt('approve').order.status,'desk');
  assert.equal(orderRows(r.state).length,0);
- const desk=r;
+ const finance=r;
  assert.equal(doIt('post').order.status,'posted');
  assert.equal(r.order.postedDate,DEMO_DATE);
  assert.throws(()=>doIt('post'));
- assert.throws(()=>applyOrder(r.state,{type:'post',actor:'desk',id,version:desk.order.version},data,at),/another tab/);
+ assert.throws(()=>applyOrder(r.state,{type:'post',actor:'finance',id,version:finance.order.version},data,at),/another tab/);
  const more=orderRows(r.state);
  assert.equal(more.length,2);
  assert.equal(Math.round(more.reduce((n,x)=>n+x.value,0)*1000),orderTotal(r.order));
@@ -54,17 +53,31 @@ test('invalid lines, tampered input and terminal rejection are handled',()=>{
 const {applyOrderAs,orderVisible,availableBuyers}=await import('../order-model.mjs');
 test('session role, district and account ownership constrain visible orders and writes',()=>{
  const s=exampleOrders(data), first=s.orders.find(o=>o.id==='NW-1001'), distant=s.orders.find(o=>o.id==='NW-1012');
- assert.equal(availableBuyers('mr',data).length,20);
+ assert.equal(availableBuyers('mr',data).length,160);
  assert.ok(orderVisible('mr',first,data));
  assert.ok(orderVisible('supervisor',first,data));
  assert.ok(!orderVisible('mr',distant,data));
- assert.ok(!orderVisible('supervisor',distant,data));
+ assert.ok(orderVisible('supervisor',distant,data));
  assert.ok(!orderVisible('serums',first,data));
  assert.ok(!orderVisible('finance',first,data));
  assert.ok(!orderVisible('desk',first,data));
- assert.throws(()=>applyOrderAs(s,{...draft,customerId:'NX-0021'},'mr',data,at),/not assigned/);
+ assert.throws(()=>applyOrderAs(s,{...draft,customerId:'NX-0161'},'mr',data,at),/not assigned/);
  assert.throws(()=>applyOrderAs(s,{type:'approve',actor:'supervisor',id:first.id,version:first.version},'mr',data,at));
- assert.throws(()=>applyOrderAs(s,{type:'approve',actor:'supervisor',id:distant.id,version:distant.version},'supervisor',data,at),/outside/);
+ assert.throws(()=>applyOrderAs(s,{type:'approve',actor:'supervisor',id:distant.id,version:distant.version},'mr',data,at),/outside/);
  const approved=applyOrderAs(s,{type:'approve',actor:'desk',id:first.id,version:first.version},'supervisor',data,at).order;
  assert.equal(approved.status,'commercial');assert.equal(approved.history.at(-1).role,'supervisor');
+});
+
+const {normalizeOrderState}=await import('../order-model.mjs');
+test('migration preserves audit and posts legacy desk orders exactly once under Finance',()=>{
+ const base=exampleOrders(data), prev=base.orders.find(x=>x.status==='finance');
+ const legacy={...base,orders:[...base.orders.filter(x=>x.id!==prev.id),{...prev,repId:'NE-15',status:'desk'}]};
+ const s=normalizeOrderState(legacy,data), item=s.orders.find(x=>x.id===prev.id);
+ assert.equal(item.status,'finance');
+ assert.equal(item.repId,data.customers.find(x=>x.id===item.customerId).repId);
+ assert.equal(item.history.length,prev.history.length);
+ const done=applyOrderAs(s,{id:item.id,version:item.version,type:'post'},'finance',data,at);
+ assert.equal(done.order.status,'posted');
+ assert.equal(normalizeOrderState(done.state,data).orders.find(x=>x.id===item.id).status,'posted');
+ assert.equal(orderRows(done.state).length,item.lines.length);
 });

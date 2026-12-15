@@ -1,3 +1,4 @@
+import {consolidateTeam} from './team.mjs?v=1';
 import { catalog } from './brand.mjs?v=1';
 
 /** Independent sample data. Only the public item identities are real. */
@@ -6,7 +7,7 @@ const accountTheme=['الياسمين','الزيتون','العافية','الن
 const PER_REP = 20;
 function accountName(index){
   const n=(index*37+41)%480;
-  return 'نقطة عناية '+accountStem[n%20]+' '+accountTheme[Math.floor(n/20)].replace('ـ','');
+  return 'صيدلية '+accountStem[n%20]+' '+accountTheme[Math.floor(n/20)].replace('ـ','');
 }
 export const AS_OF = '2026-12-15';
 export const ROWS_PER_YEAR = 36_000;
@@ -90,20 +91,13 @@ function productSeason(product,m){
   return patterns[product.id][m];
 }
 
-export function generateDataset(){
+export function generateDataset(names){
   // Demo net trade prices are deliberately distinct from store list prices.
   const demoRates={glow:19.50,firm:22.25,cream:15.10,eye:3.95,foam:12.30};
   const products=catalog.map(({id,name,category,unit})=>({id,name,category,unit,price:demoRates[id]}));
   const reps=geography.flatMap((team,t)=>team.territory.map((_area,j)=>({
     id:'NE-'+pad(t*4+j+1),name:members[t][j],team:team.name,supervisor:team.supervisor
   })));
-  const roles=[
-    {id:'mr',label:'Field Representative',person:reps[0].name,description:'Assigned retail accounts, range coverage and field priorities.',repId:reps[0].id},
-    {id:'supervisor',label:'Sales Supervisor',person:'Nadia Al-Rayhan',description:'Central District performance, territory coverage and representative coaching.',supervisor:reps[0].supervisor},
-    {id:'serums',label:'Portfolio Manager - Serums',person:'Samer Al-Nakhil',description:'Brightening and firming serum performance.'},
-    {id:'routine',label:'Portfolio Manager - Daily Ritual',person:'Rana Al-Qasab',description:'Cleansers, moisturizers and eye masks.'},
-    {id:'country',label:'Jordan Country Manager',person:'Tareq Al-Shorouq',description:'Jordan-wide commercial performance across all teams and categories.'}
-  ];
   const customers=reps.flatMap((rep,ri)=>{
     const [governorate,...areas]=geography[Math.floor(ri/4)].territory[ri%4];
     return Array.from({length:PER_REP},(_,j)=>{
@@ -194,5 +188,5 @@ export function generateDataset(){
       }
     }
   }
-  return {products,customers,reps,roles,rows,targets,asOf:AS_OF};
+  return consolidateTeam({products,customers,reps,rows,targets,asOf:AS_OF},names);
 }

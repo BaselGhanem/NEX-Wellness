@@ -19,7 +19,7 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  async function shot(file){if(process.env.NEX_SHOTS){fs.mkdirSync(process.env.NEX_SHOTS,{recursive:true});await page.screenshot({path:process.env.NEX_SHOTS+'/'+file});}}
  async function signIn(role) {
-  if(!(await page.locator('.nx-role-options').getAttribute('open')!==null))await page.locator('.nx-role-options>summary').click();
+  if(!(await page.locator('#roles-dialog').getAttribute('open')!==null))await page.locator('#open-roles').click();
   await page.locator('[data-role="'+role+'"]').click();
   await page.locator('#password').evaluate(el=>el.value='');
   await page.locator('#enter').click();
@@ -30,11 +30,22 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await page.locator('.gate-story h1').waitFor();
   assert.equal(await page.locator('#hero-products button').count(),5);
   await page.locator('#hero-product-image').evaluate(img=>img.decode());
+  for(const [width,height] of [[1440,950],[1280,720],[390,844],[320,568],[814,390]]){
+   await page.setViewportSize({width,height});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const metrics=await page.evaluate(()=>({page:document.scrollingElement.scrollHeight,inner:innerHeight,gate:document.querySelector('#gate').getBoundingClientRect().height,body:document.body.getBoundingClientRect().height}));
+   await shot('gate-'+width+'x'+height+'.png');
+   assert(Math.abs(metrics.page-metrics.inner)<=1,width+'x'+height+' scroll '+JSON.stringify(metrics));
+   assert(await page.locator('#start-showcase').evaluate(el=>{const r=el.getBoundingClientRect();return r.bottom<=innerHeight&&r.top>=0}),width+'x'+height+' demo CTA');
+   assert(await page.locator('#open-roles').evaluate(el=>{const r=el.getBoundingClientRect();return r.bottom<=innerHeight&&r.top>=0}),width+'x'+height+' role CTA');
+   await shot('gate-'+width+'x'+height+'.png');
+  }
+  await page.setViewportSize({width:1440,height:950});
   await shot('gate-desktop.png');
   await page.locator('[data-hero-product="eye"]').click();
   await page.locator('#hero-product-image').evaluate(img=>img.decode());
   assert.match(await page.locator('#hero-product-name').innerText(),/Collagen Eye Mask/);
-  await page.locator('.nx-role-options>summary').click();
+  await page.locator('#open-roles').click();
   await page.locator('.nx-optional-code>summary').click();
   await page.locator('#password').fill('000000');
   await page.locator('#enter').click();
@@ -62,12 +73,13 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await anyExport.click();
   const download=await dl; if(download instanceof Error)throw new Error(await page.locator("#export-notice").textContent(),{cause:download});
   assert.match(download.suggestedFilename(),/^nex-wellness-.*\.xlsx$/);
-  for(const role of ['mr','supervisor','serums','routine']){
+  for(const role of ['mr','rep2','rep3','rep4','supervisor']){
    await page.locator('#switch-role').click();await signIn(role);
    assert.equal(await page.locator('#shell').getAttribute('data-workspace'),role);
    assert(await page.locator('.dashboard-kpis').isVisible(),role);
   }
   await page.locator('#switch-role').click();
+  await page.locator('#close-roles').click();
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await shot('gate-mobile.png');

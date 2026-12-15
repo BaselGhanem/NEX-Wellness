@@ -5,9 +5,9 @@ const data=generateDataset();
 const {query}=createAnalytics(data);
 assert.equal(data.rows.length,72000);
 assert.equal(data.customers.length,480);
-assert.equal(data.reps.length,24);
+assert.equal(data.reps.length,4);
 assert.equal(data.products.length,5);
-assert.equal(data.roles.length,5);
+assert.equal(data.roles.length,7);
 for(const year of [2025,2026])assert.equal(query('country',{year,period:'FULL'}).kpis.transactions,36000);
 const current={year:2026,period:'YTD',month:12};
 const mr=query('mr',{...current,area:'Gardens'});
@@ -21,18 +21,19 @@ assert.ok(Math.abs(national.groups.unit.reduce((n,x)=>n+x.net,0)-national.kpis.n
 assert.ok(Math.abs(national.groups.unit.reduce((n,x)=>n+x.target,0)-national.kpis.target)<.02);
 assert.ok(national.groups.team.find(t=>t.id==='Southern Territory').net/national.groups.team.find(t=>t.id==='Southern Territory').target<.85);
 assert.equal(query('country',{...current,year:2025}).kpis.growth,null);
-assert.ok(Math.abs(query('serums',current).kpis.net+query('routine',current).kpis.net-national.kpis.net)<.01);
+assert.ok(Math.abs(['mr','rep2','rep3','rep4'].reduce((v,id)=>v+query(id,current).kpis.net,0)-national.kpis.net)<.01);
+assert.throws(()=>query('finance',current));
 console.log('PASS dataset, scopes, matched periods, national sales, coverage and target story');
 
 assert.equal(new Set(data.customers.map(x=>x.name)).size,480);
-assert.ok(data.customers.every(x=>/^نقطة عناية [\p{Script=Arabic} ]+$/u.test(x.name) && !/\p{Number}/u.test(x.name)));
-for(const {id} of data.roles){
+assert.ok(data.customers.every(x=>/^صيدلية [\p{Script=Arabic} ]+$/u.test(x.name) && !/\p{Number}/u.test(x.name)));
+for(const {id} of data.roles.filter(x=>x.id!=='finance')){
  const view=query(id,current);
  assert.ok(view.groups.customer.length>0);
- assert.ok(view.groups.customer.every(x=>x.label.startsWith('نقطة عناية ')));
- assert.ok(view.facets.customer.every(x=>x.label.startsWith('نقطة عناية ')));
+ assert.ok(view.groups.customer.every(x=>x.label.startsWith('صيدلية ')));
+ assert.ok(view.facets.customer.every(x=>x.label.startsWith('صيدلية ')));
 }
-console.log('PASS 480 distinct Arabic-only retail account names, no digits, all five role scopes');
+console.log('PASS 480 distinct Arabic-only pharmacy names, no digits, four representative scopes and management views');
 
 const all=query('country',{year:2026,period:'FULL'});
 assert.equal(all.movementStats().count,36000);

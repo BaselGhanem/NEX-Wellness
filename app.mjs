@@ -1,9 +1,11 @@
-import {generateDataset} from './data.mjs?v=nex2';
+import {generateDataset} from './data.mjs?v=nex3';
 import {catalog,routine,store} from './brand.mjs?v=1';
-import {createAnalytics} from './analytics.mjs?v=nex2';
-import {createOrderDB} from './order-db.mjs?v=2';
-import {orderRows} from './order-model.mjs?v=2';
-import {buildOrderStudio} from './order-studio.mjs?v=2';
+import {createAnalytics} from './analytics.mjs?v=nex3';
+import {createOrderDB} from './order-db.mjs?v=3';
+import {orderRows} from './order-model.mjs?v=3';
+import {buildOrderStudio} from './order-studio.mjs?v=3';
+
+import {teamRoles,presentationNames,isRep} from './team.mjs?v=1';
 
 const $=id=>document.getElementById(id);
 const searchKey=value=>String(value??'').toLowerCase().normalize('NFKC').replace(/[\u0640\u064b-\u065f\u0670]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').trim();
@@ -29,39 +31,28 @@ const icons={
 const icon=name=>`<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]||icons.dashboard}"/></svg>`;
 const pages=[
  ['dashboard','Sales Dashboard','Sales','Net sales, target attainment and performance by product or territory.'],
- ['opportunities','Sales Opportunities','Gaps','Spot retail accounts with no positive sales under your current filters.'],
+ ['opportunities','Sales Opportunities','Gaps','Spot pharmacies with no positive sales under your current filters.'],
  ['follow','Follow-up Priorities','Actions','Turn declines and missed coverage into a field action list.'],
- ['customer','Customer Profile','Customers','Review one retail account, its order history and product mix.'],
+ ['customer','Pharmacy Profile','Pharmacies','Review one pharmacy, its order history and product mix.'],
  ['catalog','Product Edit','Catalog','The five products behind this NEX Wellness sales demo.'],
  ['orders','Order Studio','Orders','Local trade orders and stage-by-stage approvals.']
 ];
-const roleSeeds=[
- ['mr','Field Representative','Assigned retail accounts','Leen Nassar'],
- ['supervisor','Supervisor','District team performance','Nadia Al-Rayhan'],
- ['serums','Portfolio Manager · Serums','Brightening & firming','Samer Al-Nakhil'],
- ['routine','Portfolio Manager · Daily Ritual','Cleansers, moisture & eye care','Rana Al-Qasab'],
- ['country','Country Manager','National sales and commercial approval','Tareq Al-Shorouq'],
- ['finance','Finance Controller','Finance review only','Mira Al-Sharq'],
- ['desk','Order Desk','Posting cleared orders','Jad Al-Rabi']
-];
+const names=presentationNames();
+const roleSeeds=teamRoles(names).map(r=>[r.id,r.label,r.description,r.person]);
 const workspaces={
- mr:{title:'My Sales Dashboard',kicker:'MY TERRITORY',description:'Start with your own target, retail accounts and products.',rank:['item','area','customer'],quick:null,locked:['team','supervisor','rep'],tone:'territory'},
- supervisor:{title:'Supervisor Dashboard',kicker:'FIELD TEAM COMMAND',description:'Compare your representatives and spot coaching needs in your district.',rank:['rep','area','item','customer'],quick:'rep',locked:['supervisor'],tone:'team'},
- serums:{title:'Serum Portfolio Dashboard',kicker:'SERUM PORTFOLIO',description:'Track serum sales, team achievement and bonus rates.',rank:['category','item','team','rep','area','customer'],quick:'team',locked:['unit'],tone:'serums'},
- routine:{title:'Daily Ritual Dashboard',kicker:'DAILY RITUAL PORTFOLIO',description:'Compare cleanser, moisturizer and eye-mask performance and spot which products drive the portfolio.',rank:['item','category','team','rep','area','customer'],quick:'team',locked:['unit'],tone:'routine'},
- country:{title:'Country Manager Dashboard',kicker:'JORDAN COMMERCIAL INTELLIGENCE',description:'See both business units, national team targets and representative performance.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
+ mr:{title:'My Sales Dashboard',kicker:'MY TERRITORY',description:'Start with your own target, pharmacies and products.',rank:['item','area','customer'],quick:null,locked:['team','supervisor','rep'],tone:'territory'},
+ supervisor:{title:'Commercial Supervisor',kicker:'COMMERCIAL TEAM',description:'Track performance, review orders and coach your four representatives.',rank:['rep','area','item','customer'],quick:'rep',locked:['supervisor'],tone:'team'},
+ country:{title:'GM Dashboard',kicker:'BUSINESS OVERVIEW',description:'See sales, targets and performance across the whole commercial team.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
 };
-const operators=new Set(['finance','desk']);
-const canOpenOrders=()=>['mr','supervisor','country','finance','desk'].includes(role);
+const operators=new Set(['finance']);
+const canOpenOrders=()=>isRep(role)||['supervisor','country','finance'].includes(role);
 const canViewPage=id=>operators.has(role)?id==='orders':id!=='orders'||canOpenOrders();
-const workspace=()=>workspaces[role]||workspaces.country;
-const buRole=()=>role==='serums'||role==='routine';
-const rankLabels={item:'Products',area:'Areas',team:'Teams',rep:'Representatives',category:'Categories',customer:'Retail accounts',unit:'Business units'};
+const workspace=()=>workspaces[isRep(role)?'mr':role]||workspaces.country;
+const buRole=()=>false;
+const rankLabels={item:'Products',area:'Areas',team:'Teams',rep:'Representatives',category:'Categories',customer:'Pharmacies',unit:'Business units'};
 const roleCopy={
- mr:{opportunities:'Find your next retail account visit and see where your products have not sold.',follow:'Prioritize your own retail accounts for the next field visit.',customer:'Review a retail account assigned to your territory.'},
- supervisor:{opportunities:'Identify retail account coverage gaps across your representatives.',follow:'Compare representatives and see which accounts need coaching or follow-up.',customer:'Review an account across your district and see its assigned representative.'},
- serums:{opportunities:'Find retail accounts that have not purchased from your serum portfolio.',follow:'Prioritize recovery actions and check bonus investment for this unit.',customer:'Review serum activity at one retail account.'},
- routine:{opportunities:'Find retail accounts with gaps in your daily ritual portfolio.',follow:'Recover lost routine purchases and compare commercial bonus rates.',customer:'Review the daily ritual portfolio and product mix at one retail account.'},
+ mr:{opportunities:'Find your next pharmacy visit and see where your products have not sold.',follow:'Prioritize your own pharmacies for the next field visit.',customer:'Review a pharmacy assigned to your territory.'},
+ supervisor:{opportunities:'Identify pharmacy coverage gaps across your representatives.',follow:'Compare representatives and see which accounts need coaching or follow-up.',customer:'Review an account across your district and see its assigned representative.'},
  country:{opportunities:'See coverage gaps across Jordan and narrow them by unit or territory.',follow:'Prioritize below-plan teams and compare national recovery opportunities.',customer:'Review a Jordan account and its performance across both portfolios.'}
 };
 function resetRank(){rank=workspace().rank[0]}
@@ -73,12 +64,12 @@ function roleRoute(id){
 function roleMetrics(secondary=false){
  const k=result.kpis, reps=result.groups.rep||[], teams=result.groups.team||[], items=result.groups.item||[];
  const below=rows=>rows.filter(x=>x.target>0&&x.net<x.target).length;
- const sale=kpi(role==='mr'?'My net sales':'Net sales',money(k.net),k.previous==null?'No previous-year dataset':`${signed(k.growth)} vs matched period`,k.growth==null?'':k.growth<0?'red':'green');
+ const sale=kpi(isRep(role)?'My net sales':'Net sales',money(k.net),k.previous==null?'No previous-year dataset':`${signed(k.growth)} vs matched period`,k.growth==null?'':k.growth<0?'red':'green');
  const plan=kpi('Target achievement',pct(k.achievement),`Target ${money(k.target)}`,k.achievement==null?'':k.achievement<1?'red':'green');
- const coverage=kpi('Coverage',pct(k.coverage),`${units(k.active)} of ${units(k.eligible)} eligible retail accounts`,k.coverage==null?'':k.coverage<.5?'red':'green');
- const customers=kpi(role==='mr'?'My active retail accounts':'Active retail accounts',units(k.active),`${units(k.transactions)} sales and return lines`);
+ const coverage=kpi('Coverage',pct(k.coverage),`${units(k.active)} of ${units(k.eligible)} eligible pharmacies`,k.coverage==null?'':k.coverage<.5?'red':'green');
+ const customers=kpi(isRep(role)?'My active pharmacies':'Active pharmacies',units(k.active),`${units(k.transactions)} sales and return lines`);
  let extra;
- if(role==='mr')extra=kpi('Opportunities',units(result.opportunities.length),'Retail accounts without a purchase')+kpi('Net units',filters.item?units(k.units):'—',filters.item?'Returns included':'Select one product');
+ if(isRep(role))extra=kpi('Opportunities',units(result.opportunities.length),'Pharmacies without a purchase')+kpi('Net units',filters.item?units(k.units):'—',filters.item?'Returns included':'Select one product');
  else if(role==='supervisor')extra=kpi('Representatives in scope',units(reps.length),'With activity or an assigned target')+kpi('Reps below target',units(below(reps)),'Coaching priority',below(reps)?'red':'green');
  else if(buRole())extra=kpi('Bonus %',pct(k.bonusRate),`${units(k.bonus)} bonus units ÷ ${units(k.units)} net units`)+kpi('Products sold',units(items.filter(x=>x.net>0).length),'Positive net sales in this portfolio');
  else extra=kpi('Business units',units((result.groups.unit||[]).length),'Commercial portfolios in scope')+kpi('Teams below target',units(below(teams)),`${units(teams.length)} teams in current scope`,below(teams)?'red':'green');
@@ -95,19 +86,19 @@ function personalTarget(){
  return panel('Sales vs Target','Your matched sales and assigned target by reporting period.',`<div class="table-wrap"><table class="comparison-table"><thead><tr><th>Period</th><th>Target</th><th>Achievement</th><th>Net sales</th></tr></thead><tbody>${result.trend.map(x=>`<tr><td>${E(x.label)}</td><td>${E(money(x.target))}</td><td><span class="badge ${x.target>0&&x.net<x.target?'red':'green'}">${E(pct(x.target>0?x.net/x.target:null))}</span></td><td>${E(money(x.net))}</td></tr>`).join('')}</tbody></table></div>`);
 }
 function portfolio(){
- const list=result.groups.category||[],headline=role==='serums'?'Brightening & firming mix':'Daily ritual mix';
+ const list=result.groups.category||[],headline='Portfolio mix';
  const total=Math.max(0,result.kpis.net);
  return panel(headline,'Category share within this business unit. Select a category to explore.',list.length?`<div class="rankings portfolio-mix">${list.map((c,i)=>`<button class="rank-row" type="button" data-drill="category" data-value="${E(c.id)}"><span>${String(i+1).padStart(2,'0')}</span><div><strong>${E(c.label)}</strong><span class="rank-track"><i style="width:${Math.min(100,Math.max(0,total?100*c.net/total:0))}%"></i></span></div><b>${E(pct(total?c.net/total:null))}</b></button>`).join('')}</div>`:empty('No matching categories.'));
 }
 function roleAnalysis(){
- if(role==='mr')return personalTarget();
+ if(isRep(role))return personalTarget();
  if(role==='supervisor')return comparison('rep','Representative sales comparison','Your district representatives. Select a rep to filter the workspace.');
  if(role==='country')return comparison('unit','Business unit sales comparison','Compare country-level commercial portfolios, or open a unit to drill down.')
  + `<div class="dash-grid role-grid-detail">${comparison('team','Team sales comparison','National team performance and target achievement.')}${comparison('rep','Representative sales comparison','Top representatives across Jordan in this selection.')}</div>`;
  return `<div class="dash-grid role-grid-detail">${portfolio()}${comparison('team','Team sales comparison','Teams selling products from this portfolio.')}</div>`
  + comparison('rep','Representative sales comparison','Field team performance, including weighted bonus % for this unit.');
 }
-const facetNames={governorate:'Governorate',area:'Area',segment:'Account tier',unit:'Business unit',category:'Category',item:'Product',supervisor:'Supervisor',team:'Team',rep:'Representative',customer:'Retail account'};
+const facetNames={governorate:'Governorate',area:'Area',segment:'Account tier',unit:'Business unit',category:'Category',item:'Product',supervisor:'Supervisor',team:'Team',rep:'Representative',customer:'Pharmacy'};
 const facets=Object.keys(facetNames);
 const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const initial=()=>({year:2026,period:'YTD',month:12});
@@ -156,18 +147,20 @@ async function enter(id,remember=true){
  const seed=roleSeeds.find(x=>x[0]===id), boot=$('boot');
  if(!seed||!boot.hidden)return;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ $('gate-error').hidden=true;
  role=id; movementPage=1;movementMonth=0; directorySearch=''; directoryLimit=directoryPageSize; filters={...initial(),...saved[id],orderRef:''};page=operators.has(role)?'orders':'dashboard';dashboardTab='overview';quickOpen=false;resetRank();roleRoute(id);linePage=1;scenario=''; search='';
  boot.dataset.role=id;
  $('boot-name').textContent=(remember?'Welcome, ':'Welcome back, ')+seed[3];
  $('boot-role').textContent=seed[1];
  const shown=performance.now();
  boot.classList.remove('is-leaving');
+ if($('roles-dialog').open)$('roles-dialog').close();
  boot.hidden=false;$('gate').hidden=true;$('shell').inert=true;
  delete document.documentElement.dataset.resume;
  try{
   // Paint the welcome scene before the first local dataset calculation.
   await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
-  if(!data){data=generateDataset();await initOrderStudio()}
+  if(!data){data=generateDataset(names);await initOrderStudio()}
   refresh();$('shell').hidden=false;if(remember)session.set(role);
   if(!reduced){
    await pauseFor(Math.max(0,520-(performance.now()-shown)));
@@ -175,7 +168,7 @@ async function enter(id,remember=true){
    await pauseFor(150);
   }
  }catch(error){
-  console.error(error);$('shell').hidden=true;$('gate').hidden=false;$('login-error').hidden=false;$('login-error').textContent='The demo could not load. Refresh and try again.';
+  console.error(error);$('shell').hidden=true;$('gate').hidden=false;$('gate-error').hidden=false;$('gate-error').textContent='The demo could not load. Refresh and try again.';
  }finally{
   boot.hidden=true;boot.classList.remove('is-leaving');$('shell').inert=false;
   if(!$('shell').hidden)$('view').focus({preventScroll:true});
@@ -184,8 +177,8 @@ async function enter(id,remember=true){
 function leave(){
  $('export-notice').hidden=true;
  saved[role]={...filters};session.set(null);roleRoute(null);
- $('shell').hidden=true;$('gate').hidden=false;$('gate').querySelector('.nx-role-options').open=true;$('password').value='';$('login-error').hidden=true;rolesView();
- window.scrollTo(0,0);$('roles').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+ $('shell').hidden=true;$('gate').hidden=false;$('password').value='';$('login-error').hidden=true;rolesView();
+ window.scrollTo(0,0);$('roles-dialog').showModal();$('roles').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
 }
 function refresh({keepScroll=true}={}){
  const before=window.scrollY;
@@ -197,18 +190,18 @@ function refresh({keepScroll=true}={}){
 function dataChange(patch){
  filters={...filters,...patch};linePage=1;movementPage=1;refresh();
 }
-function panel(title,sub,content,extra=''){return `<section class="panel"><div class="panel-head"><div><h2>${/^نقطة عناية /.test(title)?arabicName(title):E(title)}</h2><p>${E(sub)}</p></div>${extra}</div>${content}</section>`}
+function panel(title,sub,content,extra=''){return `<section class="panel"><div class="panel-head"><div><h2>${/^صيدلية /.test(title)?arabicName(title):E(title)}</h2><p>${E(sub)}</p></div>${extra}</div>${content}</section>`}
 function kpi(label,value,sub,variant=''){return `<div class="kpi ${variant}"><span>${E(label)}</span><strong>${E(value)}</strong><small>${E(sub)}</small></div>`}
 function empty(text){return `<div class="empty"><strong>Nothing to show yet</strong><p>${E(text)}</p><button class="button ghost" data-reset type="button">Clear filters</button></div>`}
 const demoScenarios=[
- ['gap','Coverage gap','Four of ten Gardens retail accounts purchased'],
+ ['gap','Coverage gap','See which assigned accounts have not purchased'],
  ['growth','2026 vs 2025','Compare matched year-to-date performance'],
  ['target','Target shortfall','Find a field team below plan']
 ];
 function render(){
  hideSalesTip();
  const [,baseTitle,,baseDesc]=pages.find(x=>x[0]===page),w=workspace();
- const title=page==='dashboard'?w.title:baseTitle,desc=page==='dashboard'?w.description:roleCopy[role]?.[page]||baseDesc;
+ const title=page==='dashboard'?w.title:baseTitle,desc=page==='dashboard'?w.description:roleCopy[isRep(role)?'mr':role]?.[page]||baseDesc;
  $('shell').dataset.workspace=role;$('shell').dataset.page=page;document.title=`${title} | NEX Wellness Sales`;
  if(page==='orders'){orderStudio.render(role);return;}
  if(page==='catalog'){ $('view').innerHTML=catalogPage(); return; }
@@ -245,7 +238,7 @@ function showHeroProduct(id){
  frame.closest('figure').style.setProperty('--product-paper',product.surface);
  $('hero-products').querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.heroProduct===product.id)));
 }
-$('hero-products').innerHTML=catalog.map((p,i)=>`<button type="button" data-hero-product="${p.id}" aria-pressed="false"><span style="--swatch:${p.accent}"></span><small>0${i+1}</small><strong>${E(p.short.replace(' Serum','').replace('Hyaluronic ',''))}</strong></button>`).join('');
+$('hero-products').innerHTML=catalog.map((p,i)=>`<button type="button" data-hero-product="${p.id}" aria-label="${E(p.short)}" aria-pressed="false"><span style="--swatch:${p.accent}"></span><small>0${i+1}</small><strong>${E(p.short.replace(' Serum','').replace('Hyaluronic ',''))}</strong></button>`).join('');
 showHeroProduct('glow');
 function scenarios(){
  return `<div class="tour-grid">${demoScenarios.map(([id,title,desc],i)=>`<button type="button" class="tour-choice" data-scenario="${id}"><span class="tour-index">0${i+1}</span><span><strong>${E(title)}</strong><small>${E(desc)}</small></span>${icon('arrow')}</button>`).join('')}</div>`;
@@ -289,16 +282,16 @@ function planChart(rows){
 }
 function coverageChart(){
  const k=result.kpis;
- if(!k.eligible)return empty('No eligible retail accounts in this scope.');
- const series=[{name:'Active retail accounts',value:k.active,color:'#A34438'},{name:'Coverage gap',value:k.eligible-k.active,color:'#F5EFEC'}];
- return `<div class="coverage-chart"><svg viewBox="0 0 180 180" role="img" aria-label="${E(pct(k.coverage))} retail account coverage">
+ if(!k.eligible)return empty('No eligible pharmacies in this scope.');
+ const series=[{name:'Active pharmacies',value:k.active,color:'#A34438'},{name:'Coverage gap',value:k.eligible-k.active,color:'#F5EFEC'}];
+ return `<div class="coverage-chart"><svg viewBox="0 0 180 180" role="img" aria-label="${E(pct(k.coverage))} pharmacy coverage">
  <circle cx="90" cy="90" r="65" fill="none" stroke="#F5EFEC" stroke-width="19"/>
  <circle cx="90" cy="90" r="65" fill="none" stroke="#A34438" stroke-width="19" pathLength="100" stroke-dasharray="${(k.coverage||0)*100} 100" transform="rotate(-90 90 90)"/>
  <text x="90" y="91" text-anchor="middle" class="coverage-percent">${E(pct(k.coverage))}</text><text x="90" y="109" text-anchor="middle" class="coverage-caption">COVERAGE</text></svg>
  <div class="coverage-values">${series.map(x=>`<div><i style="--legend-color:${x.color}"></i><span>${x.name}</span><strong>${units(x.value)}</strong></div>`).join('')}</div></div>`;
 }
 function attainmentChart(){
- const key=role==='mr'?'area':role==='supervisor'?'rep':'team';
+ const key=isRep(role)?'area':role==='supervisor'?'rep':'team';
  const list=(result.groups[key]||[]).filter(x=>x.target>0).slice(0,8).map(x=>({...x,ratio:x.net/x.target}));
  if(!list.length)return empty('No matched target for this selection.');
  const cap=Math.max(1.05,...list.map(x=>x.ratio)),goal=100/cap;
@@ -311,7 +304,7 @@ function chartCollection(){
  const total=result.kpis.net;
  return `<div class="dash-grid chart-collection">
  ${panel('Sales vs allocated target','Sales and plan shown on the same scale.',planChart(result.trend))}
- ${panel('Retail account coverage','Active accounts and the remaining coverage gap.',coverageChart())}
+ ${panel('Pharmacy coverage','Active accounts and the remaining coverage gap.',coverageChart())}
  ${panel('Target attainment','Select a row to apply the scope as a filter.',attainmentChart())}
  ${panel('Sales contribution',`Top ${rankLabels[dimension].toLowerCase()} by share of selected net sales.`,rows.length?`<div class="rankings contribution-rank">${rows.map((r,i)=>{const share=total>0?r.net/total:null;return `<button type="button" class="rank-row" data-drill="${dimension}" data-value="${E(r.id)}" data-tip="${E(rankTip(r))}"><span>${String(i+1).padStart(2,'0')}</span><div><strong>${E(r.label)}</strong><span class="rank-track"><i style="width:${Math.min(100,Math.max(0,(share||0)*100))}%"></i></span></div><b>${pct(share)}</b></button>`}).join('')}</div>`:empty('No positive sales in this selection.'))}
  </div>`;
@@ -365,7 +358,7 @@ function areaColumns(){
 }
 function pharmacyLeaders(){
  const [lead,...rest]=(result.groups.customer||[]).slice(0,8);
- if(!lead)return empty('No retail accounts match the current selection.');
+ if(!lead)return empty('No pharmacies match the current selection.');
  return `<div class="pharmacy-leaders"><button type="button" class="pharmacy-feature" data-drill="customer" data-value="${E(lead.id)}" data-tip="${E(rankTip(lead))}"><span>TOP ACCOUNT</span><strong>${arabicName(lead.label)}</strong><b>${E(money(lead.net))}</b></button>
  ${rest.map((x,i)=>`<button type="button" class="pharmacy-line" data-drill="customer" data-value="${E(x.id)}" data-tip="${E(rankTip(x))}"><small>${String(i+2).padStart(2,'0')}</small><strong>${arabicName(x.label)}</strong><b>${E(money(x.net))}</b></button>`).join('')}</div>`;
 }
@@ -373,11 +366,11 @@ function salesBreakdown(){
  return [
   ['products','01 / PRODUCT MIX','Ranked by net sales. Select a product to filter.',rankings('item')],
   ['areas','02 / TERRITORY','Compare net sales across areas. Select an area to filter.',areaColumns()],
-  ['accounts','03 / CUSTOMER LEADERS','Top accounts by net sales. Select a retail account to filter.',pharmacyLeaders()]
+  ['accounts','03 / CUSTOMER LEADERS','Top accounts by net sales. Select a pharmacy to filter.',pharmacyLeaders()]
  ].map(([key,kicker,sub,body])=>`<section class="panel insight-panel insight-${key}"><header class="insight-header"><span>${kicker}</span><h2>Net sales by ${key}</h2><p>${sub}</p></header>${body}</section>`).join('');
 }
 function movements(rows=[]){
- return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Retail account</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th><th>Source</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(r.orderRef?'JOD '+r.value.toFixed(3):money(r.value))}</td><td>${r.orderRef?'<span class="nw-state nw-posted">'+E(r.orderRef)+'</span>':'Sample sales'}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
+ return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Pharmacy</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th><th>Source</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(r.orderRef?'JOD '+r.value.toFixed(3):money(r.value))}</td><td>${r.orderRef?'<span class="nw-state nw-posted">'+E(r.orderRef)+'</span>':'Sample sales'}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
 }
 function exportButton(kind){return `<button type="button" class="button excel-export" data-export="${kind}" ${exporting?'disabled':''}><span aria-hidden="true">↧</span> ${exporting?'Preparing Excel…':'Export Excel'}</button>`}
 function movementPanel(title){
@@ -399,23 +392,23 @@ function movementPanel(title){
 }
 function opportunities(){
  const k=result.kpis, list=result.opportunities||[];
- const title={mr:'My retail account opportunities',supervisor:'District retail account opportunities',serums:'Serum portfolio opportunities',routine:'Daily ritual opportunities',country:'Retail accounts to unlock nationally'}[role];
- return `<div class="summary-grid">${kpi('Eligible retail accounts',units(k.eligible),'After all current filters')}${kpi('Sales opportunities',units(list.length),'No positive net purchases')}${kpi('Coverage',pct(k.coverage),`${units(k.active)} active retail accounts`,k.coverage==null?'':k.coverage<.5?'red':'green')}${kpi('Indicative potential',money(list.reduce((s,x)=>s+(x.potential||0),0)),'Estimated from purchase history and comparable retail accounts')}</div>`+panel(title,'Open a retail account to review its purchase history and product mix.',listRows(list,'opportunities'),exportButton('opportunities'));
+ const title=isRep(role)?'My pharmacy opportunities':role==='supervisor'?'Team pharmacy opportunities':'Pharmacies to unlock nationally';
+ return `<div class="summary-grid">${kpi('Eligible pharmacies',units(k.eligible),'After all current filters')}${kpi('Sales opportunities',units(list.length),'No positive net purchases')}${kpi('Coverage',pct(k.coverage),`${units(k.active)} active pharmacies`,k.coverage==null?'':k.coverage<.5?'red':'green')}${kpi('Indicative potential',money(list.reduce((s,x)=>s+(x.potential||0),0)),'Estimated from purchase history and comparable pharmacies')}</div>`+panel(title,'Open a pharmacy to review its purchase history and product mix.',listRows(list,'opportunities'),exportButton('opportunities'));
 }
 function follow(){
- const list=result.followUp||[], k=result.kpis, personal=role==='mr',lead=role==='supervisor';
+ const list=result.followUp||[], k=result.kpis, personal=isRep(role),lead=role==='supervisor';
  const scope=lead?'rep':'team', rows=result.groups[scope]||[];
  const under=personal?[]:rows.filter(x=>x.target>0&&x.net<x.target);
  const gap=under.reduce((sum,x)=>sum+x.target-x.net,0);
  const sumPotential=list.reduce((sum,x)=>sum+(x.potential||0),0);
- const headline=personal?'My follow-up list':lead?'Representative follow-up':buRole()?'Portfolio follow-up':'Priority retail account list';
- const details=personal?'Retail accounts in your territory, ranked by money to recover.':'Matched prior sales and estimated opportunity size.';
+ const headline=personal?'My follow-up list':lead?'Representative follow-up':buRole()?'Portfolio follow-up':'Priority pharmacy list';
+ const details=personal?'Pharmacies in your territory, ranked by money to recover.':'Matched prior sales and estimated opportunity size.';
  const kpis=personal?
-  kpi('My follow-ups',units(list.length),'Retail accounts assigned to you')
+  kpi('My follow-ups',units(list.length),'Pharmacies assigned to you')
   +kpi('Estimated recovery',money(sumPotential),'Based on the matching prior period')
-  +kpi('My coverage',pct(k.coverage),`${units(k.active)} active retail accounts`,k.coverage==null?'':k.coverage<.5?'red':'green')
+  +kpi('My coverage',pct(k.coverage),`${units(k.active)} active pharmacies`,k.coverage==null?'':k.coverage<.5?'red':'green')
   +kpi('My net sales',money(k.net),`${signed(k.growth)} vs prior year`):
-  kpi('Retail accounts to follow up',units(list.length),'Prioritized by impact')
+  kpi('Pharmacies to follow up',units(list.length),'Prioritized by impact')
   +kpi(lead?'Reps below target':'Teams below target',units(under.length),`${units(rows.length)} ${lead?'reps':'teams'} in scope`,under.length?'red':'green')
   +kpi(lead?'Representative target gap':'Team target gap',money(gap),'Cumulative shortfall',gap?'red':'green')
   +(buRole()?kpi('Portfolio bonus %',pct(k.bonusRate),'Bonus units ÷ net units'):kpi('Net sales',money(k.net),`${signed(k.growth)} vs prior year`));
@@ -432,16 +425,16 @@ function listRows(rows,kind){
  const sorted=matchingAccountRows(rows),visible=sorted;
  const size=12,max=Math.max(1,Math.ceil(sorted.length/size));linePage=Math.min(linePage,max);
  const head=(k,l)=>`<button type="button" data-sort="${k}">${l}${order===k?(ascending?' ↑':' ↓'):''}</button>`;
- return `<div class="table-tools"><label class="field">Search retail accounts<input data-search dir="auto" type="search" value="${E(search)}" placeholder="Search by retail account or area"></label><span aria-live="polite">${units(visible.length)} matches</span></div>`+
- (sorted.length?`<div class="table-wrap account-table" tabindex="0" role="region" aria-label="Retail account results table"><table><thead><tr><th>${head('label','Retail account')}</th><th>Area</th>${teamView?'<th>Representative</th>':''}${kind==='follow'?'<th>Reason</th>':''}<th>${head('previous','Prior sales')}</th><th>${head('potential','Potential')}</th><th>${head('net','Net sales')}</th></tr></thead><tbody>${sorted.slice((linePage-1)*size,linePage*size).map(r=>`<tr><td><button type="button" class="text-link" data-customer="${E(r.id)}">${arabicName(r.label)}</button></td><td>${E(r.area)}</td>${teamView?`<td>${E(r.rep||'—')}</td>`:''}${kind==='follow'?'<td><span class="badge">'+E(r.reason||'Review')+'</span></td>':''}<td>${E(money(r.previous))}</td><td>${E(money(r.potential))}</td><td>${E(money(r.net))}</td></tr>`).join('')}</tbody></table></div><div class="pager"><button class="button ghost" type="button" data-step="-1" ${linePage===1?'disabled':''}>Previous</button><span>${linePage} of ${max}</span><button class="button ghost" type="button" data-step="1" ${linePage===max?'disabled':''}>Next</button></div>`:empty('No retail accounts match this view.'));
+ return `<div class="table-tools"><label class="field">Search pharmacies<input data-search dir="auto" type="search" value="${E(search)}" placeholder="Search by pharmacy or area"></label><span aria-live="polite">${units(visible.length)} matches</span></div>`+
+ (sorted.length?`<div class="table-wrap account-table" tabindex="0" role="region" aria-label="Pharmacy results table"><table><thead><tr><th>${head('label','Pharmacy')}</th><th>Area</th>${teamView?'<th>Representative</th>':''}${kind==='follow'?'<th>Reason</th>':''}<th>${head('previous','Prior sales')}</th><th>${head('potential','Potential')}</th><th>${head('net','Net sales')}</th></tr></thead><tbody>${sorted.slice((linePage-1)*size,linePage*size).map(r=>`<tr><td><button type="button" class="text-link" data-customer="${E(r.id)}">${arabicName(r.label)}</button></td><td>${E(r.area)}</td>${teamView?`<td>${E(r.rep||'—')}</td>`:''}${kind==='follow'?'<td><span class="badge">'+E(r.reason||'Review')+'</span></td>':''}<td>${E(money(r.previous))}</td><td>${E(money(r.potential))}</td><td>${E(money(r.net))}</td></tr>`).join('')}</tbody></table></div><div class="pager"><button class="button ghost" type="button" data-step="-1" ${linePage===1?'disabled':''}>Previous</button><span>${linePage} of ${max}</span><button class="button ghost" type="button" data-step="1" ${linePage===max?'disabled':''}>Next</button></div>`:empty('No pharmacies match this view.'));
 }
 function directoryResults(){
  const needle=searchKey(directorySearch);
- if(needle.replace(/\s/g,'').length<2)return '<p class="directory-hint" role="status">Type at least two characters to see matching retail accounts.</p>';
+ if(needle.replace(/\s/g,'').length<2)return '<p class="directory-hint" role="status">Type at least two characters to see matching pharmacies.</p>';
  const list=(baseResult?.facets?.customer||[]).filter(c=>searchKey(c.label).includes(needle));
  const matches=list.slice(0,directoryLimit);
- return `<p class="directory-count" role="status">${list.length?`${units(list.length)} matching retail accounts`:'No matching retail accounts in your current filters.'}</p>
- ${matches.length?`<ul class="directory-results" aria-label="Matching retail accounts">${matches.map(c=>{
+ return `<p class="directory-count" role="status">${list.length?`${units(list.length)} matching pharmacies`:'No matching pharmacies in your current filters.'}</p>
+ ${matches.length?`<ul class="directory-results" aria-label="Matching pharmacies">${matches.map(c=>{
  const account=data.customers.find(x=>x.id===c.value);
  return `<li><button type="button" data-directory-choice="${E(c.value)}"><span class="directory-result-icon" aria-hidden="true">${icon('customer')}</span><span><strong>${arabicName(c.label)}</strong><small>${E(account?.area||'')}${account?.governorate&&account.governorate!==account.area?` · ${E(account.governorate)}`:''}</small></span><span class="directory-arrow" aria-hidden="true">›</span></button></li>`;
  }).join('')}</ul>`:''}
@@ -450,12 +443,12 @@ function directoryResults(){
 function customer(){
  const selected=result.profile;
  const select=`<div class="directory-search-wrap">
- <label class="field">Search retail accounts<input data-directory-search type="search" dir="auto" value="${E(directorySearch)}" placeholder="Type a retail account name" autocomplete="off" aria-controls="directory-results"></label>
+ <label class="field">Search pharmacies<input data-directory-search type="search" dir="auto" value="${E(directorySearch)}" placeholder="Type a pharmacy name" autocomplete="off" aria-controls="directory-results"></label>
  <div id="directory-results">${directoryResults()}</div></div>`;
- if(!selected)return panel('Customer directory','Select a retail account in your current role and territory.',select);
+ if(!selected)return panel('Customer directory','Select a pharmacy in your current role and territory.',select);
  const owner=data.reps.find(r=>r.id===selected.repId),k=result.kpis;
  return panel(selected.name,`${selected.area} · ${selected.governorate} · ${selected.segment} · ${owner?.name||''}`,select+`<div class="profile-summary summary-grid">${kpi('Net sales',money(k.net),'Selected period')}${kpi('Prior sales',money(k.previous),signed(k.growth))}${kpi('Purchase lines',units(k.transactions),'Returns included')}</div>`)
- +`<div class="dash-grid">${panel('Purchase trend','Matched-period sales.',trend(result.trend))}${panel('Products purchased','Performance ranked by product.',`<div class="rankings">${(result.groups.item||[]).slice(0,8).map(g=>`<div class="rank-row"><div><strong>${E(g.label)}</strong></div><b>${E(money(g.net))}</b></div>`).join('')||'<p class="empty">No purchases for this period.</p>'}</div>`)}</div>`+movementPanel('Retail account transaction history');
+ +`<div class="dash-grid">${panel('Purchase trend','Matched-period sales.',trend(result.trend))}${panel('Products purchased','Performance ranked by product.',`<div class="rankings">${(result.groups.item||[]).slice(0,8).map(g=>`<div class="rank-row"><div><strong>${E(g.label)}</strong></div><b>${E(money(g.net))}</b></div>`).join('')||'<p class="empty">No purchases for this period.</p>'}</div>`)}</div>`+movementPanel('Pharmacy transaction history');
 }
 function floatingControls(){
  const chips=facets.filter(k=>filters[k]).map(k=>{
@@ -555,13 +548,13 @@ async function exportExcel(kind){
  if(kind==='movements'){
   const stats=snapshot.movementStats(month);count=stats.count;
   title='Sales Movements';
-  columns=[c('Date',15,'date'),c('Retail account',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money'),c('Source / order reference',25)];
+  columns=[c('Date',15,'date'),c('Pharmacy',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money'),c('Source / order reference',25)];
   rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value,r.orderRef||'Sample sales']})();
   total=['TOTAL',null,null,null,stats.units,stats.bonus,...(includeBonus?[stats.units>0?stats.bonus/stats.units:null]:[]),stats.net];
  }else{
   const list=matchingAccountRows(kind==='follow'?snapshot.followUp:snapshot.opportunities);
   count=list.length;title=kind==='follow'?'Follow-up Priorities':'Sales Opportunities';
-  columns=[c('Retail account',32),c('Area',25),c('Representative',27),c('Prior sales (JOD)',19,'money'),c('Estimated potential (JOD)',24,'money'),c('Net sales (JOD)',20,'money'),c('Reason',52)];
+  columns=[c('Pharmacy',32),c('Area',25),c('Representative',27),c('Prior sales (JOD)',19,'money'),c('Estimated potential (JOD)',24,'money'),c('Net sales (JOD)',20,'money'),c('Reason',52)];
   rows=(function*(){for(const r of list)yield [r.label,r.area,r.rep,r.previous,r.potential,r.net,r.reason]})();
   const sum=k=>list.some(r=>r[k]!=null)?list.reduce((n,r)=>n+(r[k]||0),0):null;
   total=['TOTAL',null,null,sum('previous'),sum('potential'),sum('net'),null];
@@ -619,6 +612,8 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
  if(d.heroProduct){showHeroProduct(d.heroProduct);return}
+ if(b.id==='open-roles'){$('roles-dialog').showModal();return}
+ if(b.id==='close-roles'){$('roles-dialog').close();return}
  if(b.id==='start-showcase'){void enter('country');return}
  if(b.id==='fill-demo-code'){$('password').value='123456';$('password').focus();return}
  if(d.role){role=d.role; rolesView();$('roles').querySelector(`[data-role="${role}"]`)?.focus();return}
@@ -721,7 +716,7 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch
 const requested=new URLSearchParams(location.search).get('role');
 if(roleSeeds.some(x=>x[0]===requested))role=requested;
 rolesView();installVisibility();
-const existing=session.get();if(roleSeeds.some(x=>x[0]===existing)&&(!roleSeeds.some(x=>x[0]===requested)||requested===existing))void enter(existing,false);
+const existing=session.get();if(roleSeeds.some(x=>x[0]===existing)&&requested===existing)void enter(existing,false);
 
 $('hero-product-image').addEventListener('error',e=>e.target.closest('.nex-hero-media').classList.add('media-unavailable'));
 $('hero-product-image').addEventListener('load',e=>e.target.closest('.nex-hero-media').classList.remove('media-unavailable'));

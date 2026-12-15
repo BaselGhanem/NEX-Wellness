@@ -1,4 +1,4 @@
-import {applyOrderAs,exampleOrders} from './order-model.mjs?v=2';
+import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=3';
 const NAME='nex-wellness-internal-orders';
 export function createOrderDB(data,onRemote){
  const sample=exampleOrders(data);
@@ -22,7 +22,7 @@ export function createOrderDB(data,onRemote){
    const req=bucket.get('orders');
    let result,issue;
    req.onsuccess=()=>{
-    const state=req.result||sample;
+    const state=req.result?normalizeOrderState(req.result,data):sample;
     try{
       result=cmd?applyOrderAs(state,cmd,role,data):{state};
       if(cmd)bucket.put(result.state,'orders');

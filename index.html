@@ -17,7 +17,7 @@ try {
 } catch {}
 </script>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/nex-icon-192.png"><link rel="apple-touch-icon" href="./assets/nex-icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=nex1"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=1"><script type="module" src="./app.mjs?v=nex3"></script>
+<link rel="stylesheet" href="./styles.css?v=nex1"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=2"><script type="module" src="./app.mjs?v=nex4"></script>
 </head><body>
 <section class="gate" id="gate">
  <div class="gate-story">
@@ -30,20 +30,22 @@ try {
    <figcaption><span id="hero-product-category"></span><strong id="hero-product-name"></strong></figcaption></figure>
   </div>
   <div id="hero-products" class="hero-products" role="group" aria-label="Featured NEX Wellness products"></div>
-  <div class="story-stats"><div><strong>Sales</strong><span>Targets and retail coverage</span></div><div><strong>Orders</strong><span>Approvals and posting</span></div><div><strong>72K</strong><span>Sample transactions</span></div></div>
+  <div class="story-stats"><div><strong>Sales</strong><span>Targets and pharmacy coverage</span></div><div><strong>Orders</strong><span>Approvals and posting</span></div><div><strong>72K</strong><span>Sample transactions</span></div></div>
   <span class="story-foot">INDEPENDENT PRESENTATION · FICTIONAL SALES DATA</span>
  </div>
  <main class="gate-form">
   <div class="gate-inner"><div class="gate-kicker"><span class="eyebrow">PRODUCT PREVIEW</span><button class="button ghost" id="install-gate" type="button" hidden>Install app</button></div>
   <h2>Step inside.</h2><p class="auth-copy">Take the full tour or pick a role to see how the workspace changes.</p>
-  <button type="button" id="start-showcase" class="button primary nx-quick-demo"><span><strong>Open the demo</strong><small>Country-wide view · no password needed</small></span><span aria-hidden="true">↗</span></button>
-  <details class="nx-role-options"><summary>Explore as another role</summary>
-  <div class="role-grid" id="roles" role="group" aria-label="Employee role"></div>
-  <form id="login" novalidate><p id="login-error" class="auth-warning" role="alert" hidden></p><button type="submit" id="enter" class="button primary">Open selected role <span aria-hidden="true">→</span></button>
-  <details class="nx-optional-code"><summary>Optional demo code</summary><label class="field" for="password">Demo passcode<input id="password" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Enter passcode"></label><p class="nex-code-note">Public demo code: <button type="button" id="fill-demo-code">123456</button>. No company login or real sales data.</p></details></form></details>
+  <button type="button" id="start-showcase" class="button primary nx-quick-demo"><span><strong>Open the demo</strong><small>GM overview · no password needed</small></span><span aria-hidden="true">↗</span></button>
+  <button id="open-roles" type="button" class="button ghost nx-choose-role">Choose a demo role <span aria-hidden="true">→</span></button>
+  <p id="gate-error" class="auth-warning" role="alert" hidden></p>
  </div>
  </main>
 </section>
+<dialog id="roles-dialog" class="nx-role-options nx-role-dialog" aria-labelledby="roles-dialog-title"><div class="sheet-head"><div><span class="eyebrow">NEX WORKSPACE</span><h2 id="roles-dialog-title">Choose a role</h2></div><button id="close-roles" class="button ghost" type="button" aria-label="Close role picker">×</button></div>
+<div class="role-grid" id="roles" role="group" aria-label="Employee role"></div>
+  <form id="login" novalidate><p id="login-error" class="auth-warning" role="alert" hidden></p><button type="submit" id="enter" class="button primary">Open selected role <span aria-hidden="true">→</span></button>
+  <details class="nx-optional-code"><summary>Optional demo code</summary><label class="field" for="password">Demo passcode<input id="password" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Enter passcode"></label><p class="nex-code-note">Public demo code: <button type="button" id="fill-demo-code">123456</button>. No company login or real sales data.</p></details></form></dialog>
 <div class="boot" id="boot" role="status" aria-live="polite" hidden>
  <div class="boot-grid" aria-hidden="true"></div>
  <div class="boot-stage">
@@ -70,7 +72,7 @@ try {
 <div class="shell" id="shell" hidden>
  <aside class="sidebar"><div class="brand"><img src="./assets/nex-mark.svg" alt="NEX Wellness"><span>NEX<br>WELLNESS</span></div>
  <div class="side-caption">WORKSPACE</div><nav id="sidebar-nav" aria-label="Workspace"></nav>
- <div class="nx-side-footer"><span></span> JORDAN RETAIL DEMO</div><div class="sidebar-foot"><div id="side-user"></div></div></aside>
+ <div class="nx-side-footer"><span></span> JORDAN PHARMACY DEMO</div><div class="sidebar-foot"><div id="side-user"></div></div></aside>
  <div class="workspace">
   <header class="topbar"><div class="top-identity"><img class="mobile-mark" src="./assets/nex-mark.svg" alt="NEX Wellness"><span class="eyebrow">NEX COMMERCIAL</span><span class="demo-pill"><i></i> Demo</span></div>
   <div class="top-actions"><button class="button ghost app-install" id="install-app" type="button" hidden>Install app</button><button class="button ghost" id="open-tour" type="button">Quick tour</button><button class="button ghost" id="switch-role" type="button">Switch role</button></div></header>
