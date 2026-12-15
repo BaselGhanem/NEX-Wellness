@@ -1,9 +1,10 @@
+import {createNotifications} from './notifications.mjs?v=1';
 import {generateDataset} from './data.mjs?v=nex4';
 import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex3';
 import {createOrderDB} from './order-db.mjs?v=3';
 import {orderRows} from './order-model.mjs?v=3';
-import {buildOrderStudio} from './order-studio.mjs?v=4';
+import {buildOrderStudio} from './order-studio.mjs?v=5';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=2';
 
@@ -107,7 +108,8 @@ let data, analytics, result, baseResult, role='country', page='dashboard', rank=
 let filters=initial(), filterDraft=null, search='', order='net', ascending=false, prompt=null, saved={};
 let dashboardTab='overview',quickOpen=false,directorySearch='',directoryLimit=directoryPageSize;
 let movementPage=1,movementMonth=0,exporting=false;
-let orderDB, orderStudio, postedKey='';
+let orderDB, orderStudio, notificationCenter, orderState, postedKey='';
+function updateNotifications(state){orderState=state;notificationCenter?.sync(orderState,role)}
 function reloadSales(state){
  const posted=orderRows(state), next=JSON.stringify(posted);
  if(next===postedKey&&analytics)return;
@@ -115,19 +117,27 @@ function reloadSales(state){
  analytics=createAnalytics({...data,rows:data.rows.concat(posted)});
 }
 async function initOrderStudio(){
+ notificationCenter=createNotifications({
+  data,dialog:$('nx-notifications'),trigger:$('open-notifications'),badge:$('nx-notification-badge'),
+  summary:$('nx-notification-summary'),list:$('nx-notifications-list'),markAll:$('nx-notifications-mark'),
+  openOrder(id,forRole){
+    if(forRole!==role||!canOpenOrders())return;
+    goto('orders');orderStudio.focusOrder(id,role);
+  }
+ });
  orderDB=createOrderDB(data,async()=>{
-  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);if(before!==postedKey&&page!=='orders'&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
+  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);updateNotifications(state);if(before!==postedKey&&page!=='orders'&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
  });
  orderStudio=buildOrderStudio({
   data,host:$('view'),read:()=>orderDB.read(),
-  async save(command){const update=await orderDB.mutate(command,role);reloadSales(update.state);return update},
+  async save(command){const update=await orderDB.mutate(command,role);reloadSales(update.state);updateNotifications(update.state);return update},
   showSale(o){
    if(operators.has(role)||!canOpenOrders())return;
    filters={...initial(),customer:o.customerId,orderRef:o.id};
    dashboardTab='movements';goto('dashboard');
   }
  });
- try{const state=await orderDB.read();reloadSales(state);orderStudio.prime(state)}
+ try{const state=await orderDB.read();reloadSales(state);orderStudio.prime(state);updateNotifications(state)}
  catch{analytics=createAnalytics(data)}
 }
 const session={get(){try{return sessionStorage.getItem('nex-wellness-demo-role')}catch{}},set(v){try{v?sessionStorage.setItem('nex-wellness-demo-role',v):sessionStorage.removeItem('nex-wellness-demo-role')}catch{}}};
@@ -145,6 +155,7 @@ function openProfiles(){
  dialog.showModal();dialog.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
 }
 function navView(){
+ notificationCenter?.sync(orderState,role);
  for(const [mid,mobile] of [['sidebar-nav',false],['mobile-nav',true]])$(mid).innerHTML=pages.filter(([id])=>canViewPage(id)).map(([id,title,short])=>`<button type="button" class="nav-link" data-page="${id}" ${page===id?'aria-current="page"':''}>${icon(id)}<span>${E(mobile?short:title)}</span></button>`).join('');
  const r=roleEntry(),name=r?.person||roleSeeds.find(x=>x[0]===role)?.[3]||labelFor(role);$('side-user').innerHTML=`<div class="side-account"><i>${E(name.split(' ').slice(0,2).map(w=>w[0]).join(''))}</i><div><strong>${E(name)}</strong><small>${E(labelFor(role))}</small></div></div>`;
 

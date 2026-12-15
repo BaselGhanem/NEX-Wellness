@@ -17,7 +17,7 @@ try {
 } catch {}
 </script>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/nex-icon-192.png"><link rel="apple-touch-icon" href="./assets/nex-icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=nex1"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=3"><script type="module" src="./app.mjs?v=nex5"></script>
+<link rel="stylesheet" href="./styles.css?v=nex1"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=3"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=1"><script type="module" src="./app.mjs?v=nex6"></script>
 </head><body>
 <section class="gate" id="gate">
  <div class="gate-story">
@@ -73,7 +73,7 @@ try {
  <div class="nx-side-footer"><span></span> JORDAN PHARMACY SALES</div><div class="sidebar-foot"><div id="side-user"></div></div></aside>
  <div class="workspace">
   <header class="topbar"><div class="top-identity"><img class="mobile-mark" src="./assets/nex-mark.svg" alt="NEX Wellness"><span class="eyebrow">NEX COMMERCIAL</span></div>
-  <div class="top-actions"><button class="button ghost app-install" id="install-app" type="button" hidden>Install app</button><button class="button ghost" id="switch-role" type="button">Switch profile</button></div></header>
+  <div class="top-actions"><button class="button ghost" id="open-notifications" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-controls="nx-notifications" aria-expanded="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0v5l-2 3h16l-2-3zM10 20a2 2 0 0 0 4 0"/></svg><span class="nx-notification-badge" id="nx-notification-badge" aria-hidden="true" hidden></span></button><button class="button ghost app-install" id="install-app" type="button" aria-label="Install app" hidden><span>Install app</span><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M5 17v4h14v-4"/></svg></button><button class="button ghost" id="switch-role" type="button">Switch profile</button></div></header>
   <main class="view" id="view" tabindex="-1"></main>
  </div>
  <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile workspace"></nav>
@@ -81,6 +81,11 @@ try {
 </div>
 <dialog id="filter-dialog" class="filter-dialog" aria-labelledby="filter-title"><div class="sheet-head"><div><span class="eyebrow">SALES LENS</span><h2 id="filter-title">Filters</h2></div><button class="button ghost" type="button" data-close aria-label="Close filters">×</button></div><div class="filter-preview" id="filter-preview" role="status" aria-live="polite"></div><div id="filter-grid" class="filter-grid"></div><div class="filter-actions"><button class="button ghost" type="button" data-filter-reset>Clear selections</button><button class="button primary" id="apply-filters" type="button" data-apply>Apply filters</button></div></dialog>
 
+<dialog class="nx-notifications" id="nx-notifications" aria-labelledby="nx-notification-title">
+ <header class="nx-notifications-head"><div><h2 id="nx-notification-title">Notifications</h2><p class="nx-notifications-subtitle" id="nx-notification-summary" aria-live="polite">All caught up</p></div>
+ <div class="nx-notifications-controls"><button type="button" class="nx-notifications-mark" id="nx-notifications-mark">Mark all read</button><button type="button" class="nx-notifications-close" aria-label="Close notifications" autofocus>×</button></div></header>
+ <ul class="nx-notifications-list" id="nx-notifications-list" aria-label="Order notifications"></ul>
+</dialog>
 <dialog id="install-dialog" class="filter-dialog" aria-labelledby="install-title"><div class="sheet-head"><h2 id="install-title">Install NEX Wellness Sales</h2><button class="button ghost" type="button" data-install-close aria-label="Close install instructions">×</button></div><p id="install-instructions"></p></dialog>
 <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
 <div id="export-notice" class="export-notice" role="status" aria-live="polite" hidden></div>

@@ -1,0 +1,111 @@
+/* Phone workspace. Desktop continues to use the original visual system. */
+@media (max-width:760px) {
+ :root{--mobile-surface:#fffaf6;--mobile-background:#f4eae3;--mobile-ink:#352025;--mobile-border:#e8d5cb}
+ body:has(#shell:not([hidden])){background:var(--mobile-background)}
+ .shell .workspace{min-width:0}
+ .shell .topbar{min-height:60px;padding-inline:13px;background:#fffaf6;box-shadow:0 3px 18px #492c2410}
+ .shell .topbar .top-identity .eyebrow{display:inline;font-size:.59rem;letter-spacing:.1em}
+ .shell .topbar .top-actions{gap:6px}
+ .shell .topbar #install-app:not([hidden]){min-width:40px;width:40px;min-height:44px;padding:0}
+ .shell .topbar #install-app span{display:none}
+ .shell .topbar #install-app svg{display:block}
+ @media(max-width:355px){.shell .topbar .top-identity .eyebrow{display:none}}
+ .shell .topbar #switch-role{font-size:.68rem;min-height:44px;padding-inline:8px}
+ .shell .view{padding:12px 12px calc(102px + env(safe-area-inset-bottom));}
+ .shell .mobile-nav{bottom:0;left:0;right:0;padding:6px 8px max(8px,env(safe-area-inset-bottom));gap:2px;background:#fffaf6;border-radius:19px 19px 0 0;border:1px solid var(--mobile-border);box-shadow:0 -8px 32px #492c2422}
+ #mobile-nav .nav-link{min-height:49px;font-size:.58rem;padding:4px 2px;gap:3px;border:0}
+ #mobile-nav .nav-link svg{width:19px;height:19px}
+ #mobile-nav .nav-link[aria-current]{background:#65342f;color:#fff6f0;border-radius:13px}
+ .view .title-row.nx-page-hero,.view .nex-catalog-intro{padding:15px 14px;margin-bottom:10px;border-radius:18px}
+ .view .title-row h1{font-size:clamp(1.95rem,7.5vw,2.65rem);line-height:.96}
+ .nx-overline{gap:6px}.nx-overline>span:first-child{border-radius:8px}
+ .view .control-deck{padding:8px;border-radius:15px}
+ .view .primary-controls{gap:6px}
+ .view .dashboard-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px;gap:2px;border-radius:13px}
+ .view .dashboard-tabs button{min-width:0;min-height:44px;padding-inline:2px;font-size:.68rem}
+ .view .summary-grid.dashboard-kpis,.view .profile-summary,.view .summary-grid{gap:7px}
+ .view .summary-grid.dashboard-kpis .kpi,.view .summary-grid .kpi{padding:10px;border-radius:15px;min-height:89px}
+ .view .dashboard-kpis .kpi:first-child{grid-column:1/-1;min-height:83px;display:grid;grid-template-columns:1fr auto;align-items:center;align-content:center;gap:4px 8px}
+ .view .dashboard-kpis .kpi:first-child strong{grid-row:1/3;grid-column:2;font-size:clamp(1.35rem,5.1vw,2.05rem);white-space:normal}
+ .view .dashboard-kpis .kpi:first-child small{grid-column:1}
+ .view .panel,.view .kpi,.view .nw-paper{border-color:var(--mobile-border);box-shadow:0 3px 13px #43261d0a;border-radius:16px}
+ .view .panel-head{padding:11px 11px 7px;gap:7px}
+ .view .panel-head h2{font-size:1.37rem}
+ .view .rank-row{min-height:45px}
+ .view .account-table{overscroll-behavior-inline:contain;border-radius:12px;background:#fff9f5}
+ .view .account-table td:first-child,.view .account-table th:first-child{position:sticky;left:0;z-index:1;background:#fff8f2;box-shadow:3px 0 9px #542d230c}
+ .view .table-tools{padding:8px;gap:6px}
+ .view .directory-search-wrap{border-radius:14px;background:#f5e8df;padding:8px}
+ .view .directory-results button{min-height:48px}
+ .view .nex-catalog-intro{display:grid;grid-template-columns:1fr;gap:8px}
+ .view .nex-catalog-intro>a{justify-self:start;min-height:42px}
+ .view .nex-ritual{display:flex;overflow:auto;scrollbar-width:none;gap:6px;margin-bottom:11px;scroll-snap-type:x proximity}
+ .view .nex-ritual a{flex:0 0 auto;padding:8px 12px;scroll-snap-align:start;background:#fff9f4}
+ .view .nex-catalog-grid{grid-template-columns:1fr;gap:9px}
+ .view .nex-product-card{display:grid;grid-template-columns:minmax(95px,34%) minmax(0,1fr);align-items:stretch;min-height:126px}
+ .view .nex-product-card figure{height:100%;aspect-ratio:auto}
+ .view .nex-product-card figure img{height:100%;object-fit:cover}
+ .view .nex-product-card>div{border-top:0;border-left:2px solid var(--product);padding:9px}
+ .view .nex-product-card p{min-height:0;margin:4px 0 7px}
+ .view .nex-product-card h2{font-size:1.13rem;margin-block:4px}
+ .view .nex-product-card a{min-height:28px}
+ .nw-studio .nw-head{padding:14px;border-radius:18px}
+ .nw-studio .nw-head h1{font-size:clamp(2.4rem,10vw,3.2rem)}
+ .nw-studio .nw-metrics>div{padding:9px 7px;border-radius:13px;min-height:74px}
+ .nw-studio .nw-metrics small{font-size:.64rem}
+ .nw-studio .nw-paper{padding:10px}
+ .nw-studio .nw-order-row{border:1px solid var(--mobile-border);margin:6px 0;padding:9px;min-height:68px;border-radius:13px;background:#fffaf6}
+ .nw-studio .nw-order-row:is(:hover,:focus-visible){background:#f9e8dd}
+ .nw-studio .nw-section-head .button,.nw-studio .nw-detail-top .button{min-height:44px}
+ .nw-studio .nw-actions .button{min-height:44px;flex:1 1 45%;white-space:normal}
+ .nw-studio .nw-actions .button.primary{flex-basis:100%}
+ .nw-studio .nw-track li{min-height:53px}
+ .nw-studio .nw-product{grid-template-columns:42px minmax(0,1fr) 66px;padding:8px}
+ .nw-studio .nw-product img{width:42px;height:42px}
+ .nw-studio .nw-form-foot{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));background:#fffaf6;padding:9px 3px;z-index:3}
+ .nw-studio .nw-form-foot .button{min-height:44px}
+ #filter-dialog[open],#roles-dialog[open]{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:calc(91dvh - env(safe-area-inset-top));margin:0;padding:15px 13px max(14px,env(safe-area-inset-bottom));border-radius:20px 20px 0 0;box-shadow:0 -14px 45px #2d151840}
+ #filter-dialog .filter-actions{position:sticky;bottom:0;background:#fffaf6;padding:8px 0}
+ #roles-dialog .role-card{min-height:52px}
+ #gate .gate-story{border-radius:0 0 25px 25px}
+ #gate .gate-form{padding-bottom:max(13px,env(safe-area-inset-bottom))}
+ #gate .gate-inner{border-radius:19px;box-shadow:0 7px 25px #6a382925}
+ #gate .nx-entry-action{min-height:51px;border-radius:14px}
+}
+@media(max-width:350px){
+ .shell .topbar .top-identity .eyebrow{font-size:.5rem}
+ .view .nex-product-card{grid-template-columns:91px minmax(0,1fr)}
+ #mobile-nav .nav-link{font-size:.52rem}
+ .nw-studio .nw-metrics strong{font-size:1rem}
+}
+@media(max-width:760px){
+ .view :is(.account-table,.movement-table) table,
+ .view :is(.account-table,.movement-table) tbody{display:block;width:100%;min-width:0}
+ .view :is(.account-table,.movement-table) tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 7px;padding:9px;border:1px solid var(--mobile-border);border-radius:13px;background:#fffaf6;margin:6px 0;text-align:start}
+ .view :is(.account-table,.movement-table) tbody td{position:static;min-width:0;width:auto;white-space:normal;overflow-wrap:anywhere;padding:2px 0;text-align:start;border:0;background:transparent;box-shadow:none;font-size:.74rem}
+ .view :is(.account-table,.movement-table) tbody td::before{display:block;color:#755851;font-size:.62rem;font-weight:600}
+ .view .account-table thead{display:block}
+ .view .account-table thead tr{display:flex;flex-wrap:wrap;gap:4px}
+ .view .account-table thead th{display:none;position:static;padding:0;background:none;box-shadow:none;border:0}
+ .view .account-table thead th:has(button){display:block}
+ .view .account-table thead button{min-height:32px;border-radius:8px;background:#eee0d7;padding:4px 7px}
+ .view .account-table tbody td:first-child{grid-column:span 2;font-size:.88rem}
+ .view .account-table tbody td:first-child button{padding:0;min-height:36px;text-align:start}
+ .view .account-table tbody td:nth-child(n+3):nth-last-child(n+4){grid-column:1/-1}
+ .view .account-table tbody td:nth-last-child(3)::before{content:"Prior sales"}
+ .view .account-table tbody td:nth-last-child(2)::before{content:"Potential"}
+ .view .account-table tbody td:last-child::before{content:"Net sales"}
+ .view .movement-table thead{display:none}
+ .view .movement-table tbody td:nth-child(2){grid-column:span 2;font-weight:700}
+ .view .movement-table tbody td:nth-child(3){grid-column:span 2;font-weight:650}
+ .view .movement-table tbody td:nth-child(5)::before{content:"Units"}
+ .view .movement-table tbody td:nth-child(6)::before{content:"Bonus"}
+ .view .movement-table tbody td:nth-last-child(2)::before{content:"Net sales"}
+ .view .movement-table tbody td:last-child{grid-column:1/-1;color:#755851}
+}
+
+@media(max-width:760px){
+ .nw-studio .nw-order-row{grid-template-columns:minmax(62px,.5fr) minmax(0,1.5fr) minmax(68px,.76fr)}
+ .nw-studio .nw-row-id{white-space:nowrap}
+ .nw-studio .nw-row-id small{white-space:normal}
+}

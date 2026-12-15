@@ -22,3 +22,5 @@ The sandbox uses IndexedDB in this browser and shares updates between same-profi
 Run model tests with `node --test tests/*.mjs`. Use Playwright with Chromium for `tests/browser.cjs` and `tests/orders-browser.cjs`.
 
 The landing cover is intentionally one viewport. Role selection is a separate modal so all seven profiles remain available on small phones. The named profiles are available from the single public workspace. Profile names are display labels, not authenticated accounts.
+
+The toolbar bell opens role-scoped order notifications. Read state persists locally and does not approve, reject or post anything. Approval alerts open the exact order. The phone layout uses touch navigation, cards and bottom sheets rather than scaled desktop tables.

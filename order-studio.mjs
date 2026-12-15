@@ -137,5 +137,12 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  });
  host.addEventListener('change',e=>{if(e.target.id==='nw-stage'){tab=e.target.value;host.querySelector('#nw-order-list').innerHTML=listRows()}});
  return {render(nextRole){if(sessionRole!==nextRole){sessionRole=nextRole;mode='list';selected='';term='';form=null;info='';problem='';tab='all'}draw();if(!state&&!loading){loading=true;void load().finally(()=>loading=false)}},
+  focusOrder(id,asRole){
+   if(sessionRole!==asRole||!visible().some(o=>o.id===id))return false;
+   openOrder(id);
+   const title=host.querySelector('.nw-detail-title h2');
+   if(title){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'nearest'})}
+   return true;
+  },
   prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('.nw-studio')&&mode==='list')draw()}};
 }

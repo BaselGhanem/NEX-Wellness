@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {generateDataset} from '../data.mjs';
+import {applyOrderAs,exampleOrders} from '../order-model.mjs';
+import {orderNotifications} from '../notifications.mjs';
+const data=generateDataset(),state=exampleOrders(data);
+test('notifications include only orders requiring the current authority or owned updates',()=>{
+ assert.deepEqual(orderNotifications(state,data,'country').map(row=>row.id),['NW-1002','NW-1010']);
+ assert.equal(orderNotifications(state,data,'supervisor').length,3);
+ assert.equal(orderNotifications(state,data,'finance').length,4);
+ assert.equal(orderNotifications(state,data,'mr').length,0);
+ assert.equal(orderNotifications(state,data,'unknown').length,0);
+ const order=state.orders.find(o=>o.id==='NW-1001');
+ const outcome=applyOrderAs(state,{id:order.id,version:order.version,type:'return',reason:'Confirm the quantity with the pharmacy.'},'supervisor',data);
+ const ref=orderNotifications(outcome.state,data,'mr')[0];
+ assert.equal(ref.title,'Order needs changes');
+ assert.equal(ref.id,'NW-1001');
+ assert.equal(ref.description,'Confirm the quantity with the pharmacy.');
+ assert.equal(orderNotifications(outcome.state,data,'rep2').length,0);
+ assert.notEqual(ref.key,order.id+':'+order.version);
+});
