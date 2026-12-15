@@ -11,9 +11,11 @@ An independent, interactive demo for Jordan. NEX Wellness' public five-item skin
 
 ## Order Studio
 
-Inside the existing NEX demo, open **Orders**. Start with one of the 12 sample cases or make a new trade order. Drafts progress from representative to supervisor, commercial manager, finance, then Order Desk posting. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail.
+Inside the existing NEX demo, open **Orders**. Use the one-click preview or select a demo role on the entry screen. The representative can make a new order or open their existing sample. Drafts progress from representative to supervisor, commercial manager, finance, then Order Desk posting. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Change demo roles from the top bar to continue a walkthrough.
 
 Only posted sales get added to the dashboard, on the demo reporting date (2026-12-15). Posted orders cannot be revised or posted twice. **View this order in sales** opens its exact movement lines, and the movement XLSX retains the source order reference.
+
+Representative: assigned accounts and own orders. Supervisor: submitted orders for the Central District. Country manager: national dashboard and commercial approval. Finance and Order Desk have dedicated approval/posting inboxes without analytics navigation. Portfolio roles only see their portfolio analytics, not orders. These scopes are tested demo behavior, not a security boundary. Production requires verified identities, server-side authorization and a shared data store.
 
 The sandbox uses IndexedDB in this browser and shares updates between same-profile tabs. It is not authenticated, does not synchronize across devices, and sends no orders to a server, customer, or ERP. Only fictional account names and sample trade rates are provided. Do not enter real or confidential information.
 

@@ -50,3 +50,21 @@ test('invalid lines, tampered input and terminal rejection are handled',()=>{
  const rejected=state.orders.find(o=>o.status==='rejected');
  assert.throws(()=>applyOrder(state,{type:'submit',id:rejected.id,version:rejected.version,actor:'draft'},data,at));
 });
+
+const {applyOrderAs,orderVisible,availableBuyers}=await import('../order-model.mjs');
+test('session role, district and account ownership constrain visible orders and writes',()=>{
+ const s=exampleOrders(data), first=s.orders.find(o=>o.id==='NW-1001'), distant=s.orders.find(o=>o.id==='NW-1012');
+ assert.equal(availableBuyers('mr',data).length,20);
+ assert.ok(orderVisible('mr',first,data));
+ assert.ok(orderVisible('supervisor',first,data));
+ assert.ok(!orderVisible('mr',distant,data));
+ assert.ok(!orderVisible('supervisor',distant,data));
+ assert.ok(!orderVisible('serums',first,data));
+ assert.ok(!orderVisible('finance',first,data));
+ assert.ok(!orderVisible('desk',first,data));
+ assert.throws(()=>applyOrderAs(s,{...draft,customerId:'NX-0021'},'mr',data,at),/not assigned/);
+ assert.throws(()=>applyOrderAs(s,{type:'approve',actor:'supervisor',id:first.id,version:first.version},'mr',data,at));
+ assert.throws(()=>applyOrderAs(s,{type:'approve',actor:'supervisor',id:distant.id,version:distant.version},'supervisor',data,at),/outside/);
+ const approved=applyOrderAs(s,{type:'approve',actor:'desk',id:first.id,version:first.version},'supervisor',data,at).order;
+ assert.equal(approved.status,'commercial');assert.equal(approved.history.at(-1).role,'supervisor');
+});

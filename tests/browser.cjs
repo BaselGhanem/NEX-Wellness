@@ -19,8 +19,9 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  async function shot(file){if(process.env.NEX_SHOTS){fs.mkdirSync(process.env.NEX_SHOTS,{recursive:true});await page.screenshot({path:process.env.NEX_SHOTS+'/'+file});}}
  async function signIn(role) {
+  if(!(await page.locator('.nx-role-options').getAttribute('open')!==null))await page.locator('.nx-role-options>summary').click();
   await page.locator('[data-role="'+role+'"]').click();
-  await page.locator('#fill-demo-code').click();
+  await page.locator('#password').evaluate(el=>el.value='');
   await page.locator('#enter').click();
   await page.locator('#shell').waitFor();
  }
@@ -33,6 +34,9 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await page.locator('[data-hero-product="eye"]').click();
   await page.locator('#hero-product-image').evaluate(img=>img.decode());
   assert.match(await page.locator('#hero-product-name').innerText(),/Collagen Eye Mask/);
+  await page.locator('.nx-role-options>summary').click();
+  await page.locator('.nx-optional-code>summary').click();
+  await page.locator('#password').fill('000000');
   await page.locator('#enter').click();
   assert(await page.locator('#login-error').isVisible());
   await signIn('country');
@@ -74,6 +78,14 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await page.locator('#mobile-nav [data-page=catalog]').click();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await shot('catalog-mobile.png');
+  await page.setViewportSize({width:320,height:760});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  for(const key of ['dashboard','opportunities','follow','customer','orders']){
+   await page.locator('#mobile-nav [data-page='+key+']').click();
+   await page.locator('#view h1').waitFor();
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),key);
+   await shot(key+'-small-mobile.png');
+  }
   assert.deepEqual(errors,[]);
  } finally {await browser.close();server.close();}
 });

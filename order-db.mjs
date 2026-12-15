@@ -1,4 +1,4 @@
-import {applyOrder,exampleOrders} from './order-model.mjs?v=1';
+import {applyOrderAs,exampleOrders} from './order-model.mjs?v=2';
 const NAME='nex-wellness-internal-orders';
 export function createOrderDB(data,onRemote){
  const sample=exampleOrders(data);
@@ -15,7 +15,7 @@ export function createOrderDB(data,onRemote){
   }).catch(e=>{opened=null;throw e});
   return opened;
  }
- async function access(cmd){
+ async function access(cmd,role){
   const db=await open();
   return new Promise((resolve,reject)=>{
    const tx=db.transaction('workbench',cmd?'readwrite':'readonly'), bucket=tx.objectStore('workbench');
@@ -24,7 +24,7 @@ export function createOrderDB(data,onRemote){
    req.onsuccess=()=>{
     const state=req.result||sample;
     try{
-      result=cmd?applyOrder(state,cmd,data):{state};
+      result=cmd?applyOrderAs(state,cmd,role,data):{state};
       if(cmd)bucket.put(result.state,'orders');
     }catch(error){issue=error;tx.abort()}
    };

@@ -100,3 +100,32 @@ export function exampleOrders(data){
  }
  return state;
 }
+
+// Demo authorization. The session selects a persona; the command cannot
+// change the persona. Real access control must be enforced by a backend.
+export const stageForRole=Object.freeze({mr:'draft',supervisor:'supervisor',country:'commercial',finance:'finance',desk:'desk'});
+export function orderVisible(role,o,data){
+ if(role==='mr')return o.repId===data.roles.find(r=>r.id==='mr')?.repId;
+ if(role==='supervisor')return o.status!=='draft'&&data.reps.find(r=>r.id===o.repId)?.supervisor===data.roles.find(r=>r.id==='supervisor')?.supervisor;
+ if(role==='country')return o.status!=='draft';
+ if(role==='finance')return ['finance','desk','posted'].includes(o.status)||(o.status==='rejected'&&o.history.at(-1)?.role==='finance');
+ if(role==='desk')return ['desk','posted'].includes(o.status);
+ return false;
+}
+export function availableBuyers(role,data){
+ if(role!=='mr')return [];
+ const repId=data.roles.find(r=>r.id==='mr')?.repId;
+ return data.customers.filter(c=>c.repId===repId);
+}
+export function applyOrderAs(state,cmd,role,data,at){
+ const stage=stageForRole[role];
+ if(!stage)fail('This role does not have access to trade orders.');
+ if(cmd.type==='create'||cmd.type==='edit'){
+  if(role!=='mr'||!availableBuyers(role,data).some(c=>c.id===cmd.customerId))fail('This account is not assigned to the signed-in representative.');
+ }
+ if(cmd.type!=='create'){
+  const own=state.orders.find(o=>o.id===cmd.id);
+  if(!own||!orderVisible(role,own,data))fail('This order is outside the signed-in role’s view.');
+ }
+ return applyOrder(state,{...cmd,actor:stage},data,at);
+}
