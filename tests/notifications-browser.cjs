@@ -11,7 +11,7 @@ test('notification centre is role-specific, keyboard dismissible and read state 
   try{const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/^\/$/,'/index.html'));if(!file.startsWith(root+'/'))throw Error('outside');const data=readFileSync(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(data)}catch{res.writeHead(404);res.end()}
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined,args:['--no-sandbox','--single-process','--disable-gpu','--disable-software-rasterizer']}).catch(e=>{server.close();throw e});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined,args:['--no-sandbox','--disable-gpu','--disable-software-rasterizer']}).catch(e=>{server.close();throw e});
  const p=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
  const shot=async name=>{if(process.env.NEX_SHOTS){mkdirSync(process.env.NEX_SHOTS,{recursive:true});await p.screenshot({path:path.join(process.env.NEX_SHOTS,name)})}};
@@ -25,26 +25,26 @@ test('notification centre is role-specific, keyboard dismissible and read state 
  }
  try{
   await p.goto('http://127.0.0.1:'+server.address().port+'/');
-  await login('country');assert.equal(await badge.innerText(),'2');
-  await bell.click();assert.equal(await rows.count(),2);
-  assert.match(await p.locator('#nx-notification-summary').innerText(),/2 unread/);
+  await login('country');assert.equal(await badge.innerText(),'6');
+  await bell.click();assert.equal(await rows.count(),6);
+  assert.match(await p.locator('#nx-notification-summary').innerText(),/6 unread/);
   assert.match(await panel.innerText(),/GM approval requested/);
   await shot('notifications-desktop.png');
   await p.locator('[data-order-notice=NW-1010]').click();
   assert(!(await panel.isVisible()));
   assert.match(await p.locator('.nw-detail-title .eyebrow').first().innerText(),/NW-1010/);
-  assert.equal(await badge.innerText(),'1');
+  assert.equal(await badge.innerText(),'5');
   await bell.click();await p.locator('#nx-notifications-mark').click();
   assert(!(await badge.isVisible()));
-  assert.equal(await rows.count(),2);
+  assert.equal(await rows.count(),6);
   await p.keyboard.press('Escape');assert(!(await panel.isVisible()));
   await p.reload();
   await p.locator('#boot').waitFor({state:'hidden'});
   await bell.click();assert.match(await p.locator('#nx-notification-summary').innerText(),/0 unread/);
   await p.locator('.nx-notifications-close').click();
-  await login('finance');assert.equal(await badge.innerText(),'4');
+  await login('supervisor');assert.equal(await badge.innerText(),'3');
   await p.setViewportSize({width:390,height:844});await bell.click();
-  assert.equal(await rows.count(),4);
+  assert.equal(await rows.count(),3);
   await shot('notifications-mobile.png');
   assert(await panel.evaluate(el=>el.getBoundingClientRect().left>=0&&el.getBoundingClientRect().right<=innerWidth));
   await p.setViewportSize({width:320,height:568});

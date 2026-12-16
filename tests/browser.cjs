@@ -13,7 +13,7 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const url='http://127.0.0.1:'+server.address().port+'/';
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined,args:['--no-sandbox','--disable-gpu','--single-process','--disable-software-rasterizer']}).catch(error=>{server.close();throw error;});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined,args:['--no-sandbox','--disable-gpu','--disable-software-rasterizer']}).catch(error=>{server.close();throw error;});
  const page=await browser.newPage({viewport:{width:1440,height:950},reducedMotion:'reduce',acceptDownloads:true});
  page.setDefaultTimeout(12000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -51,7 +51,7 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await page.locator('#start-showcase,#password,#open-tour').count(),0);
   await page.locator('#open-roles').click();
-  assert.equal(await page.locator('#roles-dialog [data-role]').count(),7);
+  assert.equal(await page.locator('#roles-dialog [data-role]').count(),6);
   await shot('roles-list-desktop.png');
   assert.match(await page.locator('[data-role=country]').innerText(),/Batool Alkhawaldeh/);
   assert.match(await page.locator('[data-role=supervisor]').innerText(),/Maha Mahroos/);
@@ -99,17 +99,18 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await shot('gate-mobile.png');
   await signIn('mr');
-  assert(await page.locator('#mobile-nav [data-page=catalog]').isVisible());
+  assert(await page.locator('#mobile-nav [data-page=stock]').isVisible());
   assert(await page.getByRole('button',{name:'Log Out',exact:true}).isVisible());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await shot('dashboard-mobile.png');
-  await page.locator('#mobile-nav [data-page=catalog]').click();
+  await page.locator('#nx-mobile-more').click();await page.locator('#nx-more-list [data-page=catalog]').click();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await shot('catalog-mobile.png');
   await page.setViewportSize({width:320,height:760});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   for(const key of ['dashboard','opportunities','follow','customer','orders']){
-   await page.locator('#mobile-nav [data-page='+key+']').click();
+   const direct=page.locator('#mobile-nav [data-page='+key+']');
+   if(await direct.count())await direct.click();else{await page.locator('#nx-mobile-more').click();await page.locator('#nx-more-list [data-page='+key+']').click();}
    await page.locator('#view h1').waitFor();
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),key);
    await shot(key+'-small-mobile.png');

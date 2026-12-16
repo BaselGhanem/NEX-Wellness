@@ -13,7 +13,7 @@ test('KPI roll settles at exact totals and respects reduced motion', async()=>{
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const url='http://127.0.0.1:'+server.address().port+'/';
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined,args:['--no-sandbox','--disable-gpu','--single-process','--disable-software-rasterizer']}).catch(error=>{server.close();throw error;});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||undefined,args:['--no-sandbox','--disable-gpu','--disable-software-rasterizer']}).catch(error=>{server.close();throw error;});
  const page=await browser.newPage({viewport:{width:1440,height:950},reducedMotion:'no-preference',acceptDownloads:true});
  page.setDefaultTimeout(12000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));

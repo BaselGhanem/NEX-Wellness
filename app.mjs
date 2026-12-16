@@ -1,14 +1,17 @@
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
-import {createNotifications} from './notifications.mjs?v=1';
-import {generateDataset} from './data.mjs?v=nex5';
+import {createNotifications} from './notifications.mjs?v=2';
+import {generateDataset} from './data.mjs?v=nex6';
 import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex3';
-import {createOrderDB} from './order-db.mjs?v=3';
-import {orderRows} from './order-model.mjs?v=3';
-import {buildOrderStudio} from './order-studio.mjs?v=6';
+import {createOrderDB} from './order-db.mjs?v=4';
+import {orderRows} from './order-model.mjs?v=4';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=7';
 
-import {teamRoles,defaultNames,isRep} from './team.mjs?v=2';
+import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
+
+import {mountNexCrm} from './nex-crm.mjs?v=1';
+import {mountNexPharmacies,approvedPharmacies,pharmacyPendingCount} from './nex-pharmacies.mjs?v=1';
 
 const $=id=>document.getElementById(id);
 const kpiRoller=createKpiRoller($("view"));
@@ -30,6 +33,10 @@ const icons={
  orders:'M6 3h9l3 3v15H6z M14 3v4h4 M9 11h6 M9 15h6',
  catalog:'M3 4h18v15H3z M3 9h18 M12 9v10 M8 14h8',
  customer:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
+ accounts:'M3 21V5h18v16z M8 9h8 M12 6v6 M7 16h3m4 0h3',
+ visits:'M12 21s6-4 6-10a6 6 0 0 0-12 0c0 6 6 10 6 10z M12 8v6m-3-3h6',
+ stock:'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10 M7 5l10 4',
+ more:'M5 6h14 M5 12h14 M5 18h14',
  filter:'M3 5h18l-7 8v6l-4 2v-8z', arrow:'M4 12h15m-6-6 6 6-6 6'
 };
 const icon=name=>`<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]||icons.dashboard}"/></svg>`;
@@ -39,7 +46,10 @@ const pages=[
  ['follow','Follow-up Priorities','Actions','Turn declines and missed coverage into a field action list.'],
  ['customer','Pharmacy Profile','Pharmacies','Review one pharmacy, its order history and product mix.'],
  ['catalog','Product Edit','Catalog','The products in the NEX Wellness collection.'],
- ['orders','Orders','Orders','Local trade orders and stage-by-stage approvals.']
+ ['orders','Orders','Orders','Trade orders, payment terms and approvals.'],
+ ['accounts','Pharmacy Requests','Clients','Add pharmacies and follow their commercial approval.'],
+ ['stock','Stock','Stock','Warehouse availability across the NEX product line.'],
+ ['visits','Field Visits','Visits','Log pharmacy visits and track commercial follow-up.']
 ];
 const names=defaultNames;
 const roleSeeds=teamRoles(names).map(r=>[r.id,r.label,r.description,r.person]);
@@ -47,11 +57,10 @@ let selectedRole='country';
 const workspaces={
  mr:{title:'My Sales Dashboard',kicker:'MY TERRITORY',description:'Start with your own target, pharmacies and products.',rank:['item','area','customer'],quick:null,locked:['team','supervisor','rep'],tone:'territory'},
  supervisor:{title:'Commercial Supervisor',kicker:'COMMERCIAL TEAM',description:'Track performance, review orders and coach your four representatives.',rank:['rep','area','item','customer'],quick:'rep',locked:['supervisor'],tone:'team'},
- country:{title:'GM Dashboard',kicker:'BUSINESS OVERVIEW',description:'See sales, targets and performance across the whole commercial team.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
+ country:{title:'GM Dashboard',kicker:'BUSINESS OVERVIEW',description:'Lead the commercial team and make final order and payment decisions.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
 };
-const operators=new Set(['finance']);
-const canOpenOrders=()=>isRep(role)||['supervisor','country','finance'].includes(role);
-const canViewPage=id=>operators.has(role)?id==='orders':id!=='orders'||canOpenOrders();
+const canOpenOrders=()=>isRep(role)||['supervisor','country'].includes(role);
+const canViewPage=()=>canOpenOrders();
 const workspace=()=>workspaces[isRep(role)?'mr':role]||workspaces.country;
 const buRole=()=>false;
 const rankLabels={item:'Products',area:'Areas',team:'Teams',rep:'Representatives',category:'Categories',customer:'Pharmacies',unit:'Business units'};
@@ -111,7 +120,28 @@ let data, analytics, result, baseResult, role='country', page='dashboard', rank=
 let filters=initial(), filterDraft=null, search='', order='net', ascending=false, prompt=null, saved={};
 let dashboardTab='overview',quickOpen=false,directorySearch='',directoryLimit=directoryPageSize;
 let movementPage=1,movementMonth=0,exporting=false;
-let orderDB, orderStudio, notificationCenter, orderState, postedKey='';
+let orderDB, orderStudio, stockStudio, notificationCenter, orderState, postedKey='',baseCustomers=[];
+const specialtyPages=new Set(['orders','accounts','visits','stock','catalog']);
+const inboxPages=new Set(['dashboard','orders','accounts','stock','visits']);
+const demoContext=()=>({role,rep:roleEntry()?.repId,person:roleEntry()?.person,customers:data.customers,reps:data.reps});
+function mergeApprovedPharmacies(){
+ const ids=new Set(baseCustomers.map(x=>x.id));
+ const additions=approvedPharmacies().filter(x=>!ids.has(x.id)&&data.reps.some(r=>r.id===(x.repId||x.rep)))
+  .map(x=>({...x,repId:x.repId||x.rep,segment:x.segment||'B',governorate:x.governorate||x.area}));
+ const next=[...baseCustomers,...additions];
+ if(JSON.stringify(data.customers)===JSON.stringify(next))return false;
+ data.customers.splice(0,data.customers.length,...next);
+ postedKey='';
+ reloadSales(orderState||{orders:[]});
+ return true;
+}
+function refreshPharmacyWorkspace(){
+ if(!data)return;
+ const changed=mergeApprovedPharmacies();
+ if($('shell').hidden)return;
+ if(changed&&page==='customer')refresh();
+ else navView();
+}
 function updateNotifications(state){orderState=state;notificationCenter?.sync(orderState,role)}
 function reloadSales(state){
  const posted=orderRows(state), next=JSON.stringify(posted);
@@ -123,23 +153,29 @@ async function initOrderStudio(){
  notificationCenter=createNotifications({
   data,dialog:$('nx-notifications'),trigger:$('open-notifications'),badge:$('nx-notification-badge'),
   summary:$('nx-notification-summary'),list:$('nx-notifications-list'),markAll:$('nx-notifications-mark'),
-  openOrder(id,forRole){
+  extraNotices(forRole){
+   const count=pharmacyPendingCount(forRole);
+   return count?[{id:'pharmacy-review',key:'pharmacy-review:'+count,title:'Pharmacies to review',description:'Open Pharmacy Requests to review new accounts before they can place orders.',pharmacy:count===1?'1 pharmacy request':count+' pharmacy requests',amount:'',action:true,at:'',section:'accounts'}]:[];
+  },
+  openOrder(id,forRole,section){
+    if(section==='accounts'&&forRole===role){goto('accounts');return;}
     if(forRole!==role||!canOpenOrders())return;
     goto('orders');orderStudio.focusOrder(id,role);
   }
  });
  orderDB=createOrderDB(data,async()=>{
-  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);updateNotifications(state);if(before!==postedKey&&page!=='orders'&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
+  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);updateNotifications(state);if(!$('shell').hidden&&page==='stock')stockStudio.render(state);if(before!==postedKey&&page!=='orders'&&!specialtyPages.has(page)&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
  });
  orderStudio=buildOrderStudio({
   data,host:$('view'),read:()=>orderDB.read(),
   async save(command){const update=await orderDB.mutate(command,role);reloadSales(update.state);updateNotifications(update.state);return update},
   showSale(o){
-   if(operators.has(role)||!canOpenOrders())return;
+   if(!canOpenOrders())return;
    filters={...initial(),customer:o.customerId,orderRef:o.id};
    dashboardTab='movements';goto('dashboard');
   }
  });
+ stockStudio=buildNexStock({data,host:$('view'),read:()=>orderDB.read()});
  try{const state=await orderDB.read();reloadSales(state);orderStudio.prime(state);updateNotifications(state)}
  catch{analytics=createAnalytics(data)}
 }
@@ -149,8 +185,7 @@ const labelFor=k=>data?.roles.find(r=>r.id===k)?.label||roleSeeds.find(x=>x[0]==
 const profileIcons={
  sales:'M4 8h16v12H4z M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2 M12 11v6 M9 14h6',
  supervisor:'M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2 M4 7a2 2 0 0 0 0 4 M20 7a2 2 0 0 1 0 4',
- country:'M3 7l5 4 4-6 4 6 5-4-2 11H5z M8 21h8',
- finance:'M6 3h12v18H6z M9 7h6 M9 11h1m4 0h1 M9 15h1m4 0h1 M9 18h1m4 0h1'
+ country:'M3 7l5 4 4-6 4 6 5-4-2 11H5z M8 21h8'
 };
 function rolesView(){
  const groups=[['FIELD SALES','sales',roleSeeds.filter(([id])=>isRep(id))],['APPROVALS & MANAGEMENT','management',roleSeeds.filter(([id])=>!isRep(id))]];
@@ -171,7 +206,14 @@ function openProfiles(){
 }
 function navView(){
  notificationCenter?.sync(orderState,role);
- for(const [mid,mobile] of [['sidebar-nav',false],['mobile-nav',true]])$(mid).innerHTML=pages.filter(([id])=>canViewPage(id)).map(([id,title,short])=>`<button type="button" class="nav-link" data-page="${id}" ${page===id?'aria-current="page"':''}>${icon(id)}<span>${E(mobile?short:title)}</span></button>`).join('');
+ const badge=pharmacyPendingCount(role);
+ const navButton=([id,title,short],mobile)=>`<button type="button" class="nav-link" data-page="${id}" ${page===id?'aria-current="page"':''}>${icon(id)}<span>${E(mobile?short:title)}</span>${id==='accounts'&&badge?`<b class="nx-nav-badge" aria-label="${badge} pending">${badge}</b>`:''}</button>`;
+ const routes=pages.filter(([id])=>canViewPage(id));
+ $('sidebar-nav').innerHTML=routes.map(x=>navButton(x,false)).join('');
+ $('mobile-nav').innerHTML=routes.filter(([id])=>inboxPages.has(id)).map(x=>navButton(x,true)).join('')+
+  `<button type="button" class="nav-link" id="nx-mobile-more" aria-haspopup="dialog" ${!inboxPages.has(page)?'aria-current="page"':''}>${icon('more')}<span>More</span></button>`;
+ $('nx-more-list').innerHTML=routes.filter(([id])=>!inboxPages.has(id)).map(x=>navButton(x,false)).join('');
+ $('nx-mobile-more')?.addEventListener('click',()=>$('nx-more-dialog').showModal());
  const r=roleEntry(),name=r?.person||roleSeeds.find(x=>x[0]===role)?.[3]||labelFor(role);$('side-user').innerHTML=`<div class="side-account"><i>${E(name.split(' ').slice(0,2).map(w=>w[0]).join(''))}</i><div><strong>${E(name)}</strong><small>${E(labelFor(role))}</small></div></div>`;
 
 }
@@ -183,7 +225,7 @@ async function enter(id,remember=true){
  $('gate-error').hidden=true;
  $('export-notice').hidden=true;
  if(!$('shell').hidden)saved[role]={...filters};
- role=id; selectedRole=id; movementPage=1;movementMonth=0; directorySearch=''; directoryLimit=directoryPageSize; filters={...initial(),...saved[id],orderRef:''};page=operators.has(role)?'orders':'dashboard';dashboardTab='overview';quickOpen=false;resetRank();roleRoute(id);linePage=1;search='';
+ role=id; selectedRole=id; movementPage=1;movementMonth=0; directorySearch=''; directoryLimit=directoryPageSize; filters={...initial(),...saved[id],orderRef:''};page='dashboard';dashboardTab='overview';quickOpen=false;resetRank();roleRoute(id);linePage=1;search='';
  boot.dataset.role=id;
  $('boot-name').textContent=(remember?'Welcome, ':'Welcome back, ')+seed[3];
  $('boot-role').textContent=seed[1];
@@ -197,7 +239,7 @@ async function enter(id,remember=true){
  try{
   // Paint the welcome scene before the first local dataset calculation.
   await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
-  if(!data){data=generateDataset(names);await initOrderStudio()}
+  if(!data){data=generateDataset(names);baseCustomers=data.customers.slice();mergeApprovedPharmacies();await initOrderStudio()}
   refresh({keepScroll:false});$('shell').hidden=false;window.scrollTo(0,0);if(remember)session.set(role);
   if(!reduced){
    await pauseFor(Math.max(0,minSceneMs-(performance.now()-shown)));
@@ -213,7 +255,7 @@ async function enter(id,remember=true){
 }
 function refresh({keepScroll=true}={}){
  const before=window.scrollY;
- if(page!=='orders')result=analytics.query(role,filters);
+ if(!specialtyPages.has(page))result=analytics.query(role,filters);
  if(page==='customer')baseResult=filters.customer?analytics.query(role,{...filters,customer:''}):result;
  navView();render();
  if(keepScroll&&window.scrollY!==before)window.scrollTo(0,before);
@@ -231,6 +273,13 @@ function render(){
  const title=page==='dashboard'?w.title:baseTitle,desc=page==='dashboard'?w.description:roleCopy[isRep(role)?'mr':role]?.[page]||baseDesc;
  $('shell').dataset.workspace=role;$('shell').dataset.page=page;document.title=`${title} | NEX Wellness Sales`;
  if(page==='orders'){orderStudio.render(role);return;}
+ if(page==='stock'){stockStudio.render(orderState);return;}
+ if(page==='visits'){$('view').innerHTML='<div id="nx-crm-root"></div>';mountNexCrm($('nx-crm-root'),{getContext:demoContext});return;}
+ if(page==='accounts'){
+  $('view').innerHTML='<div id="nx-pharmacies-root"></div>';
+  mountNexPharmacies($('nx-pharmacies-root'),{getContext:demoContext,onChanged:refreshPharmacyWorkspace});
+  navView();return;
+ }
  if(page==='catalog'){ $('view').innerHTML=catalogPage(); return; }
  const filterCount=facets.filter(k=>filters[k]).length;
  const r=roleEntry();
@@ -300,7 +349,7 @@ function actionCard(){
  return `<section class="panel nx-next" aria-label="Next actions"><span class="eyebrow">WHAT TO DO NEXT</span><h2>Put the numbers<br>to work.</h2>
  ${canOpenOrders()?`<button type="button" data-page="orders"><span class="nx-action-icon">${icon('orders')}</span><span><strong>Open orders</strong><small>Manage trade orders</small></span>${icon('arrow')}</button>`:' '}
  <button type="button" data-page="opportunities"><span class="nx-action-icon">${icon('opportunities')}</span><span><strong>Review coverage gaps</strong><small>${units(result.opportunities.length)} accounts without a sale</small></span>${icon('arrow')}</button>
- <button type="button" data-page="follow"><span class="nx-action-icon">${icon('follow')}</span><span><strong>Set your next follow-up</strong><small>${below?`${below} ${below===1?'team':'teams'} below target`:'See accounts that need attention'}</small></span>${icon('arrow')}</button></section>`;
+ <button type="button" data-page="visits"><span class="nx-action-icon">${icon('visits')}</span><span><strong>${isRep(role)?'Log a pharmacy visit':'Review field visits'}</strong><small>${below?`${below} ${below===1?'team':'teams'} below target`:'Plan the next follow-up'}</small></span>${icon('arrow')}</button></section>`;
 }
 function additionalRanking(){
  const dimensions=workspace().rank.filter(key=>!['item','area','customer'].includes(key));
@@ -463,7 +512,7 @@ function matchingAccountRows(rows){
  return visible.sort((a,b)=>{const v=order==='label'?a.label.localeCompare(b.label):(Number(a[order]||0)-Number(b[order]||0));return ascending?v:-v});
 }
 function listRows(rows,kind){
- const teamView=role!=='mr';
+ const teamView=!isRep(role);
  const sorted=matchingAccountRows(rows),visible=sorted;
  const size=12,max=Math.max(1,Math.ceil(sorted.length/size));linePage=Math.min(linePage,max);
  const head=(k,l)=>`<button type="button" data-sort="${k}">${l}${order===k?(ascending?' ↑':' ↓'):''}</button>`;
@@ -473,7 +522,15 @@ function listRows(rows,kind){
 function directoryResults(){
  const needle=searchKey(directorySearch);
  if(needle.replace(/\s/g,'').length<2)return '<p class="directory-hint" role="status">Type at least two characters to see matching pharmacies.</p>';
- const list=(baseResult?.facets?.customer||[]).filter(c=>searchKey(c.label).includes(needle));
+ const known=new Map((baseResult?.facets?.customer||[]).map(x=>[x.value,x]));
+ for(const c of approvedPharmacies()){
+  if(isRep(role)&&(c.repId||c.rep)!==roleEntry()?.repId)continue;
+  if(filters.rep&&filters.rep!==(c.repId||c.rep))continue;
+  if(filters.area&&filters.area!==c.area)continue;
+  if(filters.governorate&&filters.governorate!==c.governorate)continue;
+  if(!known.has(c.id))known.set(c.id,{value:c.id,label:c.name});
+ }
+ const list=Array.from(known.values()).filter(c=>searchKey(c.label).includes(needle));
  const matches=list.slice(0,directoryLimit);
  return `<p class="directory-count" role="status">${list.length?`${units(list.length)} matching pharmacies`:'No matching pharmacies in your current filters.'}</p>
  ${matches.length?`<ul class="directory-results" aria-label="Matching pharmacies">${matches.map(c=>{
@@ -483,11 +540,11 @@ function directoryResults(){
  ${list.length>directoryLimit?`<button type="button" class="button ghost" data-directory-more>Show more</button>`:''}`;
 }
 function customer(){
- const selected=result.profile;
+ const selected=result.profile||data.customers.find(c=>filters.customer===c.id&&(!isRep(role)||c.repId===roleEntry()?.repId));
  const select=`<div class="directory-search-wrap">
  <label class="field">Search pharmacies<input data-directory-search type="search" dir="auto" value="${E(directorySearch)}" placeholder="Type a pharmacy name" autocomplete="off" aria-controls="directory-results"></label>
  <div id="directory-results">${directoryResults()}</div></div>`;
- if(!selected)return panel('Customer directory','Select a pharmacy in your current role and territory.',select);
+ if(!selected)return panel('Customer directory','Select an approved pharmacy by name.',select,`<button type="button" class="button primary" data-page="accounts">${isRep(role)?'Add a pharmacy':'Review pharmacy requests'}</button>`);
  const owner=data.reps.find(r=>r.id===selected.repId),k=result.kpis;
  return panel(selected.name,`${selected.area} · ${selected.governorate} · ${selected.segment} · ${owner?.name||''}`,select+`<div class="profile-summary summary-grid">${kpi('Net sales',money(k.net),'Selected period')}${kpi('Prior sales',money(k.previous),signed(k.growth))}${kpi('Purchase lines',units(k.transactions),'Returns included')}</div>`)
  +`<div class="dash-grid">${panel('Purchase trend','Matched-period sales.',trend(result.trend))}${panel('Products purchased','Performance ranked by product.',`<div class="rankings">${(result.groups.item||[]).slice(0,8).map(g=>`<div class="rank-row"><div><strong>${E(g.label)}</strong></div><b>${E(money(g.net))}</b></div>`).join('')||'<p class="empty">No purchases for this period.</p>'}</div>`)}</div>`+movementPanel('Pharmacy transaction history');
@@ -562,7 +619,7 @@ function applyFilters(){
  $('view').querySelector('[data-filters]')?.focus({preventScroll:true});
 }
 $('filter-dialog').addEventListener('close',()=>{filterDraft=null});
-function goto(id){if(!canViewPage(id))return;if(id!=='dashboard'&&filters.orderRef)filters=initial();if(!pages.some(x=>x[0]===id))return;$('export-notice').hidden=true;page=id;linePage=1;movementPage=1;movementMonth=0;quickOpen=false;search='';order=id==='follow'||id==='opportunities'?'potential':'net';ascending=false;refresh({keepScroll:false});window.scrollTo(0,0);$('view').focus({preventScroll:true})}
+function goto(id){if(!canViewPage(id))return;if($('nx-more-dialog').open)$('nx-more-dialog').close();if(id!=='dashboard'&&filters.orderRef)filters=initial();if(!pages.some(x=>x[0]===id))return;$('export-notice').hidden=true;page=id;linePage=1;movementPage=1;movementMonth=0;quickOpen=false;search='';order=id==='follow'||id==='opportunities'?'potential':'net';ascending=false;refresh({keepScroll:false});window.scrollTo(0,0);$('view').focus({preventScroll:true})}
 let exportNoticeTimer;
 function exportNotice(text,error=false){
  const toast=$('export-notice');
@@ -655,7 +712,7 @@ document.addEventListener('click',e=>{
  if(d.close!==undefined){$('filter-dialog').close();return}
  if(d.filterReset!==undefined&&filterDraft){filterDraft=periodOnly(filterDraft);filterView();return}
  if(d.apply!==undefined){applyFilters();return}
- if(!analytics||operators.has(role))return;
+ if(!analytics)return;
  if(d.directoryChoice){openDirectoryResult(d.directoryChoice);return}
  if(d.directoryMore!==undefined){
   const at=directoryLimit;directoryLimit+=directoryPageSize;
@@ -679,7 +736,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
  const el=e.target,d=el.dataset;
- if(!analytics||operators.has(role))return;
+ if(!analytics)return;
  if(d.movementMonth!==undefined){movementMonth=Number(el.value);movementPage=1;render();$('view').querySelector('[data-movement-month]')?.focus({preventScroll:true});return}
  if(d.movementPageInput!==undefined){setMovementPage(Number(el.value));return}
  if(d.year!==undefined)dataChange({year:Number(el.value)});
@@ -700,7 +757,7 @@ function updateDirectory(){
  if(host)host.innerHTML=directoryResults();
 }
 function openDirectoryResult(id){
- if(!(baseResult?.facets?.customer||[]).some(c=>c.value===id))return;
+ if(!data.customers.some(c=>c.id===id&&(!isRep(role)||c.repId===roleEntry()?.repId)))return;
  directorySearch='';directoryLimit=directoryPageSize;
  dataChange({customer:id});
  const heading=$('view').querySelector('h2');
@@ -738,6 +795,8 @@ $('select-profile').addEventListener('submit',e=>{
  if(!$('shell').hidden&&selectedRole===role){$('roles-dialog').close();return;}
  void enter(selectedRole);
 });
+$('nx-more-close').addEventListener('click',()=>$('nx-more-dialog').close());
+window.addEventListener('storage',e=>{if(e.key===null||e.key==='nex.pharmacy.onboarding.v1'){refreshPharmacyWorkspace();if(data&&page==='accounts'&&!$('shell').hidden)render()}});
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 function installVisibility(){$('install-app').hidden=standalone()}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;installVisibility()});
@@ -746,7 +805,7 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch
 const requested=new URLSearchParams(location.search).get('role');
 if(roleSeeds.some(x=>x[0]===requested))role=requested;
 selectedRole=role;
-rolesView();installVisibility();
+rolesView();installVisibility();$('open-roles').disabled=false;
 const existing=session.get();if(roleSeeds.some(x=>x[0]===existing)&&requested===existing)void enter(existing,false);
 
 $('hero-product-image').addEventListener('error',e=>e.target.closest('.nex-hero-media').classList.add('media-unavailable'));

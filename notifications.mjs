@@ -1,10 +1,9 @@
-import {orderVisible,orderTotal,stageForRole} from './order-model.mjs?v=3';
+import {orderVisible,orderTotal,stageForRole} from './order-model.mjs?v=4';
 
 const price=new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3});
 const descriptions={
  supervisor:['Team order to review','Review your representative’s order before it goes to the GM.'],
- commercial:['GM approval requested','The Commercial Supervisor cleared this order. Review it before sending it to Finance.'],
- finance:['Finance review requested','The GM approved this order. Review its value before posting it to sales.']
+ commercial:['GM approval requested','The Commercial Supervisor cleared this order. Review payment and approve to post it to sales.']
 };
 export function orderNotifications(state,data,role){
  const stage=stageForRole[role];
@@ -24,7 +23,7 @@ export function orderNotifications(state,data,role){
    words=['Order needs changes',last.note||'Your order was returned. Update it, then submit it again.'];
    action=true;
   }else if(stage==='draft'&&order.status==='posted'){
-   words=['Order posted to sales','Finance approved the order. Its lines are now included in sales.'];
+   words=['Order posted to sales','The GM approved the order. Its lines are now included in sales.'];
   }else if(stage==='draft'&&order.status==='rejected'){
    words=['Order rejected',last?.note||'The order was rejected and was not counted as a sale.'];
   }
@@ -46,7 +45,7 @@ const getLedger=()=>{
    return records&&typeof records==='object'&&!Array.isArray(records)?records:{};
  }catch{return {}}
 };
-export function createNotifications({data,dialog,trigger,badge,summary,list,markAll,openOrder}){
+export function createNotifications({data,dialog,trigger,badge,summary,list,markAll,openOrder,extraNotices=()=>[]}){
  let role='',items=[],ledger=getLedger();
  const readKeys=()=>new Set(Array.isArray(ledger[role])?ledger[role]:[]);
  function mark(itemsToRead){
@@ -70,7 +69,7 @@ export function createNotifications({data,dialog,trigger,badge,summary,list,mark
     <span class="nx-notice-description">${escape(n.description)}</span>
     ${read.has(n.key)?'':'<span class="sr-only">Unread</span>'}
    </span><svg class="nx-notice-arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>`).join(''):
-   '<li class="nx-notice-empty"><strong>No notifications right now</strong><p>Orders that need your attention will appear here.</p></li>';
+   '<li class="nx-notice-empty"><strong>No notifications right now</strong><p>Orders and pharmacy requests that need your attention will appear here.</p></li>';
   if(key)Array.from(list.querySelectorAll('[data-notice-key]')).find(el=>el.dataset.noticeKey===key)?.focus({preventScroll:true});
  }
  trigger.addEventListener('click',()=>{
@@ -84,8 +83,8 @@ export function createNotifications({data,dialog,trigger,badge,summary,list,mark
  list.addEventListener('click',e=>{
   const button=e.target.closest('[data-order-notice]');if(!button)return;
   const item=items.find(x=>x.key===button.dataset.noticeKey);if(!item)return;
-  mark([item]);dialog.close();render();openOrder(item.id,role);
+  mark([item]);dialog.close();render();openOrder(item.id,role,item.section);
  });
  window.addEventListener('storage',e=>{if(e.key===KEY||e.key===null){ledger=getLedger();render()}});
- return {sync(state,nextRole){if(role!==nextRole&&dialog.open)dialog.close();role=nextRole;items=orderNotifications(state,data,role);render()}};
+ return {sync(state,nextRole){if(role!==nextRole&&dialog.open)dialog.close();role=nextRole;items=[...extraNotices(role),...orderNotifications(state,data,role)];render()}};
 }

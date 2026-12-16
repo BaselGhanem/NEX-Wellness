@@ -3,7 +3,7 @@
 An independent, interactive demo for Jordan. NEX Wellness' public five-item skincare catalog informs the product edit, imagery, typography and palette. This is not an official NEX Wellness reporting system or shop.
 
 - **Single entry:** Open workspace → choose a team profile → Continue. This browser-only selector is not authentication. No credentials, real customers, employee records, commercial prices, transactions, or private company data are in this repository.
-- Seven demo profiles: four Sales Representatives, Commercial Supervisor, GM and Finance Controller.
+- Six demo profiles: four Sales Representatives, Commercial Supervisor and GM (who also handles financial review).
 - Dashboard, opportunities, follow-up priorities, account profile, and product edit. Includes filters, scenarios, invoice/return drill-down, Excel export and PWA support.
 - **Sample analytics:** 36,000 deterministic fictional invoice/return lines per year for 2025 and 2026, 480 invented pharmacies and four representative demo profiles. Matches are restricted to the selected role and period; illustrative net trade values are distinct from store list prices.
 - Product names, published photos and store price references are credited to the [NEX Wellness public store](https://shop.nexoffic.com/), snapshot supplied December 15, 2026. Confirm prices, availability and asset permissions with the brand before commercial use. Package copy and manufacturer logos have not been redrawn. No ambiguous cleanser volume or efficacy claims are reproduced.
@@ -11,17 +11,17 @@ An independent, interactive demo for Jordan. NEX Wellness' public five-item skin
 
 ## Orders
 
-Inside the existing NEX demo, open **Orders**. Choose a team profile from the same workspace entry. The representative can make a new order or open their existing sample. Drafts progress from Sales Representative to Commercial Supervisor to GM. Finance Controller is the last reviewer and approves/posts directly. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Use **Log Out** in the top bar to return to the cover, then open the workspace and choose the next team profile. Saved orders and notification read state stay in this browser.
+Inside the existing NEX demo, open **Orders**. Choose a team profile from the same workspace entry. The representative can make a new order or open their existing sample. Drafts progress from Sales Representative to Commercial Supervisor to GM. The GM reviews payment terms and approves/posts directly. Select Cash or Cheque (a cheque requires a date); bonus units do not add to the invoice and do count toward stock usage. Return one stage with a reason or reject at a review stage. Every decision appears in the audit trail. No approval screen contains an impersonation or "Review as" control. Use **Log Out** in the top bar to return to the cover, then open the workspace and choose the next team profile. Saved orders and notification read state stay in this browser.
 
 Only posted sales get added to the dashboard, on the demo reporting date (2026-12-15). Posted orders cannot be revised or posted twice. **View this order in sales** opens its exact movement lines, and the movement XLSX retains the source order reference.
 
-Representative: assigned accounts and own orders. Commercial Supervisor: submitted orders for all four representatives. GM: national dashboard and GM approval. Finance Controller: dedicated final review and posting inbox without analytics navigation. These scopes are tested demo behavior, not a security boundary. Production requires verified identities, server-side authorization and a shared data store.
+Representative: assigned accounts and own orders. Commercial Supervisor: submitted orders for all four representatives. GM: national dashboard and final approval, including the financial decision. These scopes are tested demo behavior, not a security boundary. Production requires verified identities, server-side authorization and a shared data store.
 
 The sandbox uses IndexedDB in this browser and shares updates between same-profile tabs. It is not authenticated, does not synchronize across devices, and sends no orders to a server, customer, or ERP. Only fictional account names and sample trade rates are provided. Do not enter real or confidential information.
 
 Run model tests with `node --test tests/*.mjs`. Use Playwright with Chromium for `tests/browser.cjs` and `tests/orders-browser.cjs`.
 
-The landing cover is intentionally one viewport. Role selection is a separate modal so all seven profiles remain available on small phones. The named profiles are available from the single public workspace. Profile names are display labels, not authenticated accounts.
+The landing cover is intentionally one viewport. Role selection is a separate modal so all six profiles remain available on small phones. The named profiles are available from the single public workspace. Profile names are display labels, not authenticated accounts.
 
 The toolbar bell opens role-scoped order notifications. Read state persists locally and does not approve, reject or post anything. Approval alerts open the exact order. The phone layout uses touch navigation, cards and bottom sheets rather than scaled desktop tables.
 
@@ -30,3 +30,8 @@ The viewport-fitted cover animates the product scene and headlines, with a reduc
 The collection advances automatically on the landing with a pause control. It stays still in the background, during profile selection, and by default when reduced motion is enabled.
 
 Changing sales filters animates the displayed KPI totals briefly. Reduced motion switches directly to the final values; analytics and Excel exports are unaffected.
+
+## Pharmacy requests, Stock and Field Visits
+- **Pharmacy Requests:** A representative submits a new pharmacy. The Commercial Supervisor reviews it, then the GM approves it. The new account is available in the directory, the order form and the visit form only after final approval. Return and decline require a reason.
+- **Stock:** All roles see the same fictional inventory. Orders show per-product availability, including units needed for bonus. Submitted orders reserve stock, rejection releases it, and final posting reduces the on-hand demo balance.
+- **Field Visits:** Representatives log visits to their assigned approved pharmacies, with objective, outcome, notes and optional follow-up. The representative sees their own history; Supervisor and GM can filter the team's history. Changes remain in the browser, not on a shared server.

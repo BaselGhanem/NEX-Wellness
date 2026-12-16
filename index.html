@@ -9,7 +9,7 @@
 try {
  const remembered=sessionStorage.getItem('nex-wellness-demo-role');
  const requested=new URLSearchParams(location.search).get('role');
- const roles=['mr','rep2','rep3','rep4','supervisor','country','finance'];
+ const roles=['mr','rep2','rep3','rep4','supervisor','country'];
  if(roles.includes(remembered)&&requested===remembered){
   document.documentElement.dataset.resume='nex';
   setTimeout(()=>delete document.documentElement.dataset.resume,2500);
@@ -17,7 +17,7 @@ try {
 } catch {}
 </script>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/nex-icon-192.png"><link rel="apple-touch-icon" href="./assets/nex-icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=nex2"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=1"><link rel="stylesheet" href="./nex-signature.css?v=4"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=2"><link rel="stylesheet" href="./nex-cinematic.css?v=1"><link rel="stylesheet" href="./nex-controls.css?v=1"><link rel="stylesheet" href="./nex-boot.css?v=1"><script type="module" src="./app.mjs?v=nex10"></script>
+<link rel="stylesheet" href="./styles.css?v=nex2"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=2"><link rel="stylesheet" href="./nex-signature.css?v=4"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=2"><link rel="stylesheet" href="./nex-cinematic.css?v=1"><link rel="stylesheet" href="./nex-controls.css?v=1"><link rel="stylesheet" href="./nex-boot.css?v=1"><link rel="stylesheet" href="./nex-crm.css?v=1"><link rel="stylesheet" href="./nex-pharmacies.css?v=1"><link rel="stylesheet" href="./nex-operations.css?v=1"><script type="module" src="./app.mjs?v=nex11"></script>
 </head><body>
 <main class="gate nx-cinema" id="gate" aria-labelledby="nx-launch-title">
  <header class="nx-launch-head">
@@ -30,7 +30,7 @@ try {
   <p class="nx-launch-lede">See what sells. Move orders through approvals. Know which pharmacy needs your next visit.</p>
  </div>
  <div class="nx-launch-action">
-  <button id="open-roles" type="button" class="button primary nx-entry-action"><span>Open workspace</span><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13m-6-6 6 6-6 6"/></svg></button>
+  <button id="open-roles" type="button" disabled class="button primary nx-entry-action"><span>Open workspace</span><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13m-6-6 6 6-6 6"/></svg></button>
   <span class="nx-launch-caption">Sales <i></i> Trade orders <i></i> Pharmacy coverage</span>
   <p id="gate-error" class="auth-warning" role="alert" hidden></p>
  </div>
@@ -94,12 +94,13 @@ try {
  <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile workspace"></nav>
 
 </div>
+<dialog id="nx-more-dialog" class="filter-dialog nx-more-dialog" aria-labelledby="nx-more-title"><div class="sheet-head"><div><span class="eyebrow">NEX WORKSPACE</span><h2 id="nx-more-title">More</h2></div><button class="button ghost" id="nx-more-close" type="button" aria-label="Close menu">×</button></div><nav id="nx-more-list" aria-label="More workspace pages"></nav></dialog>
 <dialog id="filter-dialog" class="filter-dialog" aria-labelledby="filter-title"><div class="sheet-head"><div><span class="eyebrow">SALES LENS</span><h2 id="filter-title">Filters</h2></div><button class="button ghost" type="button" data-close aria-label="Close filters">×</button></div><div class="filter-preview" id="filter-preview" role="status" aria-live="polite"></div><div id="filter-grid" class="filter-grid"></div><div class="filter-actions"><button class="button ghost" type="button" data-filter-reset>Clear selections</button><button class="button primary" id="apply-filters" type="button" data-apply>Apply filters</button></div></dialog>
 
 <dialog class="nx-notifications" id="nx-notifications" aria-labelledby="nx-notification-title">
  <header class="nx-notifications-head"><div><h2 id="nx-notification-title">Notifications</h2><p class="nx-notifications-subtitle" id="nx-notification-summary" aria-live="polite">All caught up</p></div>
  <div class="nx-notifications-controls"><button type="button" class="nx-notifications-mark" id="nx-notifications-mark">Mark all read</button><button type="button" class="nx-notifications-close" aria-label="Close notifications" autofocus>×</button></div></header>
- <ul class="nx-notifications-list" id="nx-notifications-list" aria-label="Order notifications"></ul>
+ <ul class="nx-notifications-list" id="nx-notifications-list" aria-label="Workspace notifications"></ul>
 </dialog>
 <dialog id="install-dialog" class="filter-dialog" aria-labelledby="install-title"><div class="sheet-head"><h2 id="install-title">Install NEX Wellness Sales</h2><button class="button ghost" type="button" data-install-close aria-label="Close install instructions">×</button></div><p id="install-instructions"></p></dialog>
 <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>

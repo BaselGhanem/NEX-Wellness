@@ -6,8 +6,7 @@ export function teamRoles(names=defaultNames){
  return [
  ...repRoles.map((id,i)=>({id,label:'Sales Representative',person:names[i],repId:'NE-0'+(i+1),description:'Your assigned pharmacies and orders.'})),
  {id:'supervisor',label:'Commercial Supervisor',person:names[4],supervisor:'NEX Commercial',description:'All four reps, team targets and order review.'},
- {id:'country',label:'GM',person:names[5],description:'Business-wide sales, targets and GM approval.'},
- {id:'finance',label:'Finance Controller',person:'Finance Controller',description:'Final review and posting to sales.'}
+ {id:'country',label:'GM',person:names[5],description:'GM and finance decisions, stock, and business performance.'}
  ];
 }
 export function consolidateTeam(data,names=defaultNames){

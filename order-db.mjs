@@ -1,4 +1,4 @@
-import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=3';
+import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=4';
 const NAME='nex-wellness-internal-orders';
 export function createOrderDB(data,onRemote){
  const sample=exampleOrders(data);

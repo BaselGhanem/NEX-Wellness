@@ -5,9 +5,9 @@ import {applyOrderAs,exampleOrders} from '../order-model.mjs';
 import {orderNotifications} from '../notifications.mjs';
 const data=generateDataset(),state=exampleOrders(data);
 test('notifications include only orders requiring the current authority or owned updates',()=>{
- assert.deepEqual(orderNotifications(state,data,'country').map(row=>row.id),['NW-1002','NW-1010']);
+ assert.deepEqual(orderNotifications(state,data,'country').map(row=>row.id),['NW-1002','NW-1003','NW-1004','NW-1009','NW-1010','NW-1011']);
  assert.equal(orderNotifications(state,data,'supervisor').length,3);
- assert.equal(orderNotifications(state,data,'finance').length,4);
+ assert.equal(orderNotifications(state,data,'finance').length,0);
  assert.equal(orderNotifications(state,data,'mr').length,0);
  assert.equal(orderNotifications(state,data,'unknown').length,0);
  const order=state.orders.find(o=>o.id==='NW-1001');

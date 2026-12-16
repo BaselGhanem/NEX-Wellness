@@ -1,0 +1,9 @@
+.nx-nav-badge{font:700 .63rem/1 system-ui;background:#8e393e;color:#fff;border-radius:999px;min-width:17px;height:17px;display:grid;place-items:center;margin-left:auto;padding:0 3px}
+.nx-more-dialog{max-width:min(29rem,95vw)}
+#nx-more-list{display:grid;gap:.45rem;padding:.2rem .25rem .65rem}
+#nx-more-list .nav-link{display:flex;align-items:center;gap:.85rem;width:100%;min-height:46px;justify-content:flex-start;padding:.65rem .8rem;border:1px solid #ebd9d4;background:#fffaf7;color:#632c30;border-radius:12px;font:inherit;font-weight:650;font-size:.9rem;line-height:1.25}
+#nx-more-list .nav-link[aria-current]{background:#71383b;color:#fff}
+@media(max-width:760px){
+ #mobile-nav .nav-link{position:relative;min-width:0}
+ #mobile-nav .nx-nav-badge{position:absolute;top:1px;left:calc(50% + 5px);font-size:.56rem;height:14px;min-width:14px}
+}

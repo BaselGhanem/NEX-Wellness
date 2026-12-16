@@ -7,7 +7,7 @@ assert.equal(data.rows.length,72000);
 assert.equal(data.customers.length,480);
 assert.equal(data.reps.length,4);
 assert.equal(data.products.length,5);
-assert.equal(data.roles.length,7);
+assert.equal(data.roles.length,6);
 for(const year of [2025,2026])assert.equal(query('country',{year,period:'FULL'}).kpis.transactions,36000);
 const current={year:2026,period:'YTD',month:12};
 const mr=query('mr',{...current,area:'Gardens'});

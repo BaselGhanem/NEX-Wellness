@@ -56,3 +56,41 @@
  .nw-track{grid-template-columns:repeat(3,minmax(0,1fr))}
  .nw-detail-title{align-items:start;flex-direction:column}.nw-detail-title>div:last-child{text-align:left}
 }
+
+.nw-tender{margin:16px 0 20px;padding:14px 16px 6px;min-width:0;border:1px solid var(--nw-rule);border-radius:12px;background:#faf3ef}
+.nw-tender legend{color:var(--nw-wine);font-size:.84rem;font-weight:750;padding:0 7px}
+.nw-tender-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.nw-tender-fields .nw-field{margin:0 0 8px}
+.nw-tender-fields [hidden]{display:none}
+.nw-entry-title{margin:0;font:600 1.5rem Newsreader,Georgia,serif}
+.nw-entry-note{margin:5px 0 12px;color:#685352;font-size:.8rem}
+.nw-product{grid-template-columns:48px minmax(0,1fr) minmax(65px,95px) minmax(65px,95px);padding:10px}
+.nw-product label{display:grid;gap:4px;font-size:.69rem;font-weight:650;color:#685352}
+.nw-product .nw-stock-caption{color:#245745;font-weight:750}
+.nw-product .nw-stock-alert{color:#9d251c}
+.nw-payment-summary{display:flex;flex-wrap:wrap;gap:8px 20px;background:#fbf4ef;border:1px solid var(--nw-rule);border-radius:10px;padding:11px 13px;margin:0 0 10px;font-size:.8rem;color:#5f4540}
+.nw-track{grid-template-columns:repeat(4,minmax(0,1fr))}
+.nw-stock-list{list-style:none;margin:0;padding:0}
+.nw-stock-list li{display:grid;grid-template-columns:54px minmax(0,1fr) minmax(190px,.75fr);align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--nw-rule)}
+.nw-stock-list img{width:54px;height:54px;object-fit:cover;border-radius:8px}
+.nw-stock-product{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.nw-stock-product small{color:#685352;font-size:.7rem;font-weight:650;letter-spacing:.06em}
+.nw-stock-counters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0}
+.nw-stock-counters div{background:#faf2ee;border-radius:7px;padding:8px;text-align:center}
+.nw-stock-counters div:last-child{background:#e8f1eb;color:#245745}
+.nw-stock-counters dt{font-size:.7rem;color:inherit;white-space:normal}
+.nw-stock-counters dd{font-size:1rem;font-weight:750;font-variant-numeric:tabular-nums;margin:4px 0 0}
+@media(max-width:640px){
+ .nw-track{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .nw-product{grid-template-columns:40px minmax(0,1fr) minmax(54px,66px) minmax(54px,66px);gap:6px;padding:7px}
+ .nw-product img{width:40px;height:43px}
+ .nw-product input{padding-inline:5px}
+ .nw-stock-list li{grid-template-columns:46px minmax(0,1fr);gap:8px}
+ .nw-stock-list img{width:46px;height:46px}
+ .nw-stock-counters{grid-column:1/-1}
+}
+@media(max-width:365px){
+ .nw-product{grid-template-columns:36px minmax(0,1fr) 50px 50px}
+ .nw-product img{width:36px}
+ .nw-tender-fields{grid-template-columns:1fr;gap:2px}
+}

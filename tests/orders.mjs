@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateDataset} from '../data.mjs';
 import {createAnalytics} from '../analytics.mjs';
-import {applyOrder,orderRows,orderTotal,exampleOrders,DEMO_DATE} from '../order-model.mjs';
+import {applyOrder,orderRows,orderTotal,exampleOrders,DEMO_DATE,stockRows} from '../order-model.mjs';
 const data=generateDataset(), at='2026-12-15T08:00:00Z';
 const draft={type:'create',actor:'draft',customerId:data.customers[0].id,lines:[{productId:'glow',qty:12},{productId:'eye',qty:7}]};
 test('approvals, resubmission and exactly-once sale in existing analytics',()=>{
@@ -18,13 +18,12 @@ test('approvals, resubmission and exactly-once sale in existing analytics',()=>{
  assert.equal(doIt('approve').order.status,'commercial');
  assert.equal(doIt('return','commercial','Clarify campaign').order.status,'supervisor');
  assert.equal(doIt('approve').order.status,'commercial');
- assert.equal(doIt('approve').order.status,'finance');
  assert.equal(orderRows(r.state).length,0);
  const finance=r;
- assert.equal(doIt('post').order.status,'posted');
+ assert.equal(doIt('approve').order.status,'posted');
  assert.equal(r.order.postedDate,DEMO_DATE);
- assert.throws(()=>doIt('post'));
- assert.throws(()=>applyOrder(r.state,{type:'post',actor:'finance',id,version:finance.order.version},data,at),/another tab/);
+ assert.throws(()=>doIt('approve'));
+ assert.throws(()=>applyOrder(r.state,{type:'approve',actor:'commercial',id,version:finance.order.version},data,at),/another tab/);
  const more=orderRows(r.state);
  assert.equal(more.length,2);
  assert.equal(Math.round(more.reduce((n,x)=>n+x.value,0)*1000),orderTotal(r.order));
@@ -69,15 +68,42 @@ test('session role, district and account ownership constrain visible orders and 
 });
 
 const {normalizeOrderState}=await import('../order-model.mjs');
-test('migration preserves audit and posts legacy desk orders exactly once under Finance',()=>{
- const base=exampleOrders(data), prev=base.orders.find(x=>x.status==='finance');
+test('migration preserves audit and posts legacy desk orders exactly once under the GM',()=>{
+ const base=exampleOrders(data), prev=base.orders.find(x=>x.status==='commercial');
  const legacy={...base,orders:[...base.orders.filter(x=>x.id!==prev.id),{...prev,repId:'NE-15',status:'desk'}]};
  const s=normalizeOrderState(legacy,data), item=s.orders.find(x=>x.id===prev.id);
- assert.equal(item.status,'finance');
+ assert.equal(item.status,'commercial');
  assert.equal(item.repId,data.customers.find(x=>x.id===item.customerId).repId);
  assert.equal(item.history.length,prev.history.length);
- const done=applyOrderAs(s,{id:item.id,version:item.version,type:'post'},'finance',data,at);
+ const done=applyOrderAs(s,{id:item.id,version:item.version,type:'approve'},'country',data,at);
  assert.equal(done.order.status,'posted');
  assert.equal(normalizeOrderState(done.state,data).orders.find(x=>x.id===item.id).status,'posted');
  assert.equal(orderRows(done.state).length,item.lines.length);
+});
+test('cheque date, paid plus bonus reservation, release and final stock deduction',()=>{
+ const m=code=>stockRows(mstate,data).find(x=>x.id===code), source=exampleOrders(data);
+ let mstate=source;
+ const eye=m('eye'), paid=eye.available-1;
+ const seeded={...draft,payment:'cheque',lines:[{productId:'eye',qty:paid,bonus:1}]};
+ assert.throws(()=>applyOrderAs(source,seeded,'mr',data,at),/cheque date/);
+ assert.throws(()=>applyOrderAs(source,{...seeded,chequeDate:'2026-02-30'},'mr',data,at),/cheque date/);
+ const cmd={...seeded,chequeDate:'2026-12-22'};
+ assert.throws(()=>applyOrderAs(source,{...cmd,lines:[{productId:'eye',qty:paid,bonus:2}]},'mr',data,at),/exceed stock/);
+ let r=applyOrderAs(mstate,cmd,'mr',data,at);mstate=r.state;
+ const doIt=(type,role,reason='')=>{r=applyOrderAs(mstate,{type,id:r.order.id,version:r.order.version,reason},role,data,at);mstate=r.state;return r.order};
+ assert.equal(r.order.payment,'cheque');assert.equal(r.order.chequeDate,'2026-12-22');
+ assert.equal(m('eye').available,eye.available);
+ const another=applyOrderAs(mstate,cmd,'mr',data,at).order;
+ mstate=applyOrderAs(mstate,cmd,'mr',data,at).state;
+ doIt('submit','mr');
+ assert.equal(m('eye').available,0);assert.equal(m('eye').reserved,eye.reserved+paid+1);
+ assert.throws(()=>applyOrderAs(mstate,{id:another.id,version:another.version,type:'submit'},'mr',data,at),/exceed stock/);
+ doIt('return','supervisor','Check terms');
+ assert.equal(m('eye').available,eye.available);
+ doIt('submit','mr');doIt('approve','supervisor');
+ assert.throws(()=>applyOrderAs(mstate,{id:r.order.id,version:r.order.version,type:'approve'},'finance',data,at),/no.*access/);
+ doIt('approve','country');
+ assert.equal(m('eye').onHand,eye.onHand-paid-1);assert.equal(m('eye').reserved,eye.reserved);
+ assert.equal(orderRows(mstate).find(row=>row.orderRef===r.order.id).bonus,1);
+ assert.equal(orderRows(mstate).find(row=>row.orderRef===r.order.id).value,paid*r.order.lines[0].priceFils/1000);
 });

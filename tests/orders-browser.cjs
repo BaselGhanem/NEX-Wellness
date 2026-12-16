@@ -22,6 +22,11 @@ test('local order studio approves, posts, reconciles, and reloads on mobile',asy
   await p.locator('[data-role='+role+']').click();await p.locator('#enter').click();
   await p.locator('#shell[data-workspace='+role+']').waitFor();
  }
+ async function availableGlow(){
+  await p.locator('#sidebar-nav [data-page=stock]').click();
+  const glow=p.locator('.nw-stock-list li').filter({hasText:'GLOW'});await glow.waitFor();
+  return (await glow.locator('dd').allTextContents()).map(Number);
+ }
  async function launchOrders(){
   if(!(await p.locator('#nw-order-list').isVisible()))await p.locator('#sidebar-nav [data-page=orders]').click();
   await p.locator('#nw-order-list').waitFor();
@@ -32,7 +37,7 @@ test('local order studio approves, posts, reconciles, and reloads on mobile',asy
   await p.locator('#shell[data-workspace=country]').waitFor();
   await p.locator('#sidebar-nav [data-page=opportunities]').click();
   await shot('opportunities-signature.png');
-  await login('mr');await launchOrders();
+  await login('mr');const [openingOnHand,openingHeld,openingFree]=await availableGlow();await launchOrders();
   assert.equal(await p.locator('.nw-order-row').count(),5);
   assert.equal(await p.locator('[data-ow=role]').count(),0);
   await shot('order-studio-inbox.png');
@@ -42,8 +47,17 @@ test('local order studio approves, posts, reconciles, and reloads on mobile',asy
   await p.locator('#nw-customer-search').fill('NX-0164');
   assert.match(await p.locator('#nw-account-options').innerText(),/No matching/);
   await p.locator('#nw-customer-search').fill('NX-0006');
+  assert.match(await p.locator('#nw-account-options').innerText(),/No matching/);
+  const {generateDataset}=await import('../data.mjs');
+  const byName=generateDataset().customers.find(x=>x.id==='NX-0006').name.split(' / ')[0];
+  await p.locator('#nw-customer-search').fill(byName);
   await click('choose','NX-0006');
   await p.locator('[data-nw-qty=glow]').fill('12');await p.locator('[data-nw-qty=eye]').fill('7');
+  assert.match(await p.locator('[data-nw-product=glow] .nw-stock-caption').innerText(),new RegExp(String(openingFree)+' available'));
+  await p.locator('[data-nw-bonus=glow]').fill('2');
+  await p.locator('#nw-payment').selectOption('cheque');
+  await click('save');await p.locator('#nw-feedback').filter({hasText:'valid cheque date'}).waitFor();
+  await p.locator('#nw-cheque-date').fill('2026-12-22');
   await p.locator('#nw-order-note').fill('Trade demo');
   await shot('order-studio-entry.png');
   await click('save');await p.locator('.nw-detail').waitFor();
@@ -51,27 +65,21 @@ test('local order studio approves, posts, reconciles, and reloads on mobile',asy
   await click('decide','submit');
   await p.locator('.nw-detail-top .nw-state').filter({hasText:'Commercial Supervisor review'}).waitFor();
   assert.equal(await p.locator('[data-ow=decide]').count(),0);
-  for(const [role,next] of [['supervisor','GM review'],['country','Finance review']]){
-   await login(role);await launchOrders();
-   if(role==='supervisor'){
-    assert.equal(await p.locator('[data-ow=open][data-value=NW-1012]').count(),1);
-    assert.equal(await p.locator('[data-ow=new]').count(),0);
-   }
-   if(role==='finance'){
-    assert.equal(await p.locator('#sidebar-nav [data-page=dashboard]').count(),0);
-    assert.equal(await p.locator('[data-ow=open][data-value=NW-1001]').count(),0);
-   }
-   await click('open',id);await click('decide','approve');
-   await p.locator('.nw-detail-top .nw-state').filter({hasText:next}).waitFor();
-  }
-  await login('finance');await launchOrders();
-  assert.equal(await p.locator('#sidebar-nav [data-page=dashboard]').count(),0);
+  await login('supervisor');assert.deepEqual(await availableGlow(),[openingOnHand,openingHeld+14,openingFree-14]);await launchOrders();
+  assert.equal(await p.locator('[data-ow=open][data-value=NW-1012]').count(),1);
+  assert.equal(await p.locator('[data-ow=new]').count(),0);
   await click('open',id);
-  await shot('order-studio-ready.png');
-  await click('decide','post');
+  await p.locator('.nw-payment-summary').filter({hasText:'2026-12-22'}).waitFor();
+  await click('decide','approve');
+  await p.locator('.nw-detail-top .nw-state').filter({hasText:'GM review'}).waitFor();
+  await login('country');assert.deepEqual(await availableGlow(),[openingOnHand,openingHeld+14,openingFree-14]);await launchOrders();
+  assert.equal(await p.locator('#nw-stage').inputValue(),'commercial');
+  await click('open',id);await shot('order-studio-ready.png');
+  await click('decide','approve');
   await p.locator('.nw-detail-top .nw-state').filter({hasText:'Posted to sales'}).waitFor();
-  assert.equal(await p.locator('.nw-history li').count(),5);
-  assert.equal(await p.locator('[data-ow=sales]').count(),0);
+  assert.equal(await p.locator('.nw-history li').count(),4);
+  assert.equal(await p.locator('[data-ow=sales]').count(),1);
+  assert.deepEqual(await availableGlow(),[openingOnHand-14,openingHeld,openingFree-14]);
   await login('rep2');await launchOrders();
   await p.locator('#nw-search').fill(id);
   assert.equal(await p.locator('.nw-order-row').count(),0);
@@ -93,6 +101,10 @@ test('local order studio approves, posts, reconciles, and reloads on mobile',asy
   await click('open',id);assert.equal(await p.locator('.nw-detail-top .nw-state').innerText(),'Posted to sales');
   assert.equal(await p.locator('[data-ow=role]').count(),0);
   await shot('order-studio-mobile.png');
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await p.locator('#mobile-nav [data-page=stock]').click();
+  await p.locator('.nw-stock-list li').first().waitFor();
+  assert.equal(await p.locator('.nw-stock-list li').count(),5);await shot('stock-mobile.png');
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
  } finally {await browser.close();server.close()}

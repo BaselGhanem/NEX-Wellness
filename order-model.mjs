@@ -1,28 +1,61 @@
 export const stages=[
  ['draft','Draft','Sales Representative'],
  ['supervisor','Commercial Supervisor review','Commercial Supervisor'],
- ['commercial','GM review','GM'],
- ['finance','Finance review','Finance Controller'],
+ ['commercial','GM review','GM · Commercial & Finance'],
  ['posted','Posted to sales','Sales dashboard']
 ];
 export const label=status=>status==='rejected'?'Rejected':stages.find(x=>x[0]===status)?.[1]||status;
-export const person=role=>stages.find(x=>x[0]===role)?.[2]||(role==='desk'?'Legacy posting desk':role);
+export const person=role=>stages.find(x=>x[0]===role)?.[2]||(['desk','finance'].includes(role)?'Legacy finance review':role);
 export const orderTotal=o=>o.lines.reduce((sum,l)=>sum+l.qty*l.priceFils,0);
 export const DEMO_DATE='2026-12-15';
 const MAX=250;
 const stageIndex=status=>stages.findIndex(x=>x[0]===status);
 function fail(msg){throw new Error(msg)}
+const stockBase=[220,180,260,140,200,96,160,125];
+export function stockRows(state,data,{excludeId}={}){
+ const open=new Map(), sold=new Map();
+ for(const o of state?.orders||[]){
+  if(o.id===excludeId)continue;
+  const target=o.status==='posted'?sold:['supervisor','commercial','finance','desk'].includes(o.status)?open:null;
+  if(!target)continue;
+  for(const l of o.lines||[])target.set(l.productId,(target.get(l.productId)||0)+(l.qty||0)+(l.bonus||0));
+ }
+ return data.products.map((p,i)=>{
+  const reserved=open.get(p.id)||0, issued=sold.get(p.id)||0, opening=stockBase[i%stockBase.length];
+  const onHand=Math.max(0,opening-issued);
+  return {id:p.id,name:p.name,opening,onHand,reserved,issued,available:Math.max(0,onHand-reserved)};
+ });
+}
+const isIsoDate=v=>{
+ if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+ const d=new Date(v+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===v;
+};
+function paymentFields(d){
+ const payment=d.payment||'cash';
+ if(!['cash','cheque'].includes(payment))fail('Choose Cash or Cheque.');
+ const chequeDate=payment==='cheque'?d.chequeDate:'';
+ if(payment==='cheque'&&!isIsoDate(chequeDate))fail('Enter a valid cheque date.');
+ return {payment,chequeDate};
+}
+function checkStock(state,data,lines,excludeId){
+ const stock=new Map(stockRows(state,data,{excludeId}).map(s=>[s.id,s]));
+ for(const l of lines){
+  const item=stock.get(l.productId);
+  if(!item||l.qty+(l.bonus||0)>item.available)fail((item?.name||'This product')+' has '+(item?.available||0)+' units available. Paid and bonus units combined cannot exceed stock.');
+ }
+}
 export function validateDraft(d,data){
  const customer=data.customers.find(c=>c.id===d.customerId);
  if(!customer)fail('Choose a sample pharmacy from the list.');
  if(!Array.isArray(d.lines)||!d.lines.length||d.lines.length>data.products.length)fail('Enter a quantity for at least one product.');
  const used=new Set();
- const lines=d.lines.map(({productId,qty})=>{
+ const lines=d.lines.map(({productId,qty,bonus=0})=>{
   const p=data.products.find(item=>item.id===productId);
   if(!p||used.has(productId)||!Number.isInteger(qty)||qty<1||qty>999)fail('Use one line per product and whole quantities from 1 to 999.');
-  used.add(productId);return {productId,qty,priceFils:Math.round(p.price*1000)};
+  if(!Number.isInteger(bonus)||bonus<0||bonus>999)fail('Use a whole bonus quantity from 0 to 999.');
+  used.add(productId);return {productId,qty,bonus,priceFils:Math.round(p.price*1000)};
  });
- return {customerId:customer.id,repId:customer.repId,lines,note:String(d.note||'').trim().slice(0,240)};
+ return {customerId:customer.id,repId:customer.repId,lines,...paymentFields(d),note:String(d.note||'').trim().slice(0,240)};
 }
 export function applyOrder(state,cmd,data,timestamp=new Date().toISOString()){
  let orders=state.orders.slice(), next=state.next;
@@ -30,7 +63,8 @@ export function applyOrder(state,cmd,data,timestamp=new Date().toISOString()){
  if(cmd.type==='create'){
   if(cmd.actor!=='draft')fail('Sign in as a Sales Representative to create an order.');
   if(orders.length>=MAX)fail('This browser has reached the demo order limit.');
-  const order={...validateDraft(cmd,data),id:'NW-'+next++,status:'draft',version:1,updatedAt:timestamp,history:[event('Created','draft',null,'draft')]};
+  const fields=validateDraft(cmd,data);checkStock(state,data,fields.lines);
+  const order={...fields,id:'NW-'+next++,status:'draft',version:1,updatedAt:timestamp,history:[event('Created','draft',null,'draft')]};
   return {state:{orders:[order,...orders],next},order};
  }
  const i=orders.findIndex(o=>o.id===cmd.id), old=orders[i];
@@ -43,22 +77,22 @@ export function applyOrder(state,cmd,data,timestamp=new Date().toISOString()){
  switch(cmd.type){
   case 'edit':
    if(ix!==0)fail('Only draft orders can be edited.');
-   fields=validateDraft(cmd,data);action='Draft updated';break;
+   fields=validateDraft(cmd,data);checkStock(state,data,fields.lines,old.id);action='Draft updated';break;
   case 'submit':
    if(ix!==0)fail('Only a draft can be submitted.');
-   status='supervisor';action='Submitted';break;
+   checkStock(state,data,old.lines,old.id);status='supervisor';action='Submitted';break;
   case 'approve':
    if(ix<1||ix>2)fail('This approval is not available at the current stage.');
-   status=stages[ix+1][0];action='Approved';break;
+   status=stages[ix+1][0];
+   if(status==='posted'){checkStock(state,data,old.lines,old.id);action='GM approved and posted';fields={postedDate:DEMO_DATE};}
+   else action='Approved';
+   break;
   case 'return':
    if(ix<1||!note)fail('Add a reason before sending back an order.');
    status=stages[ix-1][0];action='Sent back';break;
   case 'reject':
-   if(ix<1||ix>3||!note)fail('Add a reason before rejecting an order.');
+   if(ix<1||ix>2||!note)fail('Add a reason before rejecting an order.');
    status='rejected';action='Rejected';break;
-  case 'post':
-   if(old.status!=='finance')fail('Only Finance can approve and post a cleared order.');
-   status='posted';action='Finance approved and posted';fields={postedDate:DEMO_DATE};break;
   default:fail('Unknown order action.');
  }
  const order={...old,...fields,status,version:old.version+1,updatedAt:timestamp,history:[...old.history,event(action,cmd.actor,old.status,status,note)]};
@@ -67,7 +101,7 @@ export function applyOrder(state,cmd,data,timestamp=new Date().toISOString()){
 export function orderRows(state){
  return state.orders.filter(o=>o.status==='posted').flatMap(o=>o.lines.map(l=>({
   orderRef:o.id,date:o.postedDate,year:Number(o.postedDate.slice(0,4)),customerId:o.customerId,productId:l.productId,repId:o.repId,
-  units:l.qty,bonus:0,value:l.qty*l.priceFils/1000
+  units:l.qty,bonus:l.bonus||0,value:l.qty*l.priceFils/1000
  })));
 }
 export function exampleOrders(data){
@@ -75,20 +109,20 @@ export function exampleOrders(data){
  const specs=[
   [5,'supervisor','Gardens pharmacy expansion. Trial order for the brightening shelf.'],
   [23,'commercial','Weekend bundle, three SKUs for the front display.'],
-  [55,'finance','Replenishment for an active Amman pharmacy.'],
-  [77,'finance','Supervisor and GM cleared this for Finance review.'],
+  [55,'commercial','Replenishment for an active Amman pharmacy.'],
+  [77,'commercial','Supervisor cleared this for GM financial review.'],
   [127,'draft','Winter skin routine starter assortment.'],
   [308,'rejected','Pending fictional credit review.'],
   [386,'supervisor','Aqaba replenishment after the mock weekend campaign.'],
   [442,'draft','A trial pack for a pharmacy outside Amman.'],
-  [199,'finance','Quarter-end routine restock, ask finance to verify terms.'],
+  [199,'commercial','Quarter-end routine restock, ask GM to verify terms.'],
   [257,'commercial','Commercial review for a new display.'],
-  [342,'finance','Starter mix cleared by the GM.'],
+  [342,'commercial','Starter mix waiting for GM approval.'],
   [409,'supervisor','Stock-up ahead of the festive retail window.']
  ];
  for(let j=0;j<specs.length;j++){
   const [customer,stage,note]=specs[j],at=DEMO_DATE+'T08:'+String(j*4).padStart(2,'0')+':00.000Z';
-  let r=applyOrder(state,{type:'create',actor:'draft',customerId:data.customers[customer].id,lines:[{productId:data.products[j%5].id,qty:8+(j*7)%39},{productId:data.products[(j+2)%5].id,qty:4+(j*11)%18}],note},data,at);
+  let r=applyOrder(state,{type:'create',actor:'draft',customerId:data.customers[customer].id,lines:[{productId:data.products[j%5].id,qty:8+(j*7)%39,bonus:j%4},{productId:data.products[(j+2)%5].id,qty:4+(j*11)%18}],payment:j%3===1?'cheque':'cash',chequeDate:j%3===1?'2026-12-29':'',note},data,at);
   const advance=(type,reason)=>r=applyOrder(r.state,{type,actor:r.order.status,id:r.order.id,version:r.order.version,reason},data,at);
   while(r.order.status!==stage){
     if(r.order.status==='draft')advance('submit');
@@ -102,18 +136,17 @@ export function exampleOrders(data){
 
 // Demo authorization. The session selects a persona; the command cannot
 // change the persona. Real access control must be enforced by a backend.
-export const stageForRole=Object.freeze({mr:'draft',rep2:'draft',rep3:'draft',rep4:'draft',supervisor:'supervisor',country:'commercial',finance:'finance'});
+export const stageForRole=Object.freeze({mr:'draft',rep2:'draft',rep3:'draft',rep4:'draft',supervisor:'supervisor',country:'commercial'});
 // Keep old local orders. Existing posted rows are not reposted; orders queued
-// in the retired desk go to Finance, with the original audit trail intact.
+// in the retired desk or finance queue go to the GM, with audit history intact.
 export function normalizeOrderState(state,data){
  const owners=new Map(data.customers.map(c=>[c.id,c.repId]));
- return {...state,orders:state.orders.map(o=>({...o,repId:owners.get(o.customerId)||o.repId,status:o.status==='desk'?'finance':o.status}))};
+ return {...state,orders:state.orders.map(o=>({...o,repId:owners.get(o.customerId)||o.repId,status:['desk','finance'].includes(o.status)?'commercial':o.status, payment:o.payment||'cash',chequeDate:o.chequeDate||'',lines:o.lines.map(l=>({...l,bonus:l.bonus||0}))}))};
 }
 export function orderVisible(role,o,data){
  if(stageForRole[role]==='draft')return data.customers.find(c=>c.id===o.customerId)?.repId===data.roles.find(r=>r.id===role)?.repId;
  if(role==='supervisor')return o.status!=='draft'&&data.reps.find(r=>r.id===o.repId)?.supervisor===data.roles.find(r=>r.id==='supervisor')?.supervisor;
  if(role==='country')return o.status!=='draft';
- if(role==='finance')return ['finance','posted'].includes(o.status)||(o.status==='rejected'&&o.history.at(-1)?.role==='finance');
  return false;
 }
 export function availableBuyers(role,data){

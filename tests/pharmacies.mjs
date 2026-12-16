@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {approvedPharmacies, changePharmacyRequest, pharmacyPendingCount, readPharmacyRequests} from '../nex-pharmacies.mjs';
+const at='2026-12-16T16:00:00.000Z';
+const ctx={role:'mr',rep:'NE-01',person:'Zaid Yaghmour',customers:[{id:'NX-0011',name:'صيدلية موجودة / جبل عمان',repId:'NE-01',area:'Jabal Amman',governorate:'Amman'}]};
+const gm={role:'country',person:'Batool Alkhawaldeh'};
+const supervisor={role:'supervisor',person:'Maha Mahroos'};
+const submit={action:'submit',newId:'NX-NEW-0001',name:'صيدلية باب عمان',area:'Jabal Amman',governorate:'Amman',address:'West 12',note:'Retail partner'};
+let memory='', storage={getItem:()=>memory};
+let current=[];
+function apply(actor,cmd){
+ const result=changePharmacyRequest(current,actor,cmd,at);
+ current=result.rows;
+ memory=JSON.stringify(current);
+ return result.row;
+}
+assert.throws(()=>apply(ctx,{...submit,name:'صيدلية موجودة'}),/already exists/);
+assert.throws(()=>apply(supervisor,submit),/Sign in as a representative/);
+const created=apply(ctx,submit);
+const id=created.id;
+assert.equal(pharmacyPendingCount('supervisor',storage),1);
+assert.deepEqual(approvedPharmacies(storage),[]);
+assert.throws(()=>apply(gm,{action:'approve',id}),/not awaiting your decision/);
+assert.throws(()=>apply(supervisor,{action:'return',id}),/Add a note/);
+assert.equal(apply(supervisor,{action:'return',id,note:'Add the street number'}).status,'returned');
+assert.throws(()=>apply({...ctx,role:'rep2',rep:'NE-02'},{...submit,id}),/by its representative/);
+assert.equal(apply(ctx,{...submit,id,address:'West 12, pharmacy 4'}).status,'supervisor');
+assert.equal(apply(supervisor,{action:'approve',id}).status,'gm');
+assert.equal(pharmacyPendingCount('country',storage),1);
+assert.deepEqual(approvedPharmacies(storage),[]);
+const approved=apply(gm,{action:'approve',id,note:'Terms cleared'});
+assert.equal(pharmacyPendingCount('country',storage),0);
+assert.deepEqual(approvedPharmacies(storage),[{id,name:submit.name,rep:'NE-01',repId:'NE-01',area:'Jabal Amman',areaAr:'Jabal Amman',governorate:'Amman',segment:'B',address:'West 12, pharmacy 4'}]);
+assert.deepEqual(approved.history.map(x=>x.action),['Submitted','Returned for changes','Resubmitted','Approved for GM review','Approved and added to directory']);
+assert.throws(()=>apply(gm,{action:'approve',id}),/not awaiting your decision/);
+assert.equal(readPharmacyRequests(storage)[0].history.at(-1).note,'Terms cleared');
+console.log('Pharmacy onboarding workflow passed.');
