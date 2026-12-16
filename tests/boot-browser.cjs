@@ -15,7 +15,7 @@ test('entry scene retains the selected name, waits long enough, and respects red
  try{
   const p=await browser.newPage({viewport:{width:1280,height:800}});
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
-  const enter=async()=>{await p.goto(url);await p.locator('#open-roles').click();await p.locator('[data-role=country]').click();await p.locator('#enter').click()};
+  const enter=async()=>{await p.goto(url);await p.locator('#open-roles').click();await p.locator('[data-role=country]').click();await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click()};
   const boot=p.locator('#boot'), shell=p.locator('#shell');
   await enter();
   await boot.waitFor({state:'visible'});

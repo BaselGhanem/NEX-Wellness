@@ -19,10 +19,9 @@ test('landing rotation starts, pauses for the picker and user, and respects redu
   assert.equal(await p.locator('[data-hero-product=cream]').getAttribute('aria-pressed'),'true');
   await p.locator('#open-roles').click();
   await p.locator('#roles-dialog[open]').waitFor();
-  assert.equal(await p.locator('.nx-profile-section--sales [data-role]').count(),4);
-  const columns=await p.locator('.nx-profile-section--sales .role-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.trim().split(/ +/).length);
-  assert.equal(columns,1);
-  assert.equal(await p.locator('.nx-role-icon svg path').count(),6);
+  assert.equal(await p.locator('#nx-rep-picker option:not([value=""])').count(),4);
+  assert(await p.locator("#nx-rep-picker").isVisible());
+  assert.equal(await p.locator('.nx-role-icon svg path').count(),3);
   await p.clock.fastForward(5500);
   assert.equal(await p.locator('[data-hero-product=cream]').getAttribute('aria-pressed'),'true');
   await p.locator('#close-roles').click();

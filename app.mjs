@@ -179,7 +179,7 @@ async function initOrderStudio(){
  try{const state=await orderDB.read();reloadSales(state);orderStudio.prime(state);updateNotifications(state)}
  catch{analytics=createAnalytics(data)}
 }
-const session={get(){try{return sessionStorage.getItem('nex-wellness-demo-role')}catch{}},set(v){try{v?sessionStorage.setItem('nex-wellness-demo-role',v):sessionStorage.removeItem('nex-wellness-demo-role')}catch{}}};
+const session={get(){try{return sessionStorage.getItem('nex-wellness-demo-role-v2')}catch{}},set(v){try{v?sessionStorage.setItem('nex-wellness-demo-role-v2',v):sessionStorage.removeItem('nex-wellness-demo-role-v2')}catch{}}};
 const roleEntry=()=>data?.roles.find(x=>x.id===role);
 const labelFor=k=>data?.roles.find(r=>r.id===k)?.label||roleSeeds.find(x=>x[0]===k)?.[1]||k;
 const profileIcons={
@@ -187,12 +187,40 @@ const profileIcons={
  supervisor:'M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2 M4 7a2 2 0 0 0 0 4 M20 7a2 2 0 0 1 0 4',
  country:'M3 7l5 4 4-6 4 6 5-4-2 11H5z M8 21h8'
 };
+function roleGlyph(id){
+ return `<span class="nx-role-icon nx-role-${id}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${profileIcons[id]}"/></svg></span>`;
+}
+function syncProfilePicker(){
+ const rep=$('nx-rep-picker');
+ if(rep){rep.value=isRep(selectedRole)?selectedRole:'';rep.closest('.nx-rep-shell').classList.toggle('nx-rep-picked',isRep(selectedRole));}
+ $('roles').querySelectorAll('[data-role]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.role===selectedRole)));
+}
 function rolesView(){
- const groups=[['FIELD SALES','sales',roleSeeds.filter(([id])=>isRep(id))],['APPROVALS & MANAGEMENT','management',roleSeeds.filter(([id])=>!isRep(id))]];
- $('roles').innerHTML=groups.map(([group,type,profiles])=>`<section class="nx-profile-section nx-profile-section--${type}" aria-label="${group}"><p class="eyebrow">${group}</p><div class="role-grid" role="group" aria-label="${group}">${profiles.map(([id,label,description,name])=>{
-  const glyph=isRep(id)?'sales':id;
-  return `<button type="button" class="role-card" data-role="${id}" aria-pressed="${id===selectedRole}"><span class="nx-role-icon nx-role-${glyph}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${profileIcons[glyph]}"/></svg></span><span><strong>${E(name)}</strong><small title="${E(description)}">${E(name===label?description:label)}</small></span><span class="role-dot" aria-hidden="true"></span></button>`
- }).join('')}</div></section>`).join('');
+ const reps=roleSeeds.filter(([id])=>isRep(id)), managers=roleSeeds.filter(([id])=>!isRep(id));
+ $('roles').innerHTML=`
+ <section class="nx-profile-section nx-profile-section--sales" aria-label="Field sales">
+  <label class="nx-demo-label" for="nx-rep-picker">Sales representative</label>
+  <div class="nx-rep-shell">${roleGlyph('sales')}<select id="nx-rep-picker"><option value="">Choose a representative</option>${reps.map(([id,,,name])=>`<option value="${id}">${E(name)}</option>`).join('')}</select><svg class="nx-rep-caret" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+ </section>
+ <section class="nx-profile-section nx-profile-section--management" aria-label="Management"><p class="nx-demo-label">Or choose management</p><div class="role-grid" role="group" aria-label="Management profiles">
+ ${managers.map(([id,label,description,name])=>`<button type="button" class="role-card" data-role="${id}" aria-pressed="false">${roleGlyph(id)}<span><strong>${E(name)}</strong><small title="${E(description)}">${E(label)}</small></span><span class="role-dot" aria-hidden="true"></span></button>`).join('')}
+ </div></section>`;
+ syncProfilePicker();
+}
+const DEMO_PASSWORD='123456';
+function passwordVisible(visible){
+ const field=$('nx-demo-password'), eye=$('nx-demo-eye');
+ field.type=visible?'text':'password';
+ eye.setAttribute('aria-pressed',String(visible));
+ eye.setAttribute('aria-label',visible?'Hide password':'Show password');
+}
+function profileError(message=''){
+ const node=$('nx-demo-error');
+ node.textContent=message;node.hidden=!message;
+ $('nx-demo-password').setAttribute('aria-invalid',String(Boolean(message)));
+}
+function resetProfileForm(){
+ $('select-profile').reset();profileError();passwordVisible(false);
 }
 function logOut(){
  session.set(null);
@@ -201,8 +229,8 @@ function logOut(){
 function openProfiles(){
  const dialog=$('roles-dialog');
  if(dialog.open)return;
- selectedRole=role;rolesView();
- dialog.showModal();dialog.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+ selectedRole=role;rolesView();resetProfileForm();
+ dialog.showModal();$('nx-rep-picker').focus({preventScroll:true});
 }
 function navView(){
  notificationCenter?.sync(orderState,role);
@@ -364,11 +392,12 @@ function planChart(rows){
   min=Math.min(0,...rows.map(r=>r.net||0)),max=Math.max(1,...rows.flatMap(r=>[r.target||0,r.net||0]));
  const slot=(right-left)/rows.length,bar=Math.max(2,Math.min(24,slot*.29));
  const y=v=>bottom-(v-min)*(bottom-top)/(max-min),zero=y(0);
- const rect=(x,val,color,label)=>`<rect x="${x}" y="${Math.min(y(val),zero)}" width="${bar}" height="${Math.abs(zero-y(val))}" rx="1.5" fill="${color}"><title>${E(label)}</title></rect>`;
+ const rect=(x,val,color)=>`<rect x="${x}" y="${Math.min(y(val),zero)}" width="${bar}" height="${Math.abs(zero-y(val))}" rx="1.5" fill="${color}" aria-hidden="true"/>`;
  const step=Math.max(1,Math.ceil(rows.length/7));
- return `<div class="trend-chart added-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sales and allocated target by period">
+ return `<div class="trend-chart added-chart"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Sales and allocated target by period. Use Tab to explore.">
  ${[0,1,2,3].map(i=>{const n=max-(max-min)*i/3;return `<line x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}" stroke="#e3dbe0" stroke-dasharray="3 4"/><text x="${left-7}" y="${y(n)+4}" text-anchor="end">${new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n)}</text>`}).join('')}
- ${rows.map((r,i)=>{const center=left+slot*(i+.5);return rect(center-bar-1,r.net||0,'#b2204c',`${r.label} sales: ${money(r.net)}`)+rect(center+1,r.target||0,'#a9a4b2',`${r.label} allocated target: ${money(r.target)}`)+(i%step===0?`<text x="${center}" y="221" text-anchor="middle">${E(r.label)}</text>`:'')}).join('')}</svg>
+ ${rows.map((r,i)=>{const center=left+slot*(i+.5);return rect(center-bar-1,r.net||0,'#b2204c')+rect(center+1,r.target||0,'#a9a4b2')+(i%step===0?`<text x="${center}" y="221" text-anchor="middle">${E(r.label)}</text>`:'')}).join('')}
+ ${rows.map((r,i)=>{const tip=[`${r.label} · ${filters.year}`,`Net sales: ${preciseMoney.format(r.net||0)}`,`Allocated target: ${preciseMoney.format(r.target||0)}`,r.target>0?`Attainment: ${pct(r.net/r.target)}`:''].filter(Boolean).join('\n');return `<rect class="trend-hit" tabindex="0" role="img" x="${left+slot*i}" y="${top-4}" width="${slot}" height="${bottom-top+8}" fill="transparent" aria-label="${E(r.label)} sales and target" data-tip="${E(tip)}"/>`}).join('')}</svg>
  <div class="legend"><span>Net sales</span><span>Allocated target</span></div></div>`;
 }
 function coverageChart(){
@@ -669,33 +698,77 @@ async function install(){
  const event=prompt;prompt=null;
  try{await event.prompt();await event.userChoice}catch{installHint()}
 }
-let tipAnchor=null,tipNode=null;
+let tipAnchor=null,tipNode=null,tipLeaveTimer=0,tipOrigin='';
+function clearSalesTipLeave(){clearTimeout(tipLeaveTimer);tipLeaveTimer=0;}
 function hideSalesTip(){
- if(tipAnchor)tipAnchor.removeAttribute('aria-describedby');
- if(tipNode)tipNode.hidden=true;
- tipAnchor=null;
+ clearSalesTipLeave();
+ if(tipAnchor){
+  const references=(tipAnchor.getAttribute('aria-describedby')||'').split(/\s+/).filter(id=>id&&id!==tipNode?.id);
+  if(references.length)tipAnchor.setAttribute('aria-describedby',references.join(' '));
+  else tipAnchor.removeAttribute('aria-describedby');
+ }
+ if(tipNode){if(typeof tipNode.hidePopover==='function'&&tipNode.matches(':popover-open'))tipNode.hidePopover();tipNode.hidden=true;}
+ tipAnchor=null;tipOrigin='';
 }
-function showSalesTip(anchor){
- if(anchor===tipAnchor)return;
+function deferSalesTipHide(){clearSalesTipLeave();tipLeaveTimer=setTimeout(hideSalesTip,155);}
+function tipText(tag,value,cls){const node=document.createElement(tag);node.className=cls;node.textContent=value;node.dir='auto';return node;}
+function fillSalesTip(anchor){
+ const [title,...details]=String(anchor.dataset.tip||'').split('\n').filter(Boolean);
+ tipNode.replaceChildren(tipText('div',title||'', 'sales-tooltip-title'));
+ details.forEach((item,index)=>{
+  if(!item.includes(': ')){tipNode.append(tipText('div',item,index===details.length-1&&item==='Select to filter.'?'sales-tooltip-hint':'sales-tooltip-note'));return;}
+  const colon=item.indexOf(': '),label=item.slice(0,colon),value=item.slice(colon+2),main=index===0&&label==='Net sales';
+  const row=document.createElement('div');row.className=main?'sales-tooltip-metric sales-tooltip-metric-primary':'sales-tooltip-metric';
+  row.append(tipText('span',label,'sales-tooltip-label'),tipText('strong',value,'sales-tooltip-value'));
+  tipNode.append(row);
+ });
+}
+function placeSalesTip(){
+ if(!tipAnchor?.isConnected||!tipNode||tipNode.hidden)return;
+ const r=tipAnchor.getBoundingClientRect(),v=window.visualViewport;
+ const vx=v?.offsetLeft||0,vy=v?.offsetTop||0,edge=10,gap=8;
+ const x0=vx+edge,x1=vx+(v?.width||document.documentElement.clientWidth)-edge;
+ const y0=vy+edge,y1=vy+(v?.height||innerHeight)-edge;
+ if(r.bottom<=vy||r.top>=y1+edge||r.right<=vx||r.left>=x1+edge){hideSalesTip();return;}
+ tipNode.style.maxWidth=Math.max(1,x1-x0)+'px';
+ tipNode.style.maxHeight=Math.max(1,y1-y0)+'px';
+ const box=tipNode.getBoundingClientRect(),w=box.width,h=box.height;
+ const centerX=(r.left+r.right-w)/2,centerY=(r.top+r.bottom-h)/2;
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(Math.max(lo,hi),n));
+ const xs=clamp(centerX,x0,x1-w),ys=clamp(centerY,y0,y1-h);
+ const candidates=[['above',xs,r.top-gap-h],['below',xs,r.bottom+gap],['right',r.right+gap,ys],['left',r.left-gap-w,ys]];
+ const selected=candidates.find(([,x,y])=>x>=x0&&x+w<=x1+.25&&y>=y0&&y+h<=y1+.25)
+  || candidates.map(([side,x,y])=>{const cx=clamp(x,x0,x1-w),cy=clamp(y,y0,y1-h);const overlap=Math.max(0,Math.min(cx+w,r.right)-Math.max(cx,r.left))*Math.max(0,Math.min(cy+h,r.bottom)-Math.max(cy,r.top));return {point:[side,cx,cy],score:overlap+Math.abs(x-cx)+Math.abs(y-cy)}}).sort((a,b)=>a.score-b.score)[0].point;
+ tipNode.style.left=selected[1]+'px';tipNode.style.top=selected[2]+'px';tipNode.dataset.placement=selected[0];
+}
+function showSalesTip(anchor,origin='pointer'){
+ clearSalesTipLeave();
+ if(anchor===tipAnchor){if(origin!=='pointer')tipOrigin=origin;placeSalesTip();return;}
  hideSalesTip();
  if(!tipNode){
-  tipNode=document.createElement('div');tipNode.id='sales-tooltip';tipNode.className='sales-tooltip';tipNode.setAttribute('role','tooltip');document.body.append(tipNode);
+  tipNode=document.createElement('div');tipNode.id='sales-tooltip';tipNode.className='sales-tooltip';tipNode.setAttribute('role','tooltip');
+  if(typeof tipNode.showPopover==='function')tipNode.setAttribute('popover','manual');
+  tipNode.addEventListener('pointerenter',clearSalesTipLeave);
+  tipNode.addEventListener('pointerleave',e=>{if(tipOrigin==='pointer'&&!tipAnchor?.contains(e.relatedTarget))deferSalesTipHide();});
+  document.body.append(tipNode);
  }
- tipAnchor=anchor;tipNode.textContent=anchor.dataset.tip;tipNode.hidden=false;
- anchor.setAttribute('aria-describedby',tipNode.id);
- const r=anchor.getBoundingClientRect(),box=tipNode.getBoundingClientRect();
- tipNode.style.left=Math.max(8,Math.min(innerWidth-box.width-8,r.left+(r.width-box.width)/2))+'px';
- tipNode.style.top=Math.max(8,r.top>box.height+12?r.top-box.height-8:Math.min(r.bottom+8,innerHeight-box.height-8))+'px';
+ tipAnchor=anchor;tipOrigin=origin;fillSalesTip(anchor);tipNode.hidden=false;
+ tipNode.showPopover?.();
+ const references=new Set((anchor.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean));
+ references.add(tipNode.id);anchor.setAttribute('aria-describedby',[...references].join(' '));
+ placeSalesTip();
 }
 document.addEventListener('pointerover',e=>{const a=e.target.closest?.('[data-tip]');if(a&&(e.pointerType==='mouse'||e.pointerType==='pen'))showSalesTip(a)});
-document.addEventListener('pointerout',e=>{if(tipAnchor?.contains(e.target)&&!tipAnchor.contains(e.relatedTarget)&&document.activeElement!==tipAnchor)hideSalesTip()});
-document.addEventListener('focusin',e=>{if(e.target.matches?.('[data-tip]:focus-visible'))showSalesTip(e.target);else hideSalesTip()});
+document.addEventListener('pointerout',e=>{if(tipOrigin==='pointer'&&tipAnchor?.contains(e.target)&&!tipAnchor.contains(e.relatedTarget)&&!tipNode?.contains(e.relatedTarget))deferSalesTipHide()});
+document.addEventListener('focusin',e=>{if(e.target.matches?.('[data-tip]:focus-visible'))showSalesTip(e.target,'focus');else if(tipAnchor!==e.target)hideSalesTip()});
 document.addEventListener('focusout',e=>{if(e.target===tipAnchor)hideSalesTip()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSalesTip()});
-window.addEventListener('scroll',hideSalesTip,{passive:true,capture:true});
+document.addEventListener('pointerdown',e=>{if(tipAnchor&&!tipAnchor.contains(e.target)&&!tipNode?.contains(e.target))hideSalesTip()});
+window.addEventListener('scroll',e=>{if(e.target!==tipNode)placeSalesTip()},{passive:true,capture:true});
 window.addEventListener('resize',hideSalesTip,{passive:true});
+window.visualViewport?.addEventListener('resize',placeSalesTip,{passive:true});
 document.addEventListener('click',e=>{
- const point=e.target.closest?.('.trend-hit');if(point){showSalesTip(point);return}
+ const point=e.target.closest?.('.trend-hit');if(point){showSalesTip(point,'tap');return}
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
  if(d.heroProduct){productCarousel.select(d.heroProduct);return}
@@ -704,7 +777,7 @@ document.addEventListener('click',e=>{
  if(b.id==='close-roles'){$('roles-dialog').close();return}
  if(d.role&&roleSeeds.some(([id])=>id===d.role)){
    selectedRole=d.role;
-   $('roles').querySelectorAll('[data-role]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.role===selectedRole)));
+   syncProfilePicker();
    return;
  }
  if(b.id==='install-app'){void install();return}
@@ -789,9 +862,20 @@ document.addEventListener('input',e=>{
   if(pos!=null)try{next?.setSelectionRange(pos,pos)}catch{}
  }
 });
+$('roles').addEventListener('change',e=>{
+ if(e.target.id!=='nx-rep-picker')return;
+ if(isRep(e.target.value))selectedRole=e.target.value;
+ else if(isRep(selectedRole))selectedRole='country';
+ syncProfilePicker();
+});
+$('roles-dialog').addEventListener('close',resetProfileForm);
+$('nx-demo-eye').addEventListener('click',()=>passwordVisible($('nx-demo-password').type==='password'));
+$('nx-demo-password').addEventListener('input',()=>profileError());
 $('select-profile').addEventListener('submit',e=>{
  e.preventDefault();
  if(!$('roles-dialog').open)return;
+ const field=$('nx-demo-password');
+ if(field.value!==DEMO_PASSWORD){profileError(field.value?'That demo password is incorrect. Try again.':'Enter the six-digit demo password.');field.focus();field.select();return;}
  if(!$('shell').hidden&&selectedRole===role){$('roles-dialog').close();return;}
  void enter(selectedRole);
 });

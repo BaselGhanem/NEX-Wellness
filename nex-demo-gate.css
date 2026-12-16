@@ -1,0 +1,34 @@
+#roles-dialog{--gate-wine:#703534;--gate-deep:#43272c;--gate-line:#e8d5cf;--gate-muted:#705751;background:linear-gradient(150deg,#fffaf5,#fbf1e9);border-color:var(--gate-line);color:var(--gate-deep);overflow:auto}
+#roles-dialog .sheet-head{padding-bottom:10px;border-bottom:1px solid var(--gate-line);margin-bottom:13px}
+#roles-dialog .sheet-head h2{letter-spacing:-.035em}
+#roles-dialog .nx-demo-label{display:block;margin:0 0 6px;font:750 .73rem/1.3 system-ui;color:var(--gate-wine);letter-spacing:.035em}
+#roles-dialog .nx-rep-shell,.nx-password-shell{position:relative;display:flex;align-items:center;gap:10px;min-height:55px;border:1px solid var(--gate-line);background:#fffdfb;border-radius:13px;box-shadow:0 4px 14px #5f31290b}
+#roles-dialog .nx-rep-shell{padding-left:8px;background:linear-gradient(115deg,#faede5,#fffdfb 57%)}
+#roles-dialog .nx-rep-shell:focus-within,.nx-password-shell:focus-within{outline:2px solid #9f5c52;outline-offset:2px}
+#roles-dialog .nx-rep-shell.nx-rep-picked{border-color:#ae7164}
+#roles-dialog .nx-rep-shell select,.nx-password-shell input{appearance:none;font:650 16px/1.25 system-ui;min-width:0;min-height:52px;width:100%;background:transparent;border:0;outline:0;color:var(--gate-deep)}
+#roles-dialog .nx-rep-shell select{cursor:pointer;padding:0 38px 0 0}
+#roles-dialog .nx-rep-shell select option{background:#fffaf6;color:#43272c}
+.nx-rep-caret{position:absolute;right:13px;pointer-events:none;color:var(--gate-wine)}
+#roles-dialog .nx-role-icon{flex:none}
+#roles-dialog .nx-profile-section--management .role-card{min-height:54px}
+#roles-dialog .nx-demo-form{display:grid;gap:6px;border-top:1px solid var(--gate-line);padding-top:11px}
+.nx-password-shell input{flex:1;font-weight:560}
+.nx-password-shell input::placeholder{color:#756761}
+.nx-password-lock{margin-left:13px;flex:none;color:var(--gate-wine)}
+#nx-demo-eye{border:0;background:transparent;color:var(--gate-wine);border-radius:9px;display:grid;place-items:center;flex:none;width:44px;height:44px;margin-right:4px;cursor:pointer}
+#nx-demo-eye:hover,#nx-demo-eye[aria-pressed=true]{background:#f4e6df}
+.nx-eye-slash{display:none}#nx-demo-eye[aria-pressed=true] .nx-eye-slash{display:block}
+.nx-password-shell:has(input[aria-invalid=true]){border-color:#a9373f}
+.nx-demo-error{font:650 .8rem/1.4 system-ui;color:#962f3c;margin:2px 0}
+.nx-demo-memory{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;color:var(--gate-deep);padding:2px 0 5px}
+.nx-demo-memory label{display:inline-flex;align-items:center;gap:9px;font:700 .8rem/1.3 system-ui;cursor:pointer}
+.nx-demo-memory input{width:17px;height:17px;margin:0;flex:none;accent-color:#753739}
+.nx-demo-memory small{display:block;color:var(--gate-muted);font-size:.68rem;font-weight:500}
+.nx-gate-capsule{flex:none;color:var(--gate-wine);background:#f5dfd4;border:1px solid #e9cfc4;border-radius:999px;padding:4px 8px;font:800 .55rem/1.15 system-ui;letter-spacing:.12em}
+#roles-dialog #enter{min-height:47px;width:100%}
+@media(max-width:400px){#roles-dialog .nx-profile-section--management .role-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#roles-dialog .nx-profile-section--management .role-card{grid-template-columns:26px minmax(0,1fr);gap:4px;padding:6px;min-height:52px}#roles-dialog .nx-profile-section--management .role-dot{display:none}#roles-dialog .nx-profile-section--management .nx-role-icon{width:25px;height:25px}#roles-dialog .nx-profile-section--management .role-card strong{font-size:.68rem}#roles-dialog .nx-profile-section--management .role-card small{font-size:.6rem}}
+@media(max-width:340px){#roles-dialog .nx-demo-memory{gap:3px}.nx-gate-capsule{padding-inline:5px}.nx-demo-memory small{font-size:.61rem}}
+#roles-dialog .sheet-head{background:transparent}
+#roles-dialog #nx-demo-password{border:0;box-shadow:none!important;outline:none;background:transparent;border-radius:0;padding:0 4px;min-height:46px}
+#roles-dialog #nx-rep-picker{box-shadow:none!important;outline:none}

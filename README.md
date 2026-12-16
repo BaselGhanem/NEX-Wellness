@@ -2,7 +2,7 @@
 
 An independent, interactive demo for Jordan. NEX Wellness' public five-item skincare catalog informs the product edit, imagery, typography and palette. This is not an official NEX Wellness reporting system or shop.
 
-- **Single entry:** Open workspace → choose a team profile → Continue. This browser-only selector is not authentication. No credentials, real customers, employee records, commercial prices, transactions, or private company data are in this repository.
+- **Single entry:** Open workspace → select a representative or a management profile → demo password `123456` → Continue. The Remember me control is display-only; no password is stored. This browser-only selector is not authentication. No credentials, real customers, employee records, commercial prices, transactions, or private company data are in this repository.
 - Six demo profiles: four Sales Representatives, Commercial Supervisor and GM (who also handles financial review).
 - Dashboard, opportunities, follow-up priorities, account profile, and product edit. Includes filters, scenarios, invoice/return drill-down, Excel export and PWA support.
 - **Sample analytics:** 36,000 deterministic fictional invoice/return lines per year for 2025 and 2026, 480 invented pharmacies and four representative demo profiles. Matches are restricted to the selected role and period; illustrative net trade values are distinct from store list prices.

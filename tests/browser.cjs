@@ -20,7 +20,7 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
  async function shot(file){if(process.env.NEX_SHOTS){fs.mkdirSync(process.env.NEX_SHOTS,{recursive:true});await page.screenshot({path:process.env.NEX_SHOTS+'/'+file});}}
  async function signIn(role) {
   if(!(await page.locator('#roles-dialog').getAttribute('open')!==null))await page.locator('#open-roles').click();
-  await page.locator('[data-role="'+role+'"]').click();
+  if(['mr','rep2','rep3','rep4'].includes(role))await page.locator('#nx-rep-picker').selectOption(role);else await page.locator('[data-role="'+role+'"]').click(); await page.locator('#nx-demo-password').fill('123456');
   await page.locator('#enter').click();
   await page.locator('#shell[data-workspace='+role+']').waitFor();
  }
@@ -51,7 +51,17 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await page.locator('#start-showcase,#password,#open-tour').count(),0);
   await page.locator('#open-roles').click();
-  assert.equal(await page.locator('#roles-dialog [data-role]').count(),6);
+  assert.equal(await page.locator('#roles-dialog [data-role]').count(),2);
+  assert.equal(await page.locator('#nx-rep-picker option:not([value=""])').count(),4);
+  await page.locator('#nx-demo-password').fill('111111');
+  await page.locator('#enter').click();
+  await page.getByText('That demo password is incorrect. Try again.',{exact:true}).waitFor();
+  await page.locator('#nx-demo-eye').click();
+  assert.equal(await page.locator('#nx-demo-password').getAttribute('type'),'text');
+  await page.locator('#nx-demo-eye').click();
+  assert.equal(await page.locator('#nx-demo-password').getAttribute('type'),'password');
+  await page.locator('#nx-demo-password').fill('');
+  await page.locator('#nx-demo-remember').check();
   await shot('roles-list-desktop.png');
   assert.match(await page.locator('[data-role=country]').innerText(),/Batool Alkhawaldeh/);
   assert.match(await page.locator('[data-role=supervisor]').innerText(),/Maha Mahroos/);
@@ -88,6 +98,7 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await page.getByRole('button',{name:'Log Out',exact:true}).click();
   await page.locator('#gate').waitFor();
   assert.equal(new URL(page.url()).searchParams.has('role'),false);
+  assert(await page.evaluate(()=>![...Object.values(localStorage),...Object.values(sessionStorage)].some(v=>v==='123456')));
   assert(!(await page.locator('#roles-dialog').isVisible()));
   assert(!(await page.locator('#shell').isVisible()));
   await page.goto(roleUrl);
@@ -98,6 +109,10 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await shot('gate-mobile.png');
+  await page.locator('#open-roles').click();
+  await page.locator('#nx-rep-picker').selectOption('mr');
+  await shot('roles-list-mobile.png');
+  assert(await page.locator('#roles-dialog').evaluate(x=>x.scrollWidth<=x.clientWidth+1));
   await signIn('mr');
   assert(await page.locator('#mobile-nav [data-page=stock]').isVisible());
   assert(await page.getByRole('button',{name:'Log Out',exact:true}).isVisible());
