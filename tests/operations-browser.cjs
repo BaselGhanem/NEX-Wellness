@@ -28,7 +28,7 @@ test('new approved pharmacy becomes usable for an order and a visit, across all 
    assert(await p.locator('#open-roles').isVisible());
    await p.locator('#open-roles').click();
    assert.equal(await p.locator('[data-role=finance]').count(),0);
-   if(['mr','rep2','rep3','rep4'].includes(id))await p.locator('#nx-rep-picker').selectOption(id);else await p.locator('[data-role='+id+']').click(); await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click();await p.locator('#shell[data-workspace='+id+']').waitFor();
+   if(['mr','rep2','rep3','rep4'].includes(id)){await p.locator('#nx-rep-picker').click();await p.locator('[data-rep-choice='+id+']').click();}else await p.locator('[data-role='+id+']').click(); await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click();await p.locator('#shell[data-workspace='+id+']').waitFor();
    await p.locator('#boot').waitFor({state:'hidden'});
   }
   const nav=key=>p.locator('#sidebar-nav [data-page='+key+']').click();

@@ -1,4 +1,4 @@
-import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=4';
+import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=5';
 import {isRep} from './team.mjs?v=2';
 import {catalog} from './brand.mjs?v=1';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -26,7 +26,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   <section class="nw-metrics" aria-label="Order overview">
    <div><span>In approval</span><strong>${waiting.length}</strong><small>Across the review stages</small></div>
    <div><span>With GM</span><strong>${waiting.filter(o=>o.status==='commercial').length}</strong><small>Commercial & financial review</small></div>
-   <div><span>Posted to sales</span><strong>${money(posted.reduce((sum,o)=>sum+orderTotal(o),0))}</strong><small>${posted.length} orders · this browser</small></div>
+   <div><span>Posted to sales</span><strong>${money(posted.reduce((sum,o)=>sum+orderTotal(o),0))}</strong><small>${posted.length} orders</small></div>
   </section>`;
  }
  const contextTitle={mr:'My orders',supervisor:'Team orders',country:'GM approval inbox'};
@@ -77,7 +77,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  function formView(){
   const c=getCustomer(form.customerId);
   const inventory=new Map(stockRows(state,data,{excludeId:form.id}).map(x=>[x.id,x.available]));
-  return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Trade prices are sample values. No invoice or pharmacy notification is sent.</p></div>${button('cancel','Cancel')}</div>
+  return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Choose a pharmacy, confirm payment terms and add products.</p></div>${button('cancel','Cancel')}</div>
    <label class="nw-field"><span>Pharmacy</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Search pharmacy name or area" value="${esc(form.lookup)}"></label>
    ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${c.id} · ${esc(c?.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
    <fieldset class="nw-tender"><legend>Payment terms</legend><div class="nw-tender-fields">
@@ -103,9 +103,9 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   }
  }
  function draw(){
-  host.innerHTML='<div class="nw-studio">'+header()+(!state?'<div class="nw-paper nw-empty">'+(problem?'Local order storage is unavailable. '+button('retry','Retry'):'Opening the local order sandbox…')+'</div>':
+  host.innerHTML='<div class="nw-studio">'+header()+(!state?'<div class="nw-paper nw-empty">'+(problem?'Could not load orders. '+button('retry','Retry'):'Loading orders…')+'</div>':
    '<p id="nw-feedback" class="nw-feedback" role="'+(problem?'alert':'status')+'" '+(!problem&&!info?'hidden':'')+'>'+esc(problem||info)+'</p>'+
-   (mode==='form'?formView():mode==='detail'&&current()?detail(current()):list()))+'<p class="nw-local">Sample records · Changes are saved on this browser only.</p></div>';
+   (mode==='form'?formView():mode==='detail'&&current()?detail(current()):list()))+'</div>';
   checkInputs();
  }
  async function load({redraw=true}={}){
@@ -175,12 +175,12 @@ export function buildOrderStudio({data,host,read,save,showSale}){
 export function buildNexStock({data,host,read}){
  let revision=0;
  function stockView(state,issue=''){
-  return `<div class="nw-studio nw-stock"><header class="nw-head"><div><div class="eyebrow">NEX WELLNESS / COMMERCIAL OPERATIONS</div><h1>Stock</h1><p>Shared inventory for order planning. Available stock excludes units reserved by submitted orders.</p></div><div class="nw-seal"><span>INVENTORY VISIBILITY</span><strong>Clear to sell.</strong><small>Units · sample warehouse</small></div></header>
+  return `<div class="nw-studio nw-stock"><header class="nw-head"><div><div class="eyebrow">NEX WELLNESS / COMMERCIAL OPERATIONS</div><h1>Stock</h1><p>Shared inventory for order planning. Available stock excludes units reserved by submitted orders.</p></div><div class="nw-seal"><span>INVENTORY VISIBILITY</span><strong>Clear to sell.</strong><small>Units · warehouse availability</small></div></header>
    ${!state?`<section class="nw-paper" role="status">${esc(issue||'Opening inventory…')}</section>`:(()=>{
     const rows=stockRows(state,data),sum=k=>rows.reduce((q,s)=>q+s[k],0);
     return `<section class="nw-metrics" aria-label="Stock overview"><div><span>Physically on hand</span><strong>${sum('onHand')}</strong><small>All portfolio products</small></div><div><span>Reserved</span><strong>${sum('reserved')}</strong><small>Submitted orders awaiting approval</small></div><div><span>Available to order</span><strong>${sum('available')}</strong><small>After reservations</small></div></section>
       <section class="nw-paper"><div class="nw-section-head"><div><h2>Product availability</h2><p>Paid and bonus units both affect availability.</p></div></div><ul class="nw-stock-list">${rows.map(s=>{const item=catalog.find(x=>x.id===s.id);return `<li><img src="${esc(item?.card)}" alt=""><div class="nw-stock-product"><strong>${esc(s.name)}</strong><small>${esc(s.id.toUpperCase())}</small></div><dl class="nw-stock-counters"><div><dt>On hand</dt><dd>${s.onHand}</dd></div><div><dt>Reserved</dt><dd>${s.reserved}</dd></div><div><dt>Available</dt><dd>${s.available}</dd></div></dl></li>`}).join('')}</ul></section>`;
-   })()}<p class="nw-local">Demo stock · Changes are linked to orders saved in this browser.</p></div>`;
+   })()}</div>`;
  }
  return {render(state){
   const token=++revision;

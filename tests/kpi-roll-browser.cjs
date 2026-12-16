@@ -20,7 +20,7 @@ test('KPI roll settles at exact totals and respects reduced motion', async()=>{
  async function shot(file){if(process.env.NEX_SHOTS){fs.mkdirSync(process.env.NEX_SHOTS,{recursive:true});await page.screenshot({path:process.env.NEX_SHOTS+'/'+file});}}
  async function signIn(role) {
   if(!(await page.locator('#roles-dialog').getAttribute('open')!==null))await page.locator('#open-roles').click();
-  if(['mr','rep2','rep3','rep4'].includes(role))await page.locator('#nx-rep-picker').selectOption(role);
+  if(['mr','rep2','rep3','rep4'].includes(role)){await page.locator('#nx-rep-picker').click();await page.locator('[data-rep-choice='+role+']').click();}
   else await page.locator('[data-role="'+role+'"]').click();
   await page.locator('#nx-demo-password').fill('123456');
   await page.locator('#enter').click();

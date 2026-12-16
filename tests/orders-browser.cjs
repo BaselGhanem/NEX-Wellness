@@ -19,7 +19,7 @@ test('local order studio approves, posts, reconciles, and reloads on mobile',asy
  async function login(role){
   if(await p.locator('#shell').isVisible()){await p.getByRole('button',{name:'Log Out',exact:true}).click();await p.locator('#gate').waitFor()}
   if(!(await p.locator('#roles-dialog').evaluate(el=>el.open)))await p.locator('#open-roles').click();
-  if(['mr','rep2','rep3','rep4'].includes(role))await p.locator('#nx-rep-picker').selectOption(role);else await p.locator('[data-role='+role+']').click(); await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click();
+  if(['mr','rep2','rep3','rep4'].includes(role)){await p.locator('#nx-rep-picker').click();await p.locator('[data-rep-choice='+role+']').click();}else await p.locator('[data-role='+role+']').click(); await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click();
   await p.locator('#shell[data-workspace='+role+']').waitFor();
  }
  async function availableGlow(){

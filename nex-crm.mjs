@@ -128,7 +128,6 @@ function viewHtml(ctx){
     <label>Visit type <select name="type">${selectOptions(Object.entries(visitTypes).map(([id,name])=>({id,name})),'All types')}</select></label>
     <label>Outcome <select name="outcome">${selectOptions(visitOutcomes,'All outcomes')}</select></label>
    </form>
-   ${ctx.demoExamples?'<p class="nx-crm-example-note">Sample visits are labeled. Your own entries are kept separately in this browser.</p>':''}
    <div data-nxcrm-list></div>
   </section><span class="nx-crm-sr" data-nxcrm-announcement role="status"></span>
  </section>`;
@@ -137,7 +136,7 @@ function listHtml(rows,ctx,filtered){
  if(!rows.length)return `<div class="nx-crm-empty">${calendar}<strong>${filtered?'No visits match your filters.':'No visits logged yet.'}</strong><p>${filtered?'Clear a filter or try another destination.':scope(ctx).team?'Visits appear here after a representative logs them.':'Select Log visit to create your first entry.'}</p></div>`;
  const names=new Map(visitorOptions(ctx).map(r=>[String(r.id),r.name]));
  return `<ul class="nx-crm-visit-list">${rows.map(row=>`<li><article class="nx-crm-visit">
-  <div><div class="nx-crm-visitmeta"><time datetime="${e(row.date)}">${e(formatDate(row.date))}</time><span>${e(row.area)}</span><span class="nx-crm-type" data-type="${e(row.type||'pharmacy')}">${e(visitTypes[row.type]||visitTypes.pharmacy)}</span>${row.sample?'<span class="nx-crm-example">Sample</span>':''}</div><h3><bdi>${e(row.customerName)}</bdi></h3>
+  <div><div class="nx-crm-visitmeta"><time datetime="${e(row.date)}">${e(formatDate(row.date))}</time><span>${e(row.area)}</span><span class="nx-crm-type" data-type="${e(row.type||'pharmacy')}">${e(visitTypes[row.type]||visitTypes.pharmacy)}</span></div><h3><bdi>${e(row.customerName)}</bdi></h3>
    <p>${e(row.objective)}${scope(ctx).team?` · ${e(row.visitorName||names.get(row.rep)||row.rep)}`:''}</p></div>
   <div class="nx-crm-outcome"><span data-result="${row.outcome==='Follow-up needed'?'follow-up':row.outcome==='Completed'?'completed':'other'}">${e(row.outcome)}</span>
    ${row.followUp?`<small>Follow-up: <time datetime="${e(row.followUp)}">${e(formatDate(row.followUp))}</time></small>`:''}</div>
@@ -182,7 +181,7 @@ export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
     const ctx=getContext(),type=form.elements.type.value;
     const options=visitSites(ctx,type,scope(ctx).rep);
     form.elements.customerId.innerHTML=selectOptions(type==='pharmacy'?options:[...options,{id:other,name:'Other - enter a destination'}],type==='pharmacy'?(scope(ctx).team?'Select a pharmacy':'Select an assigned pharmacy'):'Select a '+visitTypes[type].toLowerCase());
-    root.querySelector('[data-nxcrm-destination-note]').textContent=type==='pharmacy'?(scope(ctx).team?'Company-approved pharmacies are available.':'Only pharmacies assigned to you are available.'):'Choose an example or enter another destination.';
+    root.querySelector('[data-nxcrm-destination-note]').textContent=type==='pharmacy'?(scope(ctx).team?'Company-approved pharmacies are available.':'Only pharmacies assigned to you are available.'):'Choose a destination or enter its name.';
     syncCustom();
    }
    form.elements.type.addEventListener('change',syncDestination);

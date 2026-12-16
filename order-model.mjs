@@ -46,7 +46,7 @@ function checkStock(state,data,lines,excludeId){
 }
 export function validateDraft(d,data){
  const customer=data.customers.find(c=>c.id===d.customerId);
- if(!customer)fail('Choose a sample pharmacy from the list.');
+ if(!customer)fail('Choose a pharmacy from the list.');
  if(!Array.isArray(d.lines)||!d.lines.length||d.lines.length>data.products.length)fail('Enter a quantity for at least one product.');
  const used=new Set();
  const lines=d.lines.map(({productId,qty,bonus=0})=>{
@@ -62,7 +62,7 @@ export function applyOrder(state,cmd,data,timestamp=new Date().toISOString()){
  let event=(action,role,from,to,note='')=>({action,role,from,to,note,at:timestamp});
  if(cmd.type==='create'){
   if(cmd.actor!=='draft')fail('Sign in as a Sales Representative to create an order.');
-  if(orders.length>=MAX)fail('This browser has reached the demo order limit.');
+  if(orders.length>=MAX)fail('The order list has reached its storage limit.');
   const fields=validateDraft(cmd,data);checkStock(state,data,fields.lines);
   const order={...fields,id:'NW-'+next++,status:'draft',version:1,updatedAt:timestamp,history:[event('Created','draft',null,'draft')]};
   return {state:{orders:[order,...orders],next},order};
@@ -112,8 +112,8 @@ export function exampleOrders(data){
   [55,'commercial','Replenishment for an active Amman pharmacy.'],
   [77,'commercial','Supervisor cleared this for GM financial review.'],
   [127,'draft','Winter skin routine starter assortment.'],
-  [308,'rejected','Pending fictional credit review.'],
-  [386,'supervisor','Aqaba replenishment after the mock weekend campaign.'],
+  [308,'rejected','Pending credit review.'],
+  [386,'supervisor','Aqaba replenishment after the weekend campaign.'],
   [442,'draft','A trial pack for a pharmacy outside Amman.'],
   [199,'commercial','Quarter-end routine restock, ask GM to verify terms.'],
   [257,'commercial','Commercial review for a new display.'],
@@ -126,7 +126,7 @@ export function exampleOrders(data){
   const advance=(type,reason)=>r=applyOrder(r.state,{type,actor:r.order.status,id:r.order.id,version:r.order.version,reason},data,at);
   while(r.order.status!==stage){
     if(r.order.status==='draft')advance('submit');
-    else if(stage==='rejected'){advance('reject','Sample: credit terms not cleared.');break}
+    else if(stage==='rejected'){advance('reject','Credit terms not cleared.');break}
     else advance('approve');
   }
   state=r.state;

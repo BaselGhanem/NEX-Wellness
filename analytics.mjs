@@ -92,7 +92,7 @@ export function createAnalytics(data) {
   let cachedKey='',cachedResult=null;
   function query(roleId, filters = {}) {
     const role = roles.get(roleId);
-    if(!role || role.id==='finance') throw new RangeError('Unknown demo role');
+    if(!role || role.id==='finance') throw new RangeError('Unknown role');
     const criteria = DIMENSIONS.map(key => filters[key] == null ? '' : String(filters[key]));
     const orderRef=String(filters.orderRef||'');
     const window = periodFor(data.asOf,years,filters);

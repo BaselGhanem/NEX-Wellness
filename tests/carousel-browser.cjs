@@ -19,7 +19,7 @@ test('landing rotation starts, pauses for the picker and user, and respects redu
   assert.equal(await p.locator('[data-hero-product=cream]').getAttribute('aria-pressed'),'true');
   await p.locator('#open-roles').click();
   await p.locator('#roles-dialog[open]').waitFor();
-  assert.equal(await p.locator('#nx-rep-picker option:not([value=""])').count(),4);
+  assert.equal(await p.locator('#nx-rep-options [role=option]').count(),4);
   assert(await p.locator("#nx-rep-picker").isVisible());
   assert.equal(await p.locator('.nx-role-icon svg path').count(),3);
   await p.clock.fastForward(5500);

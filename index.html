@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#A34438"><meta name="robots" content="noindex,nofollow">
-<meta name="description" content="An independent NEX Wellness sales workspace with the public skincare catalog and synthetic Jordanian retail data.">
+<meta name="description" content="NEX Wellness commercial workspace for sales, approvals, inventory and field visits.">
 <title>NEX Wellness | Commercial Workspace</title>
 <meta name="referrer" content="no-referrer">
 <script>
@@ -17,7 +17,7 @@ try {
 } catch {}
 </script>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/nex-icon-192.png"><link rel="apple-touch-icon" href="./assets/nex-icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=nex2"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=2"><link rel="stylesheet" href="./nex-signature.css?v=4"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=2"><link rel="stylesheet" href="./nex-cinematic.css?v=1"><link rel="stylesheet" href="./nex-controls.css?v=1"><link rel="stylesheet" href="./nex-boot.css?v=1"><link rel="stylesheet" href="./nex-crm.css?v=2"><link rel="stylesheet" href="./nex-pharmacies.css?v=1"><link rel="stylesheet" href="./nex-operations.css?v=1"><link rel="stylesheet" href="./nex-demo-gate.css?v=1"><link rel="stylesheet" href="./nex-tooltip.css?v=1"><script type="module" src="./app.mjs?v=nex13"></script>
+<link rel="stylesheet" href="./styles.css?v=nex2"><link rel="stylesheet" href="./nex-editorial.css?v=1"><link rel="stylesheet" href="./order-studio.css?v=2"><link rel="stylesheet" href="./nex-signature.css?v=4"><link rel="stylesheet" href="./notification-center.css?v=1"><link rel="stylesheet" href="./nex-mobile.css?v=2"><link rel="stylesheet" href="./nex-cinematic.css?v=1"><link rel="stylesheet" href="./nex-controls.css?v=1"><link rel="stylesheet" href="./nex-boot.css?v=1"><link rel="stylesheet" href="./nex-crm.css?v=3"><link rel="stylesheet" href="./nex-pharmacies.css?v=1"><link rel="stylesheet" href="./nex-operations.css?v=1"><link rel="stylesheet" href="./nex-demo-gate.css?v=2"><link rel="stylesheet" href="./nex-tooltip.css?v=1"><script type="module" src="./app.mjs?v=nex14"></script>
 </head><body>
 <main class="gate nx-cinema" id="gate" aria-labelledby="nx-launch-title">
  <header class="nx-launch-head">
@@ -52,23 +52,22 @@ try {
   </div>
   <div class="nx-product-dock"><span class="nx-dock-label">EXPLORE<br>THE COLLECTION</span><div id="hero-products" class="hero-products" role="group" aria-label="Featured NEX Wellness products"></div><button id="nx-carousel-toggle" class="nx-carousel-toggle" type="button" data-playing="false" aria-label="Play automatic rotation"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="nx-pause" d="M9 5v14m6-14v14"/><path class="nx-play" d="m9 5 11 7-11 7z"/></svg></button></div>
  </section>
- <footer class="nx-launch-foot"><span><b>01</b> SALES</span><span><b>02</b> APPROVALS</span><span><b>03</b> PHARMACIES</span><span class="nx-launch-disclosure">SAMPLE DATA</span></footer>
+ <footer class="nx-launch-foot"><span><b>01</b> SALES</span><span><b>02</b> APPROVALS</span><span><b>03</b> PHARMACIES</span></footer>
 </main>
 <dialog id="roles-dialog" class="nx-role-options nx-role-dialog" aria-labelledby="roles-dialog-title"><div class="sheet-head"><div><span class="eyebrow">NEX WORKSPACE</span><h2 id="roles-dialog-title">Open your workspace</h2></div><button id="close-roles" class="button ghost" type="button" aria-label="Close role picker">×</button></div>
 <div id="roles"></div>
  <form id="select-profile" class="nx-demo-form" novalidate autocomplete="off">
-  <label class="nx-demo-label" for="nx-demo-password">Demo password</label>
+  <label class="nx-demo-label" for="nx-demo-password">Password</label>
   <div class="nx-password-shell">
    <svg class="nx-password-lock" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>
-   <input id="nx-demo-password" type="password" inputmode="numeric" maxlength="6" placeholder="Six-digit demo password" autocomplete="off" required aria-describedby="nx-demo-error">
+   <input id="nx-demo-password" type="password" inputmode="numeric" maxlength="6" placeholder="Enter your password" autocomplete="off" required aria-describedby="nx-demo-error">
    <button id="nx-demo-eye" type="button" aria-label="Show password" aria-pressed="false">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.7"/><path class="nx-eye-slash" d="M4 4l16 16"/></svg>
    </button>
   </div>
   <p id="nx-demo-error" class="nx-demo-error" role="alert" hidden></p>
   <div class="nx-demo-memory">
-   <label><input type="checkbox" id="nx-demo-remember"><span>Remember me <small>Demo only - nothing is saved</small></span></label>
-   <span class="nx-gate-capsule">SAMPLE DATA</span>
+   <label><input type="checkbox" id="nx-demo-remember"><span>Remember me </span></label>
   </div>
   <button type="submit" id="enter" class="button primary">Continue to workspace <span aria-hidden="true">→</span></button>
  </form></dialog>

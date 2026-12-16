@@ -20,7 +20,7 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
  async function shot(file){if(process.env.NEX_SHOTS){fs.mkdirSync(process.env.NEX_SHOTS,{recursive:true});await page.screenshot({path:process.env.NEX_SHOTS+'/'+file});}}
  async function signIn(role) {
   if(!(await page.locator('#roles-dialog').getAttribute('open')!==null))await page.locator('#open-roles').click();
-  if(['mr','rep2','rep3','rep4'].includes(role))await page.locator('#nx-rep-picker').selectOption(role);else await page.locator('[data-role="'+role+'"]').click(); await page.locator('#nx-demo-password').fill('123456');
+  if(['mr','rep2','rep3','rep4'].includes(role)){await page.locator('#nx-rep-picker').click();await page.locator('[data-rep-choice='+role+']').click();}else await page.locator('[data-role="'+role+'"]').click(); await page.locator('#nx-demo-password').fill('123456');
   await page.locator('#enter').click();
   await page.locator('#shell[data-workspace='+role+']').waitFor();
  }
@@ -52,10 +52,10 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   assert.equal(await page.locator('#start-showcase,#password,#open-tour').count(),0);
   await page.locator('#open-roles').click();
   assert.equal(await page.locator('#roles-dialog [data-role]').count(),2);
-  assert.equal(await page.locator('#nx-rep-picker option:not([value=""])').count(),4);
+  assert.equal(await page.locator('#nx-rep-options [role=option]').count(),4);
   await page.locator('#nx-demo-password').fill('111111');
   await page.locator('#enter').click();
-  await page.getByText('That demo password is incorrect. Try again.',{exact:true}).waitFor();
+  await page.getByText('That password is incorrect. Try again.',{exact:true}).waitFor();
   await page.locator('#nx-demo-eye').click();
   assert.equal(await page.locator('#nx-demo-password').getAttribute('type'),'text');
   await page.locator('#nx-demo-eye').click();
@@ -63,6 +63,22 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   await page.locator('#nx-demo-password').fill('');
   await page.locator('#nx-demo-remember').check();
   await shot('roles-list-desktop.png');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const picker=page.locator('#nx-rep-picker');
+  await picker.press('ArrowDown');
+  await page.locator('[data-rep-choice=mr]').waitFor();
+  assert.equal(await picker.getAttribute('aria-expanded'),'true');
+  assert(await page.locator('#nx-rep-tray').evaluate(el=>parseFloat(getComputedStyle(el).transitionDuration)>0));
+  await page.keyboard.press('End');await page.keyboard.press('Enter');
+  assert.equal(await picker.getAttribute('aria-expanded'),'false');
+  assert.match(await picker.innerText(),/Layan Haddad/);
+  await picker.press('ArrowDown');await page.keyboard.press('Escape');
+  assert.equal(await picker.getAttribute('aria-expanded'),'false');
+  assert(await page.locator('#roles-dialog').isVisible());
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await picker.click();
+  assert.equal(await page.locator('#nx-rep-tray').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+  await picker.click();
   assert.match(await page.locator('[data-role=country]').innerText(),/Batool Alkhawaldeh/);
   assert.match(await page.locator('[data-role=supervisor]').innerText(),/Maha Mahroos/);
   await signIn('country');
@@ -110,8 +126,10 @@ test('New visual identity, role access, analytics, catalog, Excel and mobile sup
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await shot('gate-mobile.png');
   await page.locator('#open-roles').click();
-  await page.locator('#nx-rep-picker').selectOption('mr');
+  await page.locator('#nx-rep-picker').click();
+  await page.locator('[data-rep-choice=mr]').waitFor();
   await shot('roles-list-mobile.png');
+  await page.locator('[data-rep-choice=mr]').click();
   assert(await page.locator('#roles-dialog').evaluate(x=>x.scrollWidth<=x.clientWidth+1));
   await signIn('mr');
   assert(await page.locator('#mobile-nav [data-page=stock]').isVisible());

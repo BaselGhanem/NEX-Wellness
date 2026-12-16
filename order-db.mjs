@@ -1,4 +1,4 @@
-import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=4';
+import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=5';
 const NAME='nex-wellness-internal-orders';
 export function createOrderDB(data,onRemote){
  const sample=exampleOrders(data);
@@ -11,7 +11,7 @@ export function createOrderDB(data,onRemote){
    req.onupgradeneeded=()=>req.result.createObjectStore('workbench');
    req.onsuccess=()=>resolve(req.result);
    req.onerror=()=>reject(req.error);
-   req.onblocked=()=>reject(new Error('Close older copies of the demo and reload.'));
+   req.onblocked=()=>reject(new Error('Close other open copies of the workspace and reload.'));
   }).catch(e=>{opened=null;throw e});
   return opened;
  }

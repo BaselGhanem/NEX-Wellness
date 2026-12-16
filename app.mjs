@@ -1,16 +1,16 @@
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
-import {createNotifications} from './notifications.mjs?v=2';
+import {createNotifications} from './notifications.mjs?v=3';
 import {generateDataset} from './data.mjs?v=nex6';
 import {catalog,routine,store} from './brand.mjs?v=1';
-import {createAnalytics} from './analytics.mjs?v=nex3';
-import {createOrderDB} from './order-db.mjs?v=4';
-import {orderRows} from './order-model.mjs?v=4';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=7';
+import {createAnalytics} from './analytics.mjs?v=nex4';
+import {createOrderDB} from './order-db.mjs?v=5';
+import {orderRows} from './order-model.mjs?v=5';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=8';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
-import {mountNexCrm} from './nex-crm.mjs?v=2';
+import {mountNexCrm} from './nex-crm.mjs?v=3';
 import {mountNexPharmacies,approvedPharmacies,pharmacyPendingCount} from './nex-pharmacies.mjs?v=1';
 
 const $=id=>document.getElementById(id);
@@ -190,17 +190,43 @@ const profileIcons={
 function roleGlyph(id){
  return `<span class="nx-role-icon nx-role-${id}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${profileIcons[id]}"/></svg></span>`;
 }
+const repTerritories=['Amman Territory','Northern Territory','Central & East Territory','Southern Territory'];
+const repInitials=name=>name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+function repItems(){return Array.from($('nx-rep-options')?.querySelectorAll('[data-rep-choice]')||[]);}
+function setRepMenu(open,{focus=false,last=false}={}){
+ const trigger=$('nx-rep-picker'), tray=$('nx-rep-tray'),list=$('nx-rep-options');
+ if(!trigger||!tray||!list)return;
+ trigger.setAttribute('aria-expanded',String(open));
+ tray.dataset.open=String(open);
+ list.inert=!open;
+ tray.setAttribute('aria-hidden',String(!open));
+ if(focus){
+  if(!open){trigger.focus({preventScroll:true});return;}
+  const items=repItems();
+  const item=last?items.at(-1):items.find(x=>x.dataset.repChoice===selectedRole)||items[0];
+  requestAnimationFrame(()=>{if(trigger.getAttribute('aria-expanded')==='true')item?.focus({preventScroll:true});});
+ }
+}
 function syncProfilePicker(){
- const rep=$('nx-rep-picker');
- if(rep){rep.value=isRep(selectedRole)?selectedRole:'';rep.closest('.nx-rep-shell').classList.toggle('nx-rep-picked',isRep(selectedRole));}
+ const rep=$('nx-rep-picker'),selected=roleSeeds.find(([id])=>id===selectedRole&&isRep(id));
+ if(rep){
+  rep.dataset.picked=String(Boolean(selected));
+  $('nx-rep-value').textContent=selected?selected[3]:'Choose a representative';
+  $('nx-rep-current-icon').textContent=selected?repInitials(selected[3]):'';
+  repItems().forEach(btn=>btn.setAttribute('aria-selected',String(btn.dataset.repChoice===selectedRole)));
+ }
  $('roles').querySelectorAll('[data-role]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.role===selectedRole)));
 }
 function rolesView(){
  const reps=roleSeeds.filter(([id])=>isRep(id)), managers=roleSeeds.filter(([id])=>!isRep(id));
  $('roles').innerHTML=`
- <section class="nx-profile-section nx-profile-section--sales" aria-label="Field sales">
-  <label class="nx-demo-label" for="nx-rep-picker">Sales representative</label>
-  <div class="nx-rep-shell">${roleGlyph('sales')}<select id="nx-rep-picker"><option value="">Choose a representative</option>${reps.map(([id,,,name])=>`<option value="${id}">${E(name)}</option>`).join('')}</select><svg class="nx-rep-caret" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+ <section class="nx-profile-section nx-profile-section--sales" id="nx-rep-section" aria-label="Field sales">
+  <p class="nx-demo-label" id="nx-rep-caption">Sales representative</p>
+  <button type="button" id="nx-rep-picker" class="nx-rep-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="nx-rep-options" aria-labelledby="nx-rep-caption nx-rep-value"><span class="nx-rep-trigger-icon" aria-hidden="true">${roleGlyph('sales')}<span id="nx-rep-current-icon"></span></span><span id="nx-rep-value"></span><span class="nx-rep-trigger-caret" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></span></button>
+  <div id="nx-rep-tray" class="nx-rep-tray" data-open="false" aria-hidden="true"><div class="nx-rep-mask"><div class="nx-rep-panel">
+   <div class="nx-rep-panel-top" aria-hidden="true"><span><i></i> FIELD TEAM</span><b>0${reps.length} TERRITORIES</b></div>
+   <div id="nx-rep-options" class="nx-rep-options" role="listbox" aria-labelledby="nx-rep-caption" inert>${reps.map(([id,,,name],n)=>`<button type="button" class="nx-rep-option" role="option" tabindex="-1" data-rep-choice="${id}" aria-selected="false" aria-label="${E(name)}" style="--nx-rep-step:${n}"><span class="nx-rep-monogram" aria-hidden="true">${E(repInitials(name))}</span><span class="nx-rep-identity"><strong>${E(name)}</strong><small>${E(repTerritories[n])}</small></span><span class="nx-rep-tick" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 12 4 4 10-10"/></svg></span></button>`).join('')}</div>
+  </div></div></div>
  </section>
  <section class="nx-profile-section nx-profile-section--management" aria-label="Management"><p class="nx-demo-label">Or choose management</p><div class="role-grid" role="group" aria-label="Management profiles">
  ${managers.map(([id,label,description,name])=>`<button type="button" class="role-card" data-role="${id}" aria-pressed="false">${roleGlyph(id)}<span><strong>${E(name)}</strong><small title="${E(description)}">${E(label)}</small></span><span class="role-dot" aria-hidden="true"></span></button>`).join('')}
@@ -328,10 +354,10 @@ function catalogPage(){
   <div><span class="eyebrow">${E(p.category)} · ${E(p.brand)}</span><h2>${E(p.short)}</h2><p>${E(p.name)}</p>
   <div class="product-meta"><span>${E(p.detail)}</span><strong>JOD ${p.retail.toFixed(2)}</strong></div>
   <a href="${E(p.url)}" target="_blank" rel="noopener noreferrer">View at NEX Wellness <span aria-hidden="true">↗</span></a></div></article>`).join('');
- return `<header class="title-row nex-catalog-intro"><div><span class="eyebrow title-kicker">THE PRODUCT EDIT</span><h1>The skincare collection.</h1><p>Five items from the public NEX Wellness catalog. Store prices are a reference snapshot, not the synthetic trade prices behind the dashboard.</p></div><a class="button ghost" href="${E(store)}" target="_blank" rel="noopener noreferrer">Visit official store ↗</a></header>
+ return `<header class="title-row nex-catalog-intro"><div><span class="eyebrow title-kicker">THE PRODUCT EDIT</span><h1>The skincare collection.</h1><p>Explore the NEX Wellness skincare collection. Store prices are shown separately from trade prices.</p></div><a class="button ghost" href="${E(store)}" target="_blank" rel="noopener noreferrer">Visit official store ↗</a></header>
  <nav class="nex-ritual" aria-label="NEX Wellness routine">${routine.map(([id,label],i)=>`<a href="${E(catalog.find(p=>p.id===id).url)}" target="_blank" rel="noopener noreferrer"><small>0${i+1}</small><strong>${label}</strong></a>`).join('')}</nav>
  <section class="nex-catalog-grid" aria-label="Five NEX Wellness products">${links}</section>
- <p class="nex-source-note">Catalog and imagery: <a href="${E(store)}" target="_blank" rel="noopener noreferrer">NEX Wellness</a>. Reference snapshot: December 15, 2026. Commercial reports use sample data.</p>`;
+ <p class="nex-source-note">Catalog and imagery: <a href="${E(store)}" target="_blank" rel="noopener noreferrer">NEX Wellness</a>. Reference snapshot: December 15, 2026. </p>`;
 }
 function showHeroProduct(id){
  const product=catalog.find(item=>item.id===id)||catalog[0];
@@ -490,7 +516,7 @@ function salesBreakdown(){
  ].map(([key,kicker,sub,body])=>`<section class="panel insight-panel insight-${key}"><header class="insight-header"><span>${kicker}</span><h2>Net sales by ${key}</h2><p>${sub}</p></header>${body}</section>`).join('');
 }
 function movements(rows=[]){
- return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Pharmacy</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th><th>Source</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(r.orderRef?'JOD '+r.value.toFixed(3):money(r.value))}</td><td>${r.orderRef?'<span class="nw-state nw-posted">'+E(r.orderRef)+'</span>':'Sample sales'}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
+ return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Pharmacy</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th><th>Source</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(r.orderRef?'JOD '+r.value.toFixed(3):money(r.value))}</td><td>${r.orderRef?'<span class="nw-state nw-posted">'+E(r.orderRef)+'</span>':'Sales entry'}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
 }
 function exportButton(kind){return `<button type="button" class="button excel-export" data-export="${kind}" ${exporting?'disabled':''}><span aria-hidden="true">↧</span> ${exporting?'Preparing Excel…':'Export Excel'}</button>`}
 function movementPanel(title){
@@ -665,7 +691,7 @@ async function exportExcel(kind){
   const stats=snapshot.movementStats(month);count=stats.count;
   title='Sales Movements';
   columns=[c('Date',15,'date'),c('Pharmacy',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money'),c('Source / order reference',25)];
-  rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value,r.orderRef||'Sample sales']})();
+  rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value,r.orderRef||'Sales entry']})();
   total=['TOTAL',null,null,null,stats.units,stats.bonus,...(includeBonus?[stats.units>0?stats.bonus/stats.units:null]:[]),stats.net];
  }else{
   const list=matchingAccountRows(kind==='follow'?snapshot.followUp:snapshot.opportunities);
@@ -681,7 +707,7 @@ async function exportExcel(kind){
  for(const b of buttons()){b.disabled=true;b.textContent='Preparing Excel…'}
  try{
   const {buildWorkbook}=await import('./xlsx.mjs?v=1');
-  const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows  ·  Sample data`,columns,rows,total});
+  const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows`,columns,rows,total});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
   a.href=url;a.download=`nex-wellness-${kind}-${yr}${month?`-${String(month).padStart(2,'0')}`:''}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   exportNotice(`Excel ready · ${units(count)} rows`);
@@ -774,6 +800,8 @@ document.addEventListener('click',e=>{
  if(d.heroProduct){productCarousel.select(d.heroProduct);return}
  if(b.id==='open-roles'){openProfiles();return}
  if(b.id==='log-out'){logOut();return}
+ if(b.id==='nx-rep-picker'){const open=b.getAttribute('aria-expanded')!=='true';setRepMenu(open,{focus:true});return}
+ if(b.dataset.repChoice&&isRep(b.dataset.repChoice)){selectedRole=b.dataset.repChoice;syncProfilePicker();setRepMenu(false,{focus:true});return}
  if(b.id==='close-roles'){$('roles-dialog').close();return}
  if(d.role&&roleSeeds.some(([id])=>id===d.role)){
    selectedRole=d.role;
@@ -862,11 +890,26 @@ document.addEventListener('input',e=>{
   if(pos!=null)try{next?.setSelectionRange(pos,pos)}catch{}
  }
 });
-$('roles').addEventListener('change',e=>{
- if(e.target.id!=='nx-rep-picker')return;
- if(isRep(e.target.value))selectedRole=e.target.value;
- else if(isRep(selectedRole))selectedRole='country';
- syncProfilePicker();
+$('roles').addEventListener('keydown',e=>{
+ const trigger=$('nx-rep-picker'), picked=e.target.closest?.('[data-rep-choice]');
+ if(!trigger||(!picked&&e.target!==trigger))return;
+ const open=trigger.getAttribute('aria-expanded')==='true';
+ if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setRepMenu(false,{focus:true});return;}
+ if(e.key==='Tab'&&open){setRepMenu(false,{focus:!!picked});return;}
+ if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
+  e.preventDefault();
+  if(!open){setRepMenu(true,{focus:true,last:e.key==='ArrowUp'||e.key==='End'});return;}
+  const items=repItems(), n=items.indexOf(picked), last=items.length-1;
+  const next=e.key==='Home'?0:e.key==='End'?last:e.key==='ArrowDown'?(n+1)%items.length:(n<=0?last:n-1);
+  items[next]?.focus();
+ }else if(open&&e.key.length===1&&/^[a-z]$/i.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+  const item=repItems().find(el=>el.getAttribute('aria-label').toLowerCase().startsWith(e.key.toLowerCase()));
+  if(item){e.preventDefault();item.focus();}
+ }
+});
+$('roles-dialog').addEventListener('pointerdown',e=>{if(!e.target.closest('#nx-rep-section'))setRepMenu(false)});
+$('roles-dialog').addEventListener('cancel',e=>{
+ if($('nx-rep-picker')?.getAttribute('aria-expanded')==='true'){e.preventDefault();setRepMenu(false,{focus:true});}
 });
 $('roles-dialog').addEventListener('close',resetProfileForm);
 $('nx-demo-eye').addEventListener('click',()=>passwordVisible($('nx-demo-password').type==='password'));
@@ -875,7 +918,7 @@ $('select-profile').addEventListener('submit',e=>{
  e.preventDefault();
  if(!$('roles-dialog').open)return;
  const field=$('nx-demo-password');
- if(field.value!==DEMO_PASSWORD){profileError(field.value?'That demo password is incorrect. Try again.':'Enter the six-digit demo password.');field.focus();field.select();return;}
+ if(field.value!==DEMO_PASSWORD){profileError(field.value?'That password is incorrect. Try again.':'Enter your six-digit password.');field.focus();field.select();return;}
  if(!$('shell').hidden&&selectedRole===role){$('roles-dialog').close();return;}
  void enter(selectedRole);
 });

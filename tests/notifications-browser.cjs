@@ -19,7 +19,7 @@ test('notification centre is role-specific, keyboard dismissible and read state 
  async function login(role){
   if(await p.locator('#shell').isVisible()){await p.getByRole('button',{name:'Log Out',exact:true}).click();await p.locator('#gate').waitFor()}
   await p.locator('#open-roles').click();
-  if(['mr','rep2','rep3','rep4'].includes(role))await p.locator('#nx-rep-picker').selectOption(role);else await p.locator('[data-role='+role+']').click(); await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click();
+  if(['mr','rep2','rep3','rep4'].includes(role)){await p.locator('#nx-rep-picker').click();await p.locator('[data-rep-choice='+role+']').click();}else await p.locator('[data-role='+role+']').click(); await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click();
   await p.locator('#shell[data-workspace='+role+']').waitFor();
   await p.locator('#boot').waitFor({state:'hidden'});
  }
