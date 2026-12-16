@@ -71,7 +71,33 @@ test('new approved pharmacy becomes usable for an order and a visit, across all 
   await visit.getByRole('button',{name:/Save visit/}).click();
   await p.locator('[data-nxcrm-list]').getByText(name,{exact:true}).waitFor();
   await role('country');await nav('visits');
-  await p.locator('[data-nxcrm-list]').getByText(name,{exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:'Log visit'}).count(),0);
+  await p.locator('[data-nxcrm-list]').getByText(name,{exact:true}).waitFor();
+  const visitList=p.locator('[data-nxcrm-list]');
+  assert.equal(await visitList.locator('[data-type=hospital]').count(),4);
+  assert.equal(await visitList.locator('[data-type=doctor]').count(),4);
+  assert.equal(await visitList.locator('[data-type=center]').count(),4);
+  const typeFilter=p.locator('[data-nxcrm-filter] [name=type]');
+  await typeFilter.selectOption('hospital');
+  assert.equal(await visitList.locator('[data-type=pharmacy]').count(),0);
+  await p.getByRole('button',{name:'Log visit'}).click();
+  await visit.locator('[name=type]').selectOption('doctor');
+  await visit.locator('[name=customerId]').selectOption('__other__');
+  await visit.locator('[name=siteName]').fill('د. اختبار زيارة');
+  await visit.locator('[name=siteArea]').fill('Amman');
+  await visit.locator('[name=objective]').selectOption('Routine follow-up');
+  await visit.locator('[name=outcome]').selectOption('Completed');
+  await visit.getByRole('button',{name:/Save visit/}).click();
+  await visitList.getByText('د. اختبار زيارة',{exact:true}).waitFor();
+  await p.locator('[data-nxcrm-filter] [name=rep]').selectOption('CRM-GM');
+  assert.equal(await visitList.locator('article').count(),1);
+  await role('supervisor');await nav('visits');await p.getByRole('button',{name:'Log visit'}).click();
+  await visit.locator('[name=type]').selectOption('center');
+  await visit.locator('[name=customerId]').selectOption('visit-site-NE-02-center');
+  await visit.locator('[name=objective]').selectOption('Routine follow-up');
+  await visit.locator('[name=outcome]').selectOption('Completed');
+  await visit.getByRole('button',{name:/Save visit/}).click();
+  await p.locator('[data-nxcrm-filter] [name=rep]').selectOption('CRM-SUPERVISOR');
+  assert.equal(await visitList.locator('article').count(),1);
   for(const [width,height] of [[390,844],[320,640]]){
    await p.setViewportSize({width,height});
    for(const section of ['visits','accounts','stock','orders']){

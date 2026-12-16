@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {getVisits,saveVisit,visibleVisits} from '../nex-crm.mjs';
+import {demoVisitSamples,getVisits,saveVisit,visibleVisits} from '../nex-crm.mjs';
 const db=new Map(),storage={getItem:key=>db.get(key),setItem:(k,v)=>db.set(k,v)};
 const customers=[{id:'A',name:'صيدلية الامل',repId:'NE-01',area:'Amman'},{id:'B',name:'صيدلية نور',rep:'NE-02',area:'Irbid'}];
 const mr={role:'mr',rep:'NE-01',customers};
@@ -9,7 +9,7 @@ const date='2026-12-16',now=new Date(2026,11,16,12);
 const entry={customerId:'A',date,objective:'Routine follow-up',outcome:'Completed',followUp:'2026-12-23'};
 let seq=0;
 const add=(data,ctx=mr,st=storage)=>saveVisit(data,ctx,{id:()=>String(++seq),now,storage:st});
-assert.throws(()=>add(entry,supervisor),/Only sales representatives/);
+assert.throws(()=>add(entry,{role:'finance',customers}),/cannot log/);
 assert.throws(()=>add({...entry,customerId:'B'}),/assigned accounts/);
 assert.throws(()=>add({...entry,date:'2026-12-17'}),/no later than today/);
 assert.throws(()=>add({...entry,date:'2026-02-31'}),/valid visit date/);
@@ -27,3 +27,13 @@ assert.equal(visibleVisits(logs,{role:'country'}, {rep:'NE-02'})[0].customerId,'
 assert.equal(visibleVisits(logs,supervisor,{search:'الأمل'}).length,1);
 assert.equal(visibleVisits(logs,{role:'finance'}).length,0);
 console.log('CRM role guards, date validation, storage, Arabic search and scoping passed.');
+
+const medical={...entry,type:'hospital',customerId:'visit-site-NE-01-hospital'};
+assert.equal(add(medical).type,'hospital');
+assert.throws(()=>add({...medical,customerId:'visit-site-NE-02-hospital'}),/valid destination/);
+assert.equal(add({...medical,type:'doctor',customerId:'__other__',siteName:'د. هالة التجريبية',siteArea:'عمان'},{...supervisor,person:'Maha'}).rep,'CRM-SUPERVISOR');
+assert.equal(add({...medical,type:'center',customerId:'visit-site-NE-02-center'},{role:'country',customers,person:'Batool'}).rep,'CRM-GM');
+assert.equal(visibleVisits(getVisits(storage),supervisor,{type:'doctor',rep:'CRM-SUPERVISOR'})[0].visitorName,'Maha');
+assert.equal(visibleVisits(getVisits(storage),mr,{type:'doctor'}).length,0);
+assert.deepEqual(new Set(demoVisitSamples({...mr,demoExamples:true,reps:[{id:'NE-01'}]},now).map(x=>x.type)),new Set(['pharmacy','hospital','doctor','center']));
+assert.equal(visibleVisits(logs,mr,{type:'pharmacy'}).length,1);

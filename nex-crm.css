@@ -47,3 +47,12 @@
  .nx-crm-visit{grid-template-columns:minmax(0,1fr)}.nx-crm-outcome{justify-items:start;text-align:left}.nx-crm-formfoot .nx-crm-primary{width:100%}
 }
 @media(max-width:370px){.nx-crm-fields{grid-template-columns:minmax(0,1fr)}}
+.nx-crm [hidden]{display:none!important}
+.nx-crm-type,.nx-crm-example{display:inline-flex;align-items:center;padding:2px 7px;border-radius:8px;background:#f6ebe8;color:#6c3438;font:700 .69rem/1.3 system-ui!important}
+.nx-crm-type[data-type=hospital]{background:#e3edf5;color:#263f5d}
+.nx-crm-type[data-type=doctor]{background:#e9e4f7;color:#513879}
+.nx-crm-type[data-type=center]{background:#e4eee7;color:#305742}
+.nx-crm-example{background:#f4f0eb;color:#66534a}
+.nx-crm-example-note{font-size:.75rem;color:var(--crm-muted);margin:0 0 8px}
+.nx-crm-filters:has(label:nth-child(4)){grid-template-columns:minmax(0,1.35fr) repeat(3,minmax(0,1fr))}
+@media(max-width:700px){.nx-crm-filters:has(label:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}.nx-crm-filters label:first-child{grid-column:1/-1}}

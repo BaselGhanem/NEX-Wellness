@@ -10,7 +10,7 @@ import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=7';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
-import {mountNexCrm} from './nex-crm.mjs?v=1';
+import {mountNexCrm} from './nex-crm.mjs?v=2';
 import {mountNexPharmacies,approvedPharmacies,pharmacyPendingCount} from './nex-pharmacies.mjs?v=1';
 
 const $=id=>document.getElementById(id);
@@ -123,7 +123,7 @@ let movementPage=1,movementMonth=0,exporting=false;
 let orderDB, orderStudio, stockStudio, notificationCenter, orderState, postedKey='',baseCustomers=[];
 const specialtyPages=new Set(['orders','accounts','visits','stock','catalog']);
 const inboxPages=new Set(['dashboard','orders','accounts','stock','visits']);
-const demoContext=()=>({role,rep:roleEntry()?.repId,person:roleEntry()?.person,customers:data.customers,reps:data.reps});
+const demoContext=()=>({role,rep:roleEntry()?.repId,person:roleEntry()?.person,customers:data.customers,reps:data.reps,supervisorName:data.roles.find(x=>x.id==='supervisor')?.person,gmName:data.roles.find(x=>x.id==='country')?.person,demoExamples:true});
 function mergeApprovedPharmacies(){
  const ids=new Set(baseCustomers.map(x=>x.id));
  const additions=approvedPharmacies().filter(x=>!ids.has(x.id)&&data.reps.some(r=>r.id===(x.repId||x.rep)))

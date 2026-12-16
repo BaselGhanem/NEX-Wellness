@@ -52,7 +52,7 @@ test('visit entry, cross-role persistence, team filtering and mobile fit',async(
   assert.equal(await p.getByText('First demo follow-up <script>',{exact:true}).count(),0);
   for(const role of ['supervisor','country']){
    await p.goto(base+'?role='+role);
-   assert.equal(await p.getByRole('button',{name:'Log visit',exact:true}).count(),0);
+   await p.getByRole('button',{name:'Log visit',exact:true}).waitFor();
    await p.getByText('First demo follow-up <script>',{exact:true}).waitFor();
    assert.equal(await p.locator('.nx-crm-visit').count(),2);
    await p.locator('[data-nxcrm-filter] [name=rep]').selectOption('NE-01');
