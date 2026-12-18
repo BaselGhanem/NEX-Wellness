@@ -1,0 +1,33 @@
+/* Keep the launch identity; give the dashboard's first screen back to the work. */
+#shell[data-page=dashboard] .view .nx-page-hero{padding:13px 22px;margin-bottom:12px}
+#shell[data-page=dashboard] .view .nx-page-hero h1{font-size:clamp(1.8rem,3.15vw,3.35rem);margin-block:3px 4px}
+#shell[data-page=dashboard] .workspace-receipt small{color:#f7d7ca}
+.nx-role-priority{display:flex;align-items:center;gap:12px 20px;padding:13px 16px;margin-bottom:12px;border:1px solid #e4cec2;border-radius:15px;background:linear-gradient(110deg,#fffaf5,#f7ebe5);color:#322024}
+.nx-role-copy{flex:1;min-width:0}
+.nx-role-copy .eyebrow{font-size:.71rem;color:#713c34}
+.nx-role-copy p{margin:3px 0 0;color:#5d4850;font-size:.85rem;line-height:1.4}
+.nx-role-net{display:grid;gap:2px;white-space:nowrap}
+.nx-role-net span{font-size:.69rem;color:#684b49}
+.nx-role-net strong{font:600 clamp(1.12rem,2vw,1.72rem)/1.1 var(--serif,Georgia,serif);font-variant-numeric:tabular-nums}
+.nx-role-actions{display:flex;flex-wrap:wrap;gap:8px}
+.nx-role-actions .button{display:inline-flex;gap:7px;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;border-radius:9px;font-size:.8rem;white-space:normal;line-height:1.3}
+.nx-role-actions .nx-role-primary{background:#653632;color:#fff8f3;border:1px solid #653632}
+.nx-role-actions .nx-role-primary:hover{background:#4e2726}
+.nx-role-actions .nx-role-secondary{background:#fffaf6;color:#542d2c;border:1px solid #d6b6ab}
+.nx-role-actions svg{width:17px;height:17px;flex:none}
+.nx-role-actions b{background:#fff1e9;color:#542d2c;min-width:21px;border-radius:999px;padding:2px 5px;text-align:center}
+.nx-role-actions .button:focus-visible{outline:2px solid #80372f;outline-offset:3px}
+#shell[data-page=dashboard][data-workspace=country] .quick-toggle{display:inline-flex;min-height:34px}
+#shell[data-page=dashboard][data-workspace=country] .quick-filters:not(.is-open){display:none}
+@media(max-width:840px){
+ #shell[data-page=dashboard] .view .nx-page-hero{padding:11px 12px;margin-bottom:8px}
+ #shell[data-page=dashboard] .view .nx-page-hero h1{font-size:clamp(1.65rem,7vw,2.35rem)}
+ .nx-role-priority{flex-wrap:wrap;gap:9px 12px;padding:11px 12px;margin-bottom:9px}
+ .nx-role-copy{flex-basis:100%}
+ .nx-role-actions{flex:1;min-width:0}
+ .nx-role-net{white-space:normal}
+}
+@media(max-width:500px){
+ .nx-role-actions{flex-basis:100%}
+ .nx-role-actions .button{flex:1}
+}

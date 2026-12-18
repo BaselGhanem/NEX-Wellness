@@ -5,8 +5,8 @@ import {generateDataset} from './data.mjs?v=nex6';
 import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex4';
 import {createOrderDB} from './order-db.mjs?v=5';
-import {orderRows} from './order-model.mjs?v=5';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=8';
+import {orderRows,orderVisible} from './order-model.mjs?v=5';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=9';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
@@ -343,8 +343,9 @@ function render(){
  <div class="period-switch nx-period" role="group" aria-label="Reporting period">${[['MTD','MTD'],['YTD','YTD'],['FULL','Full year']].map(([key,label])=>`<button type="button" data-period="${key}" aria-pressed="${filters.period===key}">${label}</button>`).join('')}</div>
  <span class="date-caption">${E(result.periodLabel||filters.period)}</span><button class="button ghost filter-trigger" data-filters type="button">${icon('filter')} Filters${filterCount?` <b>${filterCount}</b>`:''}</button></div>
  ${inlineFilters()}</div>`;
+ const priority=page==='dashboard'?rolePriority():'';
  const scope=filters.orderRef?`<div class="nex-order-scope"><span>Sales for internal order <strong>${E(filters.orderRef)}</strong></span><button type="button" class="button ghost" data-clear-order-sale>Clear order filter</button></div>`:'';
- $('view').innerHTML=head+floatingControls()+scope+({dashboard,opportunities,follow,customer}[page])();
+ $('view').innerHTML=head+priority+floatingControls()+scope+({dashboard,opportunities,follow,customer}[page])();
  kpiRoller.after(previousKpis);
 
 }
@@ -389,6 +390,19 @@ const productCarousel=startProductCarousel({
  toggle:$('nx-carousel-toggle'),render:showHeroProduct,announce:name=>{$('live-status').textContent='Featured product: '+name}
 });
 const dashboardTabs=[['overview','Overview'],['charts','Charts'],['analysis','Role analysis'],['movements','Movements']];
+function rolePriority(){
+ const rep=isRep(role),supervisor=role==='supervisor',gm=role==='country';
+ if((!rep&&!supervisor&&!gm)||!canOpenOrders())return '';
+ const stage=supervisor?'supervisor':'commercial';
+ const pending=(orderState?.orders||[]).filter(o=>o.status===stage&&orderVisible(role,o,data)).length;
+ const title=rep?'Field desk':supervisor?'Team review':'Decision desk';
+ const line=rep?'Start an order or record your next visit.':supervisor?'Review incoming orders and see how your team is tracking.':'Review final approvals and keep the sales picture in view.';
+ const action=rep?'New order':supervisor?'Review team orders':'Open final approvals';
+ const secondary=rep?'<button class="button nx-role-secondary" data-page="visits" type="button">Field visits</button>':supervisor?'<button class="button nx-role-secondary" data-role-team type="button">Team performance</button>':'';
+ return `<section class="nx-role-priority" aria-label="${title}"><div class="nx-role-copy"><span class="eyebrow">${title}</span><p>${line}</p></div>
+ ${gm?`<div class="nx-role-net"><span>Net sales · ${E(result.periodLabel||filters.period)}</span><strong>${E(money(result.kpis.net))}</strong></div>`:''}
+ <div class="nx-role-actions"><button class="button nx-role-primary" type="button" data-role-orders>${icon('orders')}${action}${rep?'':`<b aria-label="${pending} pending">${pending}</b>`}</button>${secondary}</div></section>`;
+}
 function dashboard(){
  const tabs=`<nav class="dashboard-tabs" aria-label="Dashboard sections">${dashboardTabs.map(([id,title])=>`<button type="button" data-tab="${id}" aria-pressed="${dashboardTab===id}">${title}</button>`).join('')}</nav>`;
  if(dashboardTab==='charts')return tabs+chartCollection();
@@ -821,6 +835,12 @@ document.addEventListener('click',e=>{
   return;
  }
  if(d.movementPage!==undefined){setMovementPage(Number(d.movementPage));return}
+ if(d.roleOrders!==undefined&&page==='dashboard'&&canOpenOrders()){
+  goto('orders');orderStudio.openPriority(role);return;
+ }
+ if(d.roleTeam!==undefined&&page==='dashboard'&&role==='supervisor'){
+  dashboardTab='analysis';render();$('view').querySelector('[data-tab="analysis"]')?.focus();return;
+ }
  if(d.page)goto(d.page);
  else if(d.period){dataChange({period:d.period});$('view').querySelector(`[data-period="${d.period}"]`)?.focus({preventScroll:true})}
  else if(d.tab){dashboardTab=d.tab;render();$('view').querySelector(`[data-tab="${dashboardTab}"]`)?.focus({preventScroll:true})}

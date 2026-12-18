@@ -162,6 +162,13 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   if(e.target.id==='nw-payment'){form.payment=e.target.value;const cheque=form.payment==='cheque';host.querySelector('#nw-cheque-field').hidden=!cheque;host.querySelector('#nw-cheque-date').required=cheque;}
  });
  return {render(nextRole){if(sessionRole!==nextRole){sessionRole=nextRole;mode='list';selected='';term='';form=null;info='';problem='';tab=nextRole==='country'?'commercial':nextRole==='supervisor'?'supervisor':'all'}draw();if(!state&&!loading){loading=true;void load().finally(()=>loading=false)}},
+  openPriority(asRole){
+   if(sessionRole!==asRole||busy)return;
+   if(isRep(sessionRole)){edit();return;}
+   if(!['supervisor','country'].includes(sessionRole))return;
+   mode='list';selected='';term='';form=null;problem='';info='';tab=stageForRole[sessionRole];draw();
+   host.querySelector('#nw-stage')?.focus();
+  },
   focusOrder(id,asRole){
    if(sessionRole!==asRole||!visible().some(o=>o.id===id))return false;
    openOrder(id);
