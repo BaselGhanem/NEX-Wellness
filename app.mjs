@@ -1,16 +1,19 @@
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
-import {createNotifications} from './notifications.mjs?v=3';
+import {createNotifications} from './notifications.mjs?v=4';
 import {generateDataset} from './data.mjs?v=nex6';
 import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex4';
-import {createOrderDB} from './order-db.mjs?v=6';
-import {orderRows,orderVisible} from './order-model.mjs?v=6';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=10';
+import {createOrderDB} from './order-db.mjs?v=7';
+import {orderRows,orderVisible} from './order-model.mjs?v=7';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=11';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
-import {mountNexCrm} from './nex-crm.mjs?v=4';
+import {mountNexCrm,getVisits} from './nex-crm.mjs?v=5';
+import {mountField} from './nex-field.mjs?v=1';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=1';
+import {mountPeople} from './nex-people.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
 import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=1';
 
@@ -51,7 +54,13 @@ const pages=[
  ['accounts','Client Directory','Clients','Add and assign pharmacies, doctors, warehouses and health centers.'],
  ['settings','Workspace Settings','Settings','Manage product prices and demo profiles.'],
  ['stock','Stock','Stock','Warehouse availability across the NEX product line.'],
- ['visits','Field Visits','Visits','Log pharmacy visits and track commercial follow-up.']
+ ['visits','Field Visits','Visits','Log pharmacy visits and track commercial follow-up.'],
+ ['plan','Monthly Field Plan','Field Plan','Plan visits by territory and frequency.'],
+ ['gifts','Gift Register','Gifts','Track your gifts and their monthly internal cost.'],
+ ['online','Online Orders','Online','Record orders from Instagram and the website.'],
+ ['forecast','Sales Forecast','Forecast','Forecast sales for each pharmacy and product.'],
+ ['targets','Targets and Performance','Targets','Track sales and visit targets separately.'],
+ ['people','People and Payroll','People','Manage leave, salaries, commission and social security.']
 ];
 const names=defaultNames.slice();
 const selectable=id=>id==='country'||!readFoundation().inactive[id];
@@ -63,7 +72,7 @@ const workspaces={
  country:{title:'GM Dashboard',kicker:'BUSINESS OVERVIEW',description:'Lead the commercial team and make final order and payment decisions.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
 };
 const canOpenOrders=()=>isRep(role)||['supervisor','country'].includes(role);
-const canViewPage=()=>canOpenOrders();
+const canViewPage=id=>canOpenOrders()&&(id!=='online'||['supervisor','country'].includes(role));
 const workspace=()=>workspaces[isRep(role)?'mr':role]||workspaces.country;
 const buRole=()=>false;
 const rankLabels={item:'Products',area:'Areas',team:'Teams',rep:'Representatives',category:'Categories',customer:'Pharmacies',unit:'Business units'};
@@ -124,12 +133,12 @@ let filters=initial(), filterDraft=null, search='', order='net', ascending=false
 let dashboardTab='overview',quickOpen=false,directorySearch='',directoryLimit=directoryPageSize;
 let movementPage=1,movementMonth=0,exporting=false;
 let orderDB, orderStudio, stockStudio, notificationCenter, orderState, postedKey='',baseCustomers=[],basePrices=[];
-const specialtyPages=new Set(['orders','accounts','visits','stock','catalog','settings']);
+const specialtyPages=new Set(['orders','accounts','visits','stock','catalog','settings','plan','gifts','online','forecast','targets','people']);
 const inboxPages=new Set(['dashboard','orders','accounts','stock','visits']);
-const demoContext=()=>({role,rep:roleEntry()?.repId,person:roleEntry()?.person,customers:data.customers,reps:data.reps,supervisorName:data.roles.find(x=>x.id==='supervisor')?.person,gmName:data.roles.find(x=>x.id==='country')?.person,demoExamples:true,entities:currentEntities().filter(x=>x.type!=='pharmacy')});
+const demoContext=()=>({role,rep:roleEntry()?.repId,person:roleEntry()?.person,customers:data.customers,reps:data.reps,supervisorName:data.roles.find(x=>x.id==='supervisor')?.person,gmName:data.roles.find(x=>x.id==='country')?.person,demoExamples:true,products:data.products,orders:orderState||{orders:[]},profiles:data.roles,salesRows:data.rows,postedRows:orderRows(orderState||{orders:[]}),entities:currentEntities().filter(x=>x.type!=='pharmacy')});
 function legacyEntities(){const ids=new Set(baseCustomers.map(x=>x.id));return [...baseCustomers,...approvedPharmacies().filter(x=>!ids.has(x.id))];}
 function currentEntities(){return directoryRows(readFoundation(),legacyEntities());}
-function foundationContext(){return {...demoContext(),legacy:legacyEntities(),products:data.products,profiles:data.roles};}
+function foundationContext(){return {...demoContext(),legacy:legacyEntities(),products:data.products,orders:orderState||{orders:[]},profiles:data.roles};}
 function syncFoundationProfiles(){
  const f=readFoundation(), roles=teamRoles(defaultNames);
  roles.forEach((r,i)=>{names[i]=f.profiles[r.id]||r.person;roleSeeds[i][3]=names[i];});
@@ -165,14 +174,20 @@ async function initOrderStudio(){
  notificationCenter=createNotifications({
   data,dialog:$('nx-notifications'),trigger:$('open-notifications'),badge:$('nx-notification-badge'),
   summary:$('nx-notification-summary'),list:$('nx-notifications-list'),markAll:$('nx-notifications-mark'),
+  extraNotices(forRole){
+   const list=(orderState?.orders||[]).filter(o=>o.source&&o.status==='commercial');
+   return forRole==='country'&&list.length?[{id:'online-review',key:'online-review:'+list.map(x=>x.id+':'+x.version).join(','),title:'Online orders to review',description:'Open Online Orders to approve or reject.',pharmacy:list.length+' pending',amount:'',action:true,at:'',section:'online'}]:[];
+  },
   openOrder(id,forRole,section){
+    if(section==='online'&&forRole===role){goto('online');return;}
+
     if(section==='accounts'&&forRole===role){goto('accounts');return;}
     if(forRole!==role||!canOpenOrders())return;
     goto('orders');orderStudio.focusOrder(id,role);
   }
  });
  orderDB=createOrderDB(data,async()=>{
-  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);updateNotifications(state);if(!$('shell').hidden&&page==='stock')stockStudio.render(state);if(before!==postedKey&&page!=='orders'&&!specialtyPages.has(page)&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
+  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);updateNotifications(state);if(!$('shell').hidden&&page==='stock')stockStudio.render(state);if(!$('shell').hidden&&['online','targets'].includes(page))render();if(before!==postedKey&&page!=='orders'&&!specialtyPages.has(page)&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
  },{...data,customers:baseCustomers,products:data.products.map((p,i)=>({...p,price:basePrices[i]}))});
  orderStudio=buildOrderStudio({
   data,host:$('view'),read:()=>orderDB.read(),
@@ -338,6 +353,18 @@ function render(){
  if(page==='orders'){orderStudio.render(role);return;}
  if(page==='stock'){stockStudio.render(orderState);return;}
  if(page==='visits'){$('view').innerHTML='<div id="nx-crm-root"></div>';mountNexCrm($('nx-crm-root'),{getContext:demoContext});return;}
+ if(page==='people'){
+  $('view').innerHTML='<div id="nx-people-root"></div>';mountPeople($('nx-people-root'),{context:demoContext});return;
+ }
+ if(page==='online'){
+  $('view').innerHTML='<div id="nx-online-root"></div>';mountOnline($('nx-online-root'),{context:demoContext,async save(cmd){const update=await orderDB.mutate(cmd,role);reloadSales(update.state);updateNotifications(update.state);return update;}});return;
+ }
+ if(page==='forecast'||page==='targets'){
+  $('view').innerHTML='<div id="nx-performance-root"></div>';mountPerformance($('nx-performance-root'),{context:demoContext,visits:()=>getVisits(),kind:page});return;
+ }
+ if(page==='plan'||page==='gifts'){
+  $('view').innerHTML='<div id="nx-field-root"></div>';mountField($('nx-field-root'),{context:demoContext,visits:()=>getVisits(),kind:page});return;
+ }
  if(page==='accounts'||page==='settings'){
   $('view').innerHTML='<div id="nx-foundation-root"></div>';
   mountFoundation($('nx-foundation-root'),{context:foundationContext,onChanged:refreshPharmacyWorkspace,settings:page==='settings'});

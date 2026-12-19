@@ -1,3 +1,4 @@
+import {extraVisitFields,pharmacySales} from './nex-field.mjs?v=1';
 const STORAGE_KEY='nex-wellness.field-visits.v1';
 const REP_ROLES=new Set(['mr','rep2','rep3','rep4','rep']);
 const TEAM_ROLES=new Set(['supervisor','country','gm','commercial-supervisor','commercial_supervisor']);
@@ -84,7 +85,7 @@ export function saveVisit(input,ctx,{storage=globalThis.localStorage,now=new Dat
  if(followUp&&(!isDate(followUp)||followUp<date))throw new Error('The follow-up date must be on or after the visit date.');
  if(!visitObjectives.includes(input.objective)||!visitOutcomes.includes(input.outcome))throw new Error('Select a visit objective and outcome.');
  const visit={id:String(id()),customerId:String(customer.id),customerName:text(customer.name,240),area:text(customer.area,125),rep:visitor,visitorName:text(ctx.person,100),date,type,
-  objective:input.objective,outcome:input.outcome,notes:text(input.notes,500),followUp,createdAt:now.toISOString()};
+  objective:input.objective,outcome:input.outcome,notes:text(input.notes,500),followUp,createdAt:now.toISOString(),...extraVisitFields(input,ctx,customer,type)};
  if(!storage?.setItem)throw new Error('This browser could not save the visit.');
  try{storage.setItem(STORAGE_KEY,JSON.stringify([...getVisits(storage),visit]));}
  catch{throw new Error('This browser could not save the visit. Your entries are still in the form.');}
@@ -117,8 +118,11 @@ function viewHtml(ctx){
      <label>Objective <select name="objective" required>${selectOptions(visitObjectives,'Select an objective')}</select></label>
      <label>Outcome <select name="outcome" required>${selectOptions(visitOutcomes,'Select an outcome')}</select></label>
      <label>Follow-up date <input type="date" name="followUp" min="${localVisitDate()}"></label>
+     ${!team?`<label>Joint visit <select name="companion">${selectOptions([{id:'supervisor',name:ctx.supervisorName||'Commercial Supervisor'},{id:'country',name:ctx.gmName||'GM'}],'Individual visit')}</select></label>`:''}
      <label class="nx-crm-span">Notes <textarea name="notes" rows="3" maxlength="500" placeholder="What happened and what should happen next?"></textarea></label>
-    </div><footer class="nx-crm-formfoot"><span data-nxcrm-destination-note>${team?'All registered pharmacies are available.':'Only pharmacies assigned to you are available.'}</span><button class="nx-crm-primary" type="submit">Save visit</button></footer>
+    </div><section class="nx-crm-section" data-crm-consumption hidden></section>
+    <details class="nx-crm-section" data-crm-sample><summary>Sample delivery (optional)</summary><div class="nx-crm-fields"><label>Product <select name="sampleProduct">${selectOptions(ctx.products||[],'No sample')}</select></label><label>Quantity <input type="number" name="sampleQty" min="1" max="9999" step="1" inputmode="numeric"></label></div></details>
+    <footer class="nx-crm-formfoot"><span data-nxcrm-destination-note>${team?'All registered pharmacies are available.':'Only pharmacies assigned to you are available.'}</span><button class="nx-crm-primary" type="submit">Save visit</button></footer>
     <p class="nx-crm-message" data-nxcrm-message role="alert" hidden></p>
     </form></section>`:''}
   <section class="nx-crm-card nx-crm-log">
@@ -141,7 +145,7 @@ function listHtml(rows,ctx,filtered){
    <p>${e(row.objective)}${scope(ctx).team?` · ${e(row.visitorName||names.get(row.rep)||row.rep)}`:''}</p></div>
   <div class="nx-crm-outcome"><span data-result="${row.outcome==='Follow-up needed'?'follow-up':row.outcome==='Completed'?'completed':'other'}">${e(row.outcome)}</span>
    ${row.followUp?`<small>Follow-up: <time datetime="${e(row.followUp)}">${e(formatDate(row.followUp))}</time></small>`:''}</div>
-  ${row.notes?`<p class="nx-crm-notes" dir="auto">${e(row.notes)}</p>`:''}</article></li>`).join('')}</ul>`;
+  ${row.notes?`<p class="nx-crm-notes" dir="auto">${e(row.notes)}</p>`:''}${row.companion?`<p class="nx-crm-notes">Joint visit · ${e(row.companion==='supervisor'?ctx.supervisorName||'Commercial Supervisor':ctx.gmName||'GM')}</p>`:''}${row.deliveredSample?`<p class="nx-crm-notes">Sample: ${e(row.deliveredSample.qty)} × ${e(row.deliveredSample.name)}</p>`:''}${row.consumption?.length?`<p class="nx-crm-notes">Consumption: ${row.consumption.map(x=>`${e(x.name)} · ${e(x.qty)}`).join(' | ')}</p>`:''}</article></li>`).join('')}</ul>`;
 }
 export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
  let filter={};
@@ -177,6 +181,12 @@ export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
     for(const label of form.querySelectorAll('[data-nxcrm-custom]')){
      label.hidden=!custom;const input=label.querySelector('input');input.disabled=!custom;input.required=custom;
     }
+    const type=form.elements.type.value,area=form.querySelector('[data-crm-consumption]'),id=form.elements.customerId.value;
+    const sample=form.querySelector('[data-crm-sample]'),allowed=['doctor','pharmacy'].includes(type);
+    sample.hidden=!allowed;
+    for(const name of ['sampleProduct','sampleQty']){form.elements[name].disabled=!allowed;if(!allowed)form.elements[name].value='';}
+    area.hidden=type!=='pharmacy'||!id;
+    area.innerHTML=area.hidden?'':`<h3>Purchase history and consumption</h3><p>All recorded sales periods. Enter consumption only if reported by the pharmacy.</p><div class="nx-crm-history-products">${pharmacySales(getContext(),id).map(p=>`<div><strong>${e(p.name)}</strong><small>${p.last?`${e(p.sold)} sold · Last sale: ${e(p.last)}`:'No previous sales'}</small><label>Actual consumption <input type="number" name="pull_${e(p.id)}" min="0" max="9999" step="1" inputmode="numeric" placeholder="Optional"></label></div>`).join('')}</div>`;
    }
    function syncDestination(){
     const ctx=getContext(),type=form.elements.type.value;

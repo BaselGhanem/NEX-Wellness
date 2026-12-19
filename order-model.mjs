@@ -101,7 +101,7 @@ export function applyOrder(state,cmd,data,timestamp=new Date().toISOString()){
  orders[i]=order;return {state:{orders,next},order};
 }
 export function orderRows(state){
- return state.orders.filter(o=>o.status==='posted').flatMap(o=>o.lines.map(l=>({
+ return state.orders.filter(o=>o.status==='posted'&&!o.source).flatMap(o=>o.lines.map(l=>({
   orderRef:o.id,date:o.postedDate,year:Number(o.postedDate.slice(0,4)),customerId:o.customerId,productId:l.productId,repId:o.repId,
   units:l.qty,bonus:l.bonus||0,value:l.qty*l.priceFils/1000
  })));
@@ -146,6 +146,7 @@ export function normalizeOrderState(state,data){
  return {...state,orders:state.orders.map(o=>({...o,repId:['finance','desk'].includes(o.status)?(owners.get(o.customerId)||o.repId):(o.repId||owners.get(o.customerId)),status:['desk','finance'].includes(o.status)?'commercial':o.status, payment:o.payment||'cash',chequeDate:o.chequeDate||'',lines:o.lines.map(l=>({...l,bonus:l.bonus||0}))}))};
 }
 export function orderVisible(role,o,data){
+ if(o.source)return false;
  if(stageForRole[role]==='draft')return o.repId===data.roles.find(r=>r.id===role)?.repId;
  if(role==='supervisor')return o.status!=='draft'&&data.reps.find(r=>r.id===o.repId)?.supervisor===data.roles.find(r=>r.id==='supervisor')?.supervisor;
  if(role==='country')return o.status!=='draft';
@@ -156,7 +157,33 @@ export function availableBuyers(role,data){
  const repId=data.roles.find(r=>r.id===role)?.repId;
  return data.customers.filter(c=>c.repId===repId);
 }
+export const onlineSources={instagram:'Instagram',website:'Website'};
+export function applyOnlineOrder(state,cmd,role,data,at=new Date().toISOString()){
+ const {orders,next}=state, i=cmd.type==='online-create'?-1:orders.findIndex(o=>o.id===cmd.id&&o.source),old=orders[i];
+ if(cmd.type==='online-create'||cmd.type==='online-edit'){
+  if(role!=='supervisor')fail('Only the Commercial Supervisor can enter online orders.');
+  if(cmd.type==='online-create'&&orders.length>=MAX)fail('The order list has reached its storage limit.');
+  if(cmd.type==='online-edit'&&(!old||old.version!==cmd.version||old.status!=='commercial'))fail('This order is no longer editable.');
+  const source=cmd.source, recipient=String(cmd.recipient||'').trim().slice(0,120),reference=String(cmd.reference||'').trim().slice(0,80);
+  if(!Object.hasOwn(onlineSources,source)||recipient.length<2||!reference)fail('Enter the source, buyer name and order reference.');
+  if(orders.some(o=>o.id!==old?.id&&o.source===source&&o.reference?.toLowerCase()===reference.toLowerCase()&&o.status!=='rejected'))fail('This source and reference are already registered.');
+  const fields=validateDraft({...cmd,customerId:'ONLINE'}, {...data,customers:[{id:'ONLINE',repId:'ONLINE'}]});
+  if(old){const prices=new Map(old.lines.map(l=>[l.productId,l.priceFils]));fields.lines=fields.lines.map(l=>({...l,priceFils:prices.get(l.productId)??l.priceFils}));}
+  checkStock(state,data,fields.lines,old?.id);
+  const order={...fields,id:old?.id||'NW-'+next,source,recipient,reference,status:'commercial',version:(old?.version||0)+1,updatedAt:at,history:[...(old?.history||[]),{action:old?'Online order updated':'Online order recorded',role:'supervisor',from:old?'commercial':null,to:'commercial',at}]};
+  return {order,state:{orders:old?orders.map(o=>o.id===old.id?order:o):[order,...orders],next:old?next:next+1}};
+ }
+ if(role!=='country'||!old||old.version!==cmd.version||old.status!=='commercial')fail('This online order is not awaiting your decision.');
+ if(!['online-approve','online-reject'].includes(cmd.type))fail('Choose a valid decision.');
+ const status=cmd.type==='online-approve'?'posted':'rejected',reason=String(cmd.reason||'').trim().slice(0,240);
+ if(status==='rejected'&&!reason)fail('Enter a rejection reason.');
+ if(status==='posted')checkStock(state,data,old.lines,old.id);
+ const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
+ const order={...old,status,version:old.version+1,updatedAt:at,postedDate:status==='posted'?date:undefined,history:[...old.history,{action:status==='posted'?'Posted online sale':'Rejected online order',role:'country',from:'commercial',to:status,at,note:reason}]};
+ return {order,state:{orders:orders.map(o=>o.id===old.id?order:o),next}};
+}
 export function applyOrderAs(state,cmd,role,data,at){
+ if(typeof cmd.type==='string'&&cmd.type.startsWith('online-'))return applyOnlineOrder(state,cmd,role,data,at);
  const stage=stageForRole[role];
  if(!stage)fail('This role does not have access to trade orders.');
  if(cmd.type==='create'||cmd.type==='edit'){

@@ -1,4 +1,4 @@
-import {orderVisible,orderTotal,stageForRole} from './order-model.mjs?v=5';
+import {orderVisible,orderTotal,stageForRole} from './order-model.mjs?v=7';
 
 const price=new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3});
 const descriptions={
