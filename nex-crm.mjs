@@ -1,7 +1,7 @@
 const STORAGE_KEY='nex-wellness.field-visits.v1';
 const REP_ROLES=new Set(['mr','rep2','rep3','rep4','rep']);
 const TEAM_ROLES=new Set(['supervisor','country','gm','commercial-supervisor','commercial_supervisor']);
-export const visitTypes={pharmacy:'Pharmacy',hospital:'Hospital',doctor:'Doctor',center:'Medical center'};
+export const visitTypes={pharmacy:'Pharmacy',hospital:'Hospital',doctor:'Doctor',center:'Medical center',warehouse:'Warehouse'};
 const medicalExamples={
  'NE-01':[['hospital','مستشفى شرفة عمان','الجبيهة'],['doctor','د. رنا الخطيب - جلدية','جبل عمان'],['center','مركز ندى الطبي','الشميساني']],
  'NE-02':[['hospital','مستشفى رابية الشمال','اربد'],['doctor','د. يزن السالم - جلدية','الحصن'],['center','مركز سند الطبي','ايدون']],
@@ -12,7 +12,8 @@ const other='__other__';
 function visitSites(ctx,type,rep){
  const {team}=scope(ctx);
  if(type==='pharmacy')return (ctx.customers||[]).filter(x=>team||repId(x)===rep).sort((a,b)=>String(a.name).localeCompare(b.name,'ar'));
- return Object.entries(medicalExamples).filter(([owner])=>team||owner===rep).flatMap(([owner,items])=>items.filter(([kind])=>kind===type).map(([kind,name,area])=>({id:'visit-site-'+owner+'-'+kind,name,area})));
+ const registered=(ctx.entities||[]).filter(x=>x.type===type&&(team||repId(x)===rep));
+ return [...registered,...Object.entries(medicalExamples).filter(([owner])=>team||owner===rep).flatMap(([owner,items])=>items.filter(([kind])=>kind===type).map(([kind,name,area])=>({id:'visit-site-'+owner+'-'+kind,name,area})))];
 }
 export function demoVisitSamples(ctx,now=new Date()){
  if(!ctx.demoExamples)return [];
@@ -117,7 +118,7 @@ function viewHtml(ctx){
      <label>Outcome <select name="outcome" required>${selectOptions(visitOutcomes,'Select an outcome')}</select></label>
      <label>Follow-up date <input type="date" name="followUp" min="${localVisitDate()}"></label>
      <label class="nx-crm-span">Notes <textarea name="notes" rows="3" maxlength="500" placeholder="What happened and what should happen next?"></textarea></label>
-    </div><footer class="nx-crm-formfoot"><span data-nxcrm-destination-note>${team?'Company-approved pharmacies are available.':'Only pharmacies assigned to you are available.'}</span><button class="nx-crm-primary" type="submit">Save visit</button></footer>
+    </div><footer class="nx-crm-formfoot"><span data-nxcrm-destination-note>${team?'All registered pharmacies are available.':'Only pharmacies assigned to you are available.'}</span><button class="nx-crm-primary" type="submit">Save visit</button></footer>
     <p class="nx-crm-message" data-nxcrm-message role="alert" hidden></p>
     </form></section>`:''}
   <section class="nx-crm-card nx-crm-log">
@@ -181,7 +182,7 @@ export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
     const ctx=getContext(),type=form.elements.type.value;
     const options=visitSites(ctx,type,scope(ctx).rep);
     form.elements.customerId.innerHTML=selectOptions(type==='pharmacy'?options:[...options,{id:other,name:'Other - enter a destination'}],type==='pharmacy'?(scope(ctx).team?'Select a pharmacy':'Select an assigned pharmacy'):'Select a '+visitTypes[type].toLowerCase());
-    root.querySelector('[data-nxcrm-destination-note]').textContent=type==='pharmacy'?(scope(ctx).team?'Company-approved pharmacies are available.':'Only pharmacies assigned to you are available.'):'Choose a destination or enter its name.';
+    root.querySelector('[data-nxcrm-destination-note]').textContent=type==='pharmacy'?(scope(ctx).team?'All registered pharmacies are available.':'Only pharmacies assigned to you are available.'):'Choose a destination or enter its name.';
     syncCustom();
    }
    form.elements.type.addEventListener('change',syncDestination);

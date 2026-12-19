@@ -1,7 +1,7 @@
-import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=5';
+import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=6';
 const NAME='nex-wellness-internal-orders';
-export function createOrderDB(data,onRemote){
- const sample=exampleOrders(data);
+export function createOrderDB(data,onRemote,seedData=data){
+ const sample=exampleOrders(seedData);
  const channel=typeof BroadcastChannel==='function'?new BroadcastChannel(NAME):null;
  if(channel)channel.onmessage=()=>onRemote();
  let opened;

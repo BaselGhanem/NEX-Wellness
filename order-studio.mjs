@@ -1,4 +1,4 @@
-import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=5';
+import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=6';
 import {isRep} from './team.mjs?v=2';
 import {catalog} from './brand.mjs?v=1';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -16,7 +16,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  const pill=status=>'<span class="nw-state nw-'+esc(status)+'">'+esc(label(status))+'</span>';
  function openOrder(id,rerender=true){selected=id;mode='detail';problem='';info='';if(rerender)draw()}
  function edit(order){
-  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',lookup:'',qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
+  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',lookup:'',priceFils:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
   mode='form';problem='';info='';draw();
   host.querySelector('#nw-customer-search')?.focus();
  }
@@ -69,10 +69,11 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   const key=normalize(form.lookup);
   const allowed=availableBuyers(sessionRole,data);
   let options=key?allowed.filter(c=>normalize(c.name+' '+c.area+' '+c.governorate).includes(key)):allowed.slice(0,6);
-  return options.length?options.slice(0,8).map(c=>`<button type="button" class="nw-account-choice" data-ow="choose" data-value="${esc(c.id)}"><strong>${ar(c.name)}</strong><small>${c.id} · ${esc(c?.area)}</small></button>`).join(''):'<p>No matching pharmacies. Only approved pharmacies assigned to you appear here.</p>';
+  return options.length?options.slice(0,8).map(c=>`<button type="button" class="nw-account-choice" data-ow="choose" data-value="${esc(c.id)}"><strong>${ar(c.name)}</strong><small>${c.id} · ${esc(c?.area)}</small></button>`).join(''):'<p>No matching pharmacies. Only pharmacies assigned to you appear here.</p>';
  }
+ const unitPrice=p=>form.priceFils[p.id]??Math.round(p.price*1000);
  function totals(){
-  return money(data.products.reduce((n,p)=>{const q=Number(form.qty[p.id]);return n+(Number.isInteger(q)&&q>0&&q<=999?q*Math.round(p.price*1000):0)},0));
+  return money(data.products.reduce((n,p)=>{const q=Number(form.qty[p.id]);return n+(Number.isInteger(q)&&q>0&&q<=999?q*unitPrice(p):0)},0));
  }
  function formView(){
   const c=getCustomer(form.customerId);
@@ -85,7 +86,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
      <label class="nw-field" id="nw-cheque-field" ${form.payment==='cheque'?'':'hidden'}><span>Cheque date</span><input type="date" id="nw-cheque-date" value="${esc(form.chequeDate)}" ${form.payment==='cheque'?'required':''}></label>
    </div></fieldset>
    <h3 class="nw-entry-title">Products & availability</h3><p class="nw-entry-note">Bonus units are free and count toward stock. Stock is reserved when the order is submitted.</p>
-   <div class="nw-products">${data.products.map(p=>{const brand=catalog.find(x=>x.id===p.id), name=brand?.short||p.name, available=inventory.get(p.id)||0;return `<div class="nw-product" data-nw-product="${esc(p.id)}"><img alt="" src="${esc(brand?.card)}"><span><strong>${esc(name)}</strong><small>${money(Math.round(p.price*1000))} / paid unit</small><small class="nw-stock-caption" data-available="${available}">${available} available</small></span><label><span>Paid units</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} paid units" data-nw-qty="${p.id}" value="${esc(form.qty[p.id]||'')}" placeholder="0"></label><label><span>Bonus</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} bonus units" data-nw-bonus="${p.id}" value="${esc(form.bonus[p.id]||'')}" placeholder="0"></label></div>`}).join('')}</div>
+   <div class="nw-products">${data.products.map(p=>{const brand=catalog.find(x=>x.id===p.id), name=brand?.short||p.name, available=inventory.get(p.id)||0;return `<div class="nw-product" data-nw-product="${esc(p.id)}"><img alt="" src="${esc(brand?.card)}"><span><strong>${esc(name)}</strong><small>${money(unitPrice(p))} / paid unit</small><small class="nw-stock-caption" data-available="${available}">${available} available</small></span><label><span>Paid units</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} paid units" data-nw-qty="${p.id}" value="${esc(form.qty[p.id]||'')}" placeholder="0"></label><label><span>Bonus</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} bonus units" data-nw-bonus="${p.id}" value="${esc(form.bonus[p.id]||'')}" placeholder="0"></label></div>`}).join('')}</div>
    <label class="nw-field"><span>Order note (optional)</span><textarea id="nw-order-note" rows="2" maxlength="240" placeholder="Example: replenishment for a winter skincare display">${esc(form.note)}</textarea></label>
    <div class="nw-form-foot"><div><span class="eyebrow">NET TRADE VALUE</span><strong id="nw-total" aria-live="polite">${totals()}</strong></div>${button('save','Save draft','primary')}</div>
   </section>`;

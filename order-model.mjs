@@ -77,7 +77,9 @@ export function applyOrder(state,cmd,data,timestamp=new Date().toISOString()){
  switch(cmd.type){
   case 'edit':
    if(ix!==0)fail('Only draft orders can be edited.');
-   fields=validateDraft(cmd,data);checkStock(state,data,fields.lines,old.id);action='Draft updated';break;
+   fields=validateDraft(cmd,data);
+   { const saved=new Map(old.lines.map(l=>[l.productId,l.priceFils])); fields.lines=fields.lines.map(l=>({...l,priceFils:saved.get(l.productId)??l.priceFils})); }
+   checkStock(state,data,fields.lines,old.id);action='Draft updated';break;
   case 'submit':
    if(ix!==0)fail('Only a draft can be submitted.');
    checkStock(state,data,old.lines,old.id);status='supervisor';action='Submitted';break;
@@ -141,10 +143,10 @@ export const stageForRole=Object.freeze({mr:'draft',rep2:'draft',rep3:'draft',re
 // in the retired desk or finance queue go to the GM, with audit history intact.
 export function normalizeOrderState(state,data){
  const owners=new Map(data.customers.map(c=>[c.id,c.repId]));
- return {...state,orders:state.orders.map(o=>({...o,repId:owners.get(o.customerId)||o.repId,status:['desk','finance'].includes(o.status)?'commercial':o.status, payment:o.payment||'cash',chequeDate:o.chequeDate||'',lines:o.lines.map(l=>({...l,bonus:l.bonus||0}))}))};
+ return {...state,orders:state.orders.map(o=>({...o,repId:['finance','desk'].includes(o.status)?(owners.get(o.customerId)||o.repId):(o.repId||owners.get(o.customerId)),status:['desk','finance'].includes(o.status)?'commercial':o.status, payment:o.payment||'cash',chequeDate:o.chequeDate||'',lines:o.lines.map(l=>({...l,bonus:l.bonus||0}))}))};
 }
 export function orderVisible(role,o,data){
- if(stageForRole[role]==='draft')return data.customers.find(c=>c.id===o.customerId)?.repId===data.roles.find(r=>r.id===role)?.repId;
+ if(stageForRole[role]==='draft')return o.repId===data.roles.find(r=>r.id===role)?.repId;
  if(role==='supervisor')return o.status!=='draft'&&data.reps.find(r=>r.id===o.repId)?.supervisor===data.roles.find(r=>r.id==='supervisor')?.supervisor;
  if(role==='country')return o.status!=='draft';
  return false;
@@ -163,6 +165,7 @@ export function applyOrderAs(state,cmd,role,data,at){
  if(cmd.type!=='create'){
   const own=state.orders.find(o=>o.id===cmd.id);
   if(!own||!orderVisible(role,own,data))fail('This order is outside the signed-in role’s view.');
+  if(cmd.type==='submit'&&!availableBuyers(role,data).some(x=>x.id===own.customerId))fail('This pharmacy is no longer assigned to you.');
  }
  return applyOrder(state,{...cmd,actor:stage},data,at);
 }
