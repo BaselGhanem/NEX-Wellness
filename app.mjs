@@ -14,6 +14,7 @@ import {mountNexCrm,getVisits} from './nex-crm.mjs?v=5';
 import {mountField} from './nex-field.mjs?v=1';
 import {mountOnline,mountPerformance} from './nex-performance.mjs?v=1';
 import {mountPeople} from './nex-people.mjs?v=1';
+import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
 import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=1';
 
@@ -129,6 +130,7 @@ const facets=Object.keys(facetNames);
 const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const initial=()=>({year:2026,period:'YTD',month:12});
 let data, analytics, result, baseResult, role='country', page='dashboard', rank='item', linePage=1;
+const releaseNotes=mountReleaseNotes({dialog:$('nx-release-notes'),trigger:$('open-release-notes'),getProfile:()=>$('shell').hidden?'':role,storage:(()=>{try{return localStorage}catch{return null}})()});
 let filters=initial(), filterDraft=null, search='', order='net', ascending=false, prompt=null, saved={};
 let dashboardTab='overview',quickOpen=false,directorySearch='',directoryLimit=directoryPageSize;
 let movementPage=1,movementMonth=0,exporting=false;
@@ -328,7 +330,7 @@ async function enter(id,remember=true){
   console.error(error);$('shell').hidden=true;$('gate').hidden=false;$('gate-error').hidden=false;$('gate-error').textContent='The workspace could not load. Refresh and try again.';
  }finally{
   boot.hidden=true;boot.classList.remove('is-leaving');$('shell').inert=false;
-  if(!$('shell').hidden)$('view').focus({preventScroll:true});
+  if(!$('shell').hidden){$('view').focus({preventScroll:true});releaseNotes.open({automatic:true});}
  }
 }
 function refresh({keepScroll=true}={}){

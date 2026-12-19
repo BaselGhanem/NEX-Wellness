@@ -45,3 +45,5 @@ Phase 1 browser check: `node tests/foundation-browser.cjs` with `playwright-core
 - Online Orders are entered manually by the Commercial Supervisor, are initially reserved against shared stock, and can only post or be rejected by the GM. The flow reports Instagram and Website sales separately from pharmacy revenue and representative targets. No channel integration or real shipment is implied.
 - Forecast is a monthly quantity by representative, pharmacy and product. Targets and Performance shows independently managed sales and visit goals and attainment.
 - People and Payroll is for fictional inputs only. Leave workflow goes to the GM. The GM can prepare commission and social-security calculations using explicit approved input values and finalize a payroll record; other personas only see their own finalized record. Display scoping is not authentication. Do not enter real staff or payroll data here. Rates, insured wage, tax and statutory policy are not inferred.
+
+Each profile sees the four-phase release notes on first use of this version in a browser. Reopen them from the star button in the workspace header. Arabic and English are available.

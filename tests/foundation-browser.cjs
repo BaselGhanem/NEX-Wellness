@@ -28,7 +28,7 @@ try{
    await p.locator('#open-roles').click();
    if(id==='mr'||id==='rep2'){await p.locator('#nx-rep-picker').click();await p.locator('[data-rep-choice='+id+']').click();}
    else await p.locator('[data-role='+id+']').click();
-   await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click();await p.locator('#shell[data-workspace='+id+']').waitFor();await p.locator('#boot').waitFor({state:'hidden'});
+   await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click();await p.locator('#shell[data-workspace='+id+']').waitFor();await p.locator('#boot').waitFor({state:'hidden'});if(await p.locator('#nx-release-notes').isVisible())await p.locator('#nx-release-notes').getByRole('button',{name:'Got it',exact:true}).click();
  }
  const nav=id=>p.locator('#sidebar-nav [data-page='+id+']').click();
  const form=()=>p.locator('[data-action=add]');
