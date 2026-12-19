@@ -46,7 +46,8 @@ try{
  await nav('stock');await p.getByRole('heading',{name:'Product availability'}).waitFor();
  await role('country');await nav('settings');await p.getByRole('button',{name:'User profiles'}).click();assert.equal(await p.getByRole('button',{name:'Save name'}).count(),6);
  await role('mr');await nav('accounts');await search(name);assert.match(await p.locator('.nf-list').innerText(),/No matching/);
- await p.setViewportSize({width:390,height:844});await p.screenshot({path:'/tmp/nex-phase1-mobile.png',fullPage:true});
+ await p.setViewportSize({width:320,height:690});assert(await p.evaluate(()=>document.scrollingElement.scrollWidth<=innerWidth+1));
+ await p.setViewportSize({width:390,height:844});assert.equal(await p.locator('.nf-head h1').evaluate(e=>getComputedStyle(e).color),'rgb(255, 247, 239)');await p.screenshot({path:'/tmp/nex-phase1-mobile.png',fullPage:true});
  assert(await p.evaluate(()=>document.scrollingElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
  console.log('Browser PASS: all three roles, immediate order eligibility, doctor visit, transfer, current price, stock, profile controls, mobile width.');
 }finally{await browser.close();server.close();}
