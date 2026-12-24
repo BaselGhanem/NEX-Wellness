@@ -282,7 +282,7 @@ function resetProfileForm(){
 async function logOut(){
  if(live){await cloud.signOut();location.replace(new URL('./',location.href).href);return;}
  session.set(null);
- location.replace(new URL('./',location.href).href);
+ const url=new URL('./',location.href);if(new URLSearchParams(location.search).get('demo')==='1')url.searchParams.set('demo','1');location.replace(url.href);
 }
 async function openProfiles(){
  if(live){const b=$('open-roles');b.disabled=true;try{const p=await cloud.signIn(()=>location.reload());roleSeeds=[[p.role,labelFor(p.role),'Approved account',p.person]];await enter(p.role);}catch(e){$('gate-error').hidden=false;$('gate-error').textContent=e.message;}finally{b.disabled=false;}return;}
