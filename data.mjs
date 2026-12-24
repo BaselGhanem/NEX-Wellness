@@ -221,3 +221,5 @@ export function generateDataset(names){
   }
   return consolidateTeam({products,customers,reps,rows,targets,asOf:AS_OF},names);
 }
+
+export {loadLiveDataset} from "./nex-live-data.mjs?v=1";

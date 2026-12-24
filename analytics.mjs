@@ -80,7 +80,8 @@ export function createAnalytics(data) {
   const items = new Map(data.products.map(x => [x.id,x]));
   const buyers = new Map(data.customers.map(x => [x.id,x]));
   const roles = new Map(data.roles.map(x => [x.id,x]));
-  const years = new Set(data.rows.map(x => Number(x.year)));
+  const years = new Set([...data.rows.map(x => Number(x.year)),...(data.years||[]),...(data.live?[Number(data.asOf.slice(0,4))]:[])]);
+  if(!years.size) years.add(Number(data.asOf.slice(0,4)));
   const monthsByYear = new Map();
   // Group references once; a filter interaction examines only the two comparable windows.
   for(const r of data.rows){
@@ -120,7 +121,7 @@ export function createAnalytics(data) {
     const productFilters=criteria.slice(0,3), buyerFilters=criteria.slice(3);
     const potentialBuyers = [];
     for(const customer of data.customers){
-      if(!scopeReps.has(customer.repId))continue;
+      if(!scopeReps.has(customer.repId)||data.live&&customer.id==='ONLINE')continue;
       const r=reps.get(customer.repId);
       assigned.set(r.id,(assigned.get(r.id)||0)+1);
       const values=[r.team,r.supervisor,r.id,customer.area,customer.governorate,customer.segment,customer.id];
@@ -138,7 +139,7 @@ export function createAnalytics(data) {
       available.set(r.id,(available.get(r.id)||0)+1);
     }
     for(const p of data.products){
-      if(!scopeItems.has(p.id)||!potentialBuyers.length)continue;
+      if(!scopeItems.has(p.id)||!potentialBuyers.length&&!data.live)continue;
       const values=[p.unit,p.category,p.id], labels=[classify(p.unit),p.category,p.name];
       const miss=dimensionMatcher(values,productFilters);
       if(miss===NONE) for(let i=0;i<3;i++)markFacet(DIMENSIONS[i],values[i],labels[i]);
@@ -189,7 +190,22 @@ export function createAnalytics(data) {
     const repTarget = makeMap();
     for(const t of data.targets || []){
       const m = Number(t.month), fraction = targetFraction(window,m);
-      if(!fraction||Number(t.year)!==window.year||!scopeReps.has(t.repId)||!scopeItems.has(t.productId))continue;
+      if(!fraction||Number(t.year)!==window.year||!scopeReps.has(t.repId))continue;
+      // Real monthly representative plans have no product allocation. Never invent a
+      // product-level target, or distribute it to pharmacies without approval.
+      if(data.live&&!t.productId){
+        const r=reps.get(t.repId);
+        if(!r||productFilters.some(Boolean)||criteria[DM.area]||criteria[DM.governorate]||criteria[DM.segment]||criteria[DM.customer])continue;
+        if(criteria[DM.team]&&r.team!==criteria[DM.team]||criteria[DM.supervisor]&&r.supervisor!==criteria[DM.supervisor]||criteria[DM.rep]&&r.id!==criteria[DM.rep])continue;
+        const target=fils(t.value)*fraction;
+        summary.target+=target;
+        take(groups.team,r.team,r.team).target+=target;
+        take(groups.rep,r.id,r.name).target+=target;
+        if(window.period==='MTD')for(const bucket of trends)bucket.target+=target/trends.length;
+        else if(trends[m-1])trends[m-1].target+=target;
+        continue;
+      }
+      if(!scopeItems.has(t.productId))continue;
       const p=items.get(t.productId), r=reps.get(t.repId);
       if(!p||!r || dimensionMatcher([p.unit,p.category,p.id],productFilters)!==NONE)continue;
       if(criteria[DM.team]&&r.team!==criteria[DM.team]||criteria[DM.supervisor]&&r.supervisor!==criteria[DM.supervisor]||

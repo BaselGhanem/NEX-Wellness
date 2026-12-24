@@ -1,5 +1,11 @@
 # NEX Wellness Sales Studio
 
+## Live workspace
+
+The default published site uses Firebase Google sign-in with owner-approved accounts and shared Firestore records. Production is initially empty; do not use demo data as live data. The existing fictional experience described below is isolated at `?demo=1` (localhost defaults to demo for existing tests; use `?live=1` for live mode). See [Live release and decisions](NEX-LIVE-STATUS.md) and [backup/recovery runbook](NEX-LIVE-RECOVERY.md).
+
+## Isolated demonstration
+
 An independent, interactive demo for Jordan. NEX Wellness' public five-item skincare catalog informs the product edit, imagery, typography and palette. This is not an official NEX Wellness reporting system or shop.
 
 - **Single entry:** Open workspace → select a representative or a management profile → demo password `123456` → Continue. The Remember me control is display-only; no password is stored. This browser-only selector is not authentication. No credentials, real customers, employee records, commercial prices, transactions, or private company data are in this repository.

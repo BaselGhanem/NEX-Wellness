@@ -1,6 +1,8 @@
+import {createLiveOrderDB} from './live-order-db.mjs';
 import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=7';
 const NAME='nex-wellness-internal-orders';
 export function createOrderDB(data,onRemote,seedData=data){
+ if(globalThis.NexCloud?.isLive())return createLiveOrderDB(data,onRemote);
  const sample=exampleOrders(seedData);
  const channel=typeof BroadcastChannel==='function'?new BroadcastChannel(NAME):null;
  if(channel)channel.onmessage=()=>onRemote();

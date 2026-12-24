@@ -1,4 +1,4 @@
-import {extraVisitFields,pharmacySales} from './nex-field.mjs?v=1';
+import {extraVisitFields,pharmacySales,cloudLive,readLocal,putShared,loadForPage} from './nex-field.mjs?v=1';
 const STORAGE_KEY='nex-wellness.field-visits.v1';
 const REP_ROLES=new Set(['mr','rep2','rep3','rep4','rep']);
 const TEAM_ROLES=new Set(['supervisor','country','gm','commercial-supervisor','commercial_supervisor']);
@@ -14,7 +14,7 @@ function visitSites(ctx,type,rep){
  const {team}=scope(ctx);
  if(type==='pharmacy')return (ctx.customers||[]).filter(x=>team||repId(x)===rep).sort((a,b)=>String(a.name).localeCompare(b.name,'ar'));
  const registered=(ctx.entities||[]).filter(x=>x.type===type&&(team||repId(x)===rep));
- return [...registered,...Object.entries(medicalExamples).filter(([owner])=>team||owner===rep).flatMap(([owner,items])=>items.filter(([kind])=>kind===type).map(([kind,name,area])=>({id:'visit-site-'+owner+'-'+kind,name,area})))];
+ return [...registered,...(!cloudLive()&&ctx.demoExamples!==false?Object.entries(medicalExamples):[]).filter(([owner])=>team||owner===rep).flatMap(([owner,items])=>items.filter(([kind])=>kind===type).map(([kind,name,area])=>({id:'visit-site-'+owner+'-'+kind,name,area})))];
 }
 export function demoVisitSamples(ctx,now=new Date()){
  if(!ctx.demoExamples)return [];
@@ -55,6 +55,7 @@ function scope(ctx={}){
  return {team,canLog:team||REP_ROLES.has(role)&&!!rep,rep,visitor};
 }
 export function getVisits(storage=globalThis.localStorage){
+ if(cloudLive())return readLocal(STORAGE_KEY);
  try{const value=JSON.parse(storage?.getItem(STORAGE_KEY)??'[]');return Array.isArray(value)?value.filter(v=>v&&typeof v==='object'&&typeof v.id==='string'&&typeof v.rep==='string'):[];}
  catch{return [];}
 }
@@ -68,7 +69,7 @@ export function visibleVisits(visits,ctx,filter={}){
   &&(!q||key([v.customerName,v.area,v.objective,v.notes].join(' ')).includes(q)))
  .sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));
 }
-export function saveVisit(input,ctx,{storage=globalThis.localStorage,now=new Date(),id=()=>globalThis.crypto.randomUUID()}={}){
+export function saveVisit(input,ctx,{storage=globalThis.localStorage,now=new Date(),id=()=>globalThis.crypto.randomUUID(),buildOnly=false}={}){
  const {rep,canLog,visitor,team}=scope(ctx);
  if(!canLog)throw new Error('This role cannot log visits.');
  const type=input.type||'pharmacy';
@@ -86,6 +87,8 @@ export function saveVisit(input,ctx,{storage=globalThis.localStorage,now=new Dat
  if(!visitObjectives.includes(input.objective)||!visitOutcomes.includes(input.outcome))throw new Error('Select a visit objective and outcome.');
  const visit={id:String(id()),customerId:String(customer.id),customerName:text(customer.name,240),area:text(customer.area,125),rep:visitor,visitorName:text(ctx.person,100),date,type,
   objective:input.objective,outcome:input.outcome,notes:text(input.notes,500),followUp,createdAt:now.toISOString(),...extraVisitFields(input,ctx,customer,type)};
+ if(buildOnly)return visit;
+ if(cloudLive())throw new Error('Use the secure cloud visit workflow.');
  if(!storage?.setItem)throw new Error('This browser could not save the visit.');
  try{storage.setItem(STORAGE_KEY,JSON.stringify([...getVisits(storage),visit]));}
  catch{throw new Error('This browser could not save the visit. Your entries are still in the form.');}
@@ -145,7 +148,7 @@ function listHtml(rows,ctx,filtered){
    <p>${e(row.objective)}${scope(ctx).team?` · ${e(row.visitorName||names.get(row.rep)||row.rep)}`:''}</p></div>
   <div class="nx-crm-outcome"><span data-result="${row.outcome==='Follow-up needed'?'follow-up':row.outcome==='Completed'?'completed':'other'}">${e(row.outcome)}</span>
    ${row.followUp?`<small>Follow-up: <time datetime="${e(row.followUp)}">${e(formatDate(row.followUp))}</time></small>`:''}</div>
-  ${row.notes?`<p class="nx-crm-notes" dir="auto">${e(row.notes)}</p>`:''}${row.companion?`<p class="nx-crm-notes">Joint visit · ${e(row.companion==='supervisor'?ctx.supervisorName||'Commercial Supervisor':ctx.gmName||'GM')}</p>`:''}${row.deliveredSample?`<p class="nx-crm-notes">Sample: ${e(row.deliveredSample.qty)} × ${e(row.deliveredSample.name)}</p>`:''}${row.consumption?.length?`<p class="nx-crm-notes">Consumption: ${row.consumption.map(x=>`${e(x.name)} · ${e(x.qty)}`).join(' | ')}</p>`:''}</article></li>`).join('')}</ul>`;
+  ${row.notes?`<p class="nx-crm-notes" dir="auto">${e(row.notes)}</p>`:''}${row.companion?`<p class="nx-crm-notes">Joint visit · ${e(row.companion==='supervisor'?ctx.supervisorName||'Commercial Supervisor':ctx.gmName||'GM')}</p>`:''}${row.deliveredSample?`<p class="nx-crm-notes">Sample: ${e(row.deliveredSample.qty)} × ${e(row.deliveredSample.name)}${row.sampleStockStatus==='pending'?' · Pending inventory issue':''}</p>`:''}${row.consumption?.length?`<p class="nx-crm-notes">Consumption: ${row.consumption.map(x=>`${e(x.name)} · ${e(x.qty)}`).join(' | ')}</p>`:''}</article></li>`).join('')}</ul>`;
 }
 export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
  let filter={};
@@ -198,19 +201,20 @@ export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
    form.elements.type.addEventListener('change',syncDestination);
    form.elements.customerId.addEventListener('change',syncCustom);
    form.elements.date.addEventListener('change',()=>{form.elements.followUp.min=form.elements.date.value;});
-   form.addEventListener('submit',ev=>{
+   form.addEventListener('submit',async ev=>{
     ev.preventDefault();
     const status=root.querySelector('[data-nxcrm-message]');
-    status.hidden=true;
+    status.hidden=true;const button=ev.submitter;if(button?.disabled)return;if(button)button.disabled=true;
     try{
-     saveVisit(Object.fromEntries(new FormData(form)),getContext(),{storage});
+     const visit=saveVisit(Object.fromEntries(new FormData(form)),getContext(),{storage,buildOnly:cloudLive()});
+     if(cloudLive()){const id=globalThis.NexCloud.identity();await putShared(STORAGE_KEY,{...visit,repId:visit.rep,ownerUid:id.uid,...(visit.deliveredSample?{sampleStockStatus:'pending'}:{})});}
      form.reset();syncDestination();form.elements.followUp.min=form.elements.date.value;
      filter={};filterForm.reset();renderList();show(false);
      root.querySelector('[data-nxcrm-announcement]').textContent='Visit saved.';
-    }catch(error){status.hidden=false;status.textContent=error.message;}
+    }catch(error){status.hidden=false;status.textContent=error.message;}finally{if(button)button.disabled=false;}
    });
   }
   renderList();
  }
- render();return {render};
+ loadForPage(root,[STORAGE_KEY],render);return {render};
 }
