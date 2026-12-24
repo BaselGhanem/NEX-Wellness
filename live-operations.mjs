@@ -6,6 +6,45 @@ const opt=(value,title)=>'<option value="'+esc(value)+'">'+esc(title)+'</option>
 const input=(name,type='text',extra='')=>'<input name="'+name+'" type="'+type+'" '+extra+'>';
 const form=(kind,title,body)=>'<section class="nw-paper"><h2>'+esc(title)+'</h2><form data-live-op="'+kind+'" class="nf-grid">'+body+'<button class="button primary" type="submit">Save</button></form></section>';
 const total=(a,k)=>a.reduce((n,x)=>n+Number(x[k]||0),0);
+const summaryStatuses=new Set(['approved','delivered','posted']);
+const date=v=>{try{return v&&Number.isFinite(Date.parse(v))?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'Asia/Amman'}).format(new Date(v)):'';}catch{return ''; }};
+export function internalOrderSummary(o,data){
+ if(!summaryStatuses.has(o?.status))throw Error('Only approved, delivered or invoiced orders have an internal summary.');
+ const customer=o.source?o.recipient:(data.customers||[]).find(c=>c.id===o.customerId)?.name||o.customerId;
+ const products=new Map((data.products||[]).map(p=>[p.id,p.name]));
+ const stage={approved:'Approved · stock reserved',delivered:'Delivered · awaiting invoice',posted:'Invoice recorded'}[o.status];
+ const row=(key,value)=>value?'<div><small>'+esc(key)+'</small><strong>'+esc(value)+'</strong></div>':'';
+ const lines=o.lines||[],ordered=lines.reduce((n,x)=>n+x.qty,0),bonus=lines.reduce((n,x)=>n+(x.bonus||0),0);
+ const returned=(o.returned||[]).reduce((a,r)=>{const x=a.get(r.productId)||[0,0];a.set(r.productId,[x[0]+r.qty,x[1]+r.bonus]);return a;},new Map());
+ return '<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEX · Internal order summary</title><style>@page{size:A4;margin:16mm}*{box-sizing:border-box}body{font:15px system-ui,sans-serif;color:#242128;max-width:850px;margin:28px auto;padding:20px}.brand{color:#9e3150;font-size:19px;letter-spacing:2px;font-weight:800}h1{font-size:28px;margin:10px 0 4px}p.notice{border-left:4px solid #9e3150;background:#fff4f5;padding:10px;font-size:13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:24px 0}.grid div{border-bottom:1px solid #ddd;padding:8px;overflow-wrap:anywhere}.grid small{display:block;color:#685d65}strong{display:block}table{border-collapse:collapse;width:100%;font-size:13px}thead{background:#f1e7eb}th,td{padding:9px;text-align:left;border-bottom:1px solid #ddd;overflow-wrap:anywhere}tfoot{font-weight:bold}button{padding:10px 20px;background:#9e3150;color:white;border:0;border-radius:8px;cursor:pointer}@media print{body{margin:0;padding:0}button{display:none}tr{break-inside:avoid}thead{display:table-header-group}}@media(max-width:600px){.grid{grid-template-columns:1fr}body{padding:10px}td,th{padding:6px}}</style><body><div class="brand">NEX WELLNESS</div><h1>Internal order summary</h1><p class="notice"><b>Internal record only — not a statutory tax invoice, e-invoice, or proof of payment.</b> Values are the quantities and agreed prices on the original order; returns are displayed separately.</p><button type="button" onclick="window.print()">Print / Save as PDF</button><div class="grid">'+row('Order reference',o.id)+row('Status',stage)+row('Customer',customer)+row('Customer ID',o.customerId)+row('Channel',o.source||'Trade')+row('External order reference',o.reference)+row('Approved date',date(o.approvedAt))+row('Delivered date',date(o.deliveredAt))+row('Invoice date',o.postedDate)+row('Issued invoice reference',o.invoiceRef)+row('Payment terms',o.payment)+row('Cheque due',o.payment==='cheque'?o.chequeDate:'')+'</div><table><thead><tr><th>Product</th><th>Paid qty</th><th>Bonus</th><th>Returned (paid + bonus)</th><th>Unit JOD</th><th>Line JOD</th></tr></thead><tbody>'+lines.map(l=>'<tr><td>'+esc(products.get(l.productId)||l.productId)+'</td><td>'+esc(l.qty)+'</td><td>'+esc(l.bonus||0)+'</td><td>'+esc((returned.get(l.productId)||[0,0]).join(' + '))+'</td><td>'+esc(money(l.priceFils))+'</td><td>'+esc(money(l.qty*l.priceFils))+'</td></tr>').join('')+'</tbody><tfoot><tr><td>Original order total</td><td>'+ordered+'</td><td>'+bonus+'</td><td></td><td></td><td>'+money(lines.reduce((n,l)=>n+l.qty*l.priceFils,0))+'</td></tr></tfoot></table><p>Internal use. No payment or fiscal document is issued by printing this page.</p></body></html>';
+}
+const download=(blob,name,preview=false)=>{
+ const uri=URL.createObjectURL(blob),a=document.createElement('a');a.href=uri;
+ if(preview){a.target='_blank';a.rel='noopener noreferrer';}else a.download=name;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(uri),120000);
+};
+export function printInternalOrderSummary(order,data){download(new Blob([internalOrderSummary(order,data)],{type:'text/html;charset=utf-8'}),'NEX-order-summary.html',true);}
+export function csvTable(headers,records){
+ const cell=v=>{
+  if(typeof v==='number')return Number.isFinite(v)?String(v):'';
+  let t=String(v??'');if(/^\s*[=+@-]/.test(t)||/^[\t\r\n]/.test(t))t="'"+t;
+  return '"'+t.replaceAll('"','""')+'"';
+ };
+ return '\ufeff'+[headers,...records].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+}
+export function operationalCSV(kind,rows){
+ const toJod=n=>Number(n||0)/1000;
+ if(kind==='batches')return csvTable(['Product ID','Lot','Expiry','Remaining units','Unit cost JOD','Lot value JOD'],rows.stocks.flatMap(s=>s.batches.map(b=>[s.productId,b.lot,b.expiry,b.qty,toJod(b.costFils),toJod(b.qty*b.costFils)])));
+ if(kind==='stock'){
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  return csvTable(['Product ID','On hand units','Unexpired units','Reserved units','Unreserved unexpired units','Book inventory value JOD'],rows.stocks.map(s=>{const onHand=s.batches.reduce((n,b)=>n+b.qty,0),unexpired=s.batches.filter(b=>b.expiry>=today).reduce((n,b)=>n+b.qty,0);return [s.productId,onHand,unexpired,s.reserved,Math.max(0,unexpired-s.reserved),toJod(s.batches.reduce((n,b)=>n+b.qty*b.costFils,0))]}));
+ }
+ if(kind==='inventory')return csvTable(['Time','SKU','Movement','Units','Lot','Order / visit reference','Recorded cost JOD','Note'],rows.ledger.map(r=>[r.at,r.productId,r.kind,r.units??0,r.lot,r.ref,r.costFils==null?'':toJod(r.costFils),r.note]));
+ if(kind==='finance')return csvTable(['Time','Type','Order','Visit','Amount JOD','Cost JOD','Method','Reference','Note'],rows.finance.map(r=>[r.at,r.kind,r.orderId,r.visitId,toJod(r.amountFils),r.costFils==null?'':toJod(r.costFils),r.method,r.reference,r.note]));
+ if(kind==='accounts')return csvTable(['Order','Invoice reference','Original value JOD','Returns JOD','Collected JOD','Refund JOD','Pending cheques JOD','Balance JOD','Cost JOD','Returned cost JOD'],rows.accounts.map(a=>[a.orderId,a.invoiceRef,toJod(a.receivableFils),toJod(a.returnedFils),toJod(a.paidFils),toJod(a.refundFils),toJod(a.chequePendingFils),toJod(a.receivableFils-a.returnedFils-a.paidFils+a.refundFils),toJod(a.cogsFils),toJod(a.returnedCostFils)]));
+ throw Error('Unknown export.');
+}
+
 export function mountLiveOperations(host,{data,stockCommand,financeCommand,orderCommand,reload}){
  const cloud=globalThis.NexCloud;if(!cloud?.isLive()||cloud.identity()?.role!=='country'||!host)return;
  const productOptions=()=>data.products.map(p=>opt(p.id,p.name)).join('');
@@ -20,7 +59,7 @@ export function mountLiveOperations(host,{data,stockCommand,financeCommand,order
  function draw(){
   if(!node.isConnected)return;
   const stock=active==='warehouse',accountOptions=()=>rows.accounts.map(a=>opt(a.orderId,a.orderId+' / '+a.invoiceRef)).join('');
-  let body='';
+  let body=stock?'<div class="nf-tabs"><button type="button" class="button ghost" data-op-export="stock">Export stock balances CSV</button><button type="button" class="button ghost" data-op-export="batches">Export batches CSV</button><button type="button" class="button ghost" data-op-export="inventory">Export inventory ledger CSV</button></div>':'<div class="nf-tabs"><button type="button" class="button ghost" data-op-export="finance">Export finance ledger CSV</button><button type="button" class="button ghost" data-op-export="accounts">Export invoice balances CSV</button></div>';
   if(stock){
    body+=form('stock','Receive or count a batch',field('Movement','<select name="type">'+opt('opening','Opening inventory')+opt('receipt','Receipt')+opt('count','Count correction')+'</select>')+
      field('Product','<select name="productId" required>'+productOptions()+'</select>')+field('Batch / lot',input('lot','text','required maxlength="120"'))+field('Expiry',input('expiry','date','required'))+field('Quantity',input('qty','number','required min="0" step="1"'))+field('Actual unit cost (JOD)',input('cost','number','required min="0" step=".001"'))+field('Document / adjustment reason',input('reason','text','maxlength="240"')));
@@ -35,13 +74,20 @@ export function mountLiveOperations(host,{data,stockCommand,financeCommand,order
    body+=form('expense','Record operating expense',field('Amount JOD',input('amount','number','required min=".001" step=".001"'))+field('Expense description',input('note','text','required maxlength="240"')));
    body+='<section class="nw-paper"><h2>Invoice balances</h2><div class="nw-line-scroll"><table><thead><tr><th>Invoice</th><th>Billed</th><th>Returns</th><th>Collected net</th><th>Pending cheques</th><th>Balance / credit</th></tr></thead><tbody>'+rows.accounts.map(a=>'<tr><td>'+esc(a.invoiceRef)+'</td><td>'+money(a.receivableFils)+'</td><td>'+money(a.returnedFils)+'</td><td>'+money(a.paidFils-a.refundFils)+'</td><td>'+money(a.chequePendingFils)+'</td><td>'+money(a.receivableFils-a.returnedFils-a.paidFils+a.refundFils)+'</td></tr>').join('')+'</tbody></table></div></section>';
    body+='<section class="nw-paper"><h2>Cheque register</h2><p>To clear or bounce a cheque, use its exact invoice, reference and amount in the movement form.</p><div class="nw-line-scroll"><table><thead><tr><th>Invoice</th><th>Reference</th><th>Due</th><th>Amount</th><th>Status</th></tr></thead><tbody>'+rows.accounts.flatMap(a=>(a.cheques||[]).map(c=>'<tr><td>'+esc(a.invoiceRef)+'</td><td>'+esc(c.reference)+'</td><td>'+esc(c.dueDate)+'</td><td>'+money(c.amountFils)+'</td><td>'+esc(c.status)+'</td></tr>')).join('')+'</tbody></table></div></section>';
+   body+='<section class="nw-paper"><h2>Internal order summaries</h2><p>Approved, delivered and invoiced orders. Internal documents, not statutory invoices.</p><div class="nw-line-scroll"><table><thead><tr><th>Order</th><th>Status</th><th>Reference</th><th>Document</th></tr></thead><tbody>'+rows.orders.filter(o=>summaryStatuses.has(o.status)).map(o=>'<tr><td>'+esc(o.id)+'</td><td>'+esc(o.status)+'</td><td>'+esc(o.invoiceRef||o.reference||'')+'</td><td><button type="button" class="button ghost" data-op-print="'+esc(o.id)+'">Print summary</button></td></tr>').join('')+'</tbody></table></div></section>';
    const returnOptions=rows.orders.filter(o=>o.status==='posted').flatMap(o=>(rows.private.find(x=>x.orderId===o.id)?.allocations||[]).map(a=>opt(JSON.stringify([o.id,o.version,a.productId,a.batchId]),o.invoiceRef+' / '+a.productId+' / '+a.lot+' ('+a.qty+' issued)'))).join('');
    body+=form('return','Return against original invoice',field('Issued batch','<select name="source" required>'+returnOptions+'</select>')+field('Paid units',input('qty','number','required min="0" step="1" value="0"'))+field('Bonus units',input('bonus','number','required min="0" step="1" value="0"'))+field('Disposition','<select name="disposition">'+opt('resalable','Resalable stock')+opt('damaged','Damaged / no restock')+'</select>')+field('Reason',input('reason','text','required maxlength="240"')));
    body+='<section class="nw-paper"><h2>Financial movements</h2><div class="nw-line-scroll"><table><thead><tr><th>Date</th><th>Kind</th><th>Order</th><th>Amount</th><th>Reference</th></tr></thead><tbody>'+rows.finance.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,100).map(r=>'<tr><td>'+esc(r.at.slice(0,10))+'</td><td>'+esc(r.kind)+'</td><td>'+esc(r.orderId||'')+'</td><td>'+money(r.amountFils)+'</td><td>'+esc(r.reference||r.note||'')+'</td></tr>').join('')+'</tbody></table></div><p>Internal operational result, not statutory accounts or e-invoicing.</p></section>';
   }
   node.innerHTML='<div class="nf-tabs"><button type="button" class="button '+(stock?'primary':'ghost')+'" data-op-tab="warehouse">Warehouse ledger</button><button type="button" class="button '+(!stock?'primary':'ghost')+'" data-op-tab="finance">Finance & returns</button></div><p role="status">'+esc(flash)+'</p>'+body;
  }
- node.addEventListener('click',e=>{const b=e.target.closest('[data-op-tab]');if(b&&!busy){active=b.dataset.opTab;draw();}});
+ node.addEventListener('click',e=>{
+  if(busy||cloud.identity()?.role!=='country')return;
+  const b=e.target.closest('[data-op-tab],[data-op-export],[data-op-print]');if(!b)return;
+  if(b.dataset.opTab){active=b.dataset.opTab;draw();}
+  if(b.dataset.opExport){const kind=b.dataset.opExport;download(new Blob([operationalCSV(kind,rows)],{type:'text/csv;charset=utf-8'}),'NEX-'+kind+'-'+new Date().toISOString().slice(0,10)+'.csv');}
+  if(b.dataset.opPrint){const o=rows.orders.find(x=>x.id===b.dataset.opPrint);if(o)printInternalOrderSummary(o,data);}
+ });
  node.addEventListener('submit',async e=>{
   const f=e.target,k=f.dataset.liveOp;if(!k)return;e.preventDefault();if(busy)return;busy=true;flash='';
   const b=f.querySelector('button[type=submit]');b.disabled=true;
