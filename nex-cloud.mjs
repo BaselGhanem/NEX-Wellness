@@ -65,10 +65,10 @@ const mapped=s=>({...s.data(),id:s.id});
 export async function list(c,opts){const snap=await sdk.getDocsFromServer(queryFor(c,opts));return snap.docs.map(mapped);}
 export async function get(c,id){const s=await sdk.getDocFromServer(ref(c,id));return s.exists()?mapped(s):null;}
 const clean=o=>JSON.parse(JSON.stringify(o));
+export async function create(c,id,record){return transaction(async tx=>{if(await tx.get(c,id))throw Error('Record already exists; no overwrite.');tx.put(c,id,record);return {...clean(record),id};});}
 export async function put(c,id,record){const r=clean(record);await sdk.setDoc(ref(c,id),r);return {...r,id};}
 export function watch(c,callback,opts={}){return sdk.onSnapshot(queryFor(c,opts),s=>{if(!s.metadata.fromCache)callback(s.docs.map(mapped));},err=>opts.onError?.(err));}
 export async function transaction(fn){must();return sdk.runTransaction(db,async t=>fn({get:async(c,id)=>{const s=await t.get(ref(c,id));return s.exists()?mapped(s):null;},put:(c,id,data)=>t.set(ref(c,id),clean(data)),create:(c,id,data)=>t.set(ref(c,id),clean(data))}));}
-export async function create(c,id,record){return transaction(async tx=>{if(await tx.get(c,id))throw Error('Record already exists; reload and validate before saving.');tx.put(c,id,record);return {...record,id};});}
 export const cloud={isLive,initialize,signIn,signOut,identity,list,get,put,create,watch,transaction};
 if(typeof globalThis!=='undefined')globalThis.NexCloud=cloud;
 async function saveUserAccess(record) {
