@@ -2,7 +2,7 @@ export const isLive=()=>new URLSearchParams(location.search).get('demo')!=='1'&&
 const OWNER='baselghanem21@gmail.com',roles=['mr','rep2','rep3','rep4','supervisor','country'];
 const scopedRep=new Set(['entities','sales','targets','forecasts','visits','gifts','orders']);
 const scopedHR=new Set(['leaves','payroll','leaveBalances']);
-let auth, db, sdk, user, profile, monitor, startup;
+let auth, db, sdk, user, profile, monitor, authMonitor, startup, generation=0;
 const emailOf=u=>(u?.email||'').trim().toLowerCase();
 const validateId=x=>typeof x==='string'&&x.length>0&&x.length<200&&!x.includes('/');
 const valid=(u,d)=>u?.emailVerified&&d?.active===true&&d.email===emailOf(u)&&roles.includes(d.role)&&typeof d.person==='string'&&(d.role==='country'||d.role==='supervisor'||typeof d.repId==='string'&&d.repId.length>0);
@@ -14,8 +14,11 @@ export async function initialize(){
   if(cfg.projectId!=='nex-wellness-48243'||!cfg.apiKey)throw Error('Live Firebase is not configured.');
   const base='https://www.gstatic.com/firebasejs/11.10.0/';
   const [app,a,f]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
-  const x=app.initializeApp(cfg);auth=a.getAuth(x);db=f.initializeFirestore(x,{localCache:f.memoryLocalCache()});sdk={...a,...f};
-  await a.setPersistence(auth,a.inMemoryPersistence);
+  const x=app.initializeApp(cfg);
+  // Auth token may survive reloads of this tab. Business data remains memory-only.
+  auth=a.initializeAuth(x,{persistence:[a.browserSessionPersistence,a.inMemoryPersistence],popupRedirectResolver:a.browserPopupRedirectResolver});
+  db=f.initializeFirestore(x,{localCache:f.memoryLocalCache()});sdk={...a,...f};
+  await auth.authStateReady();
   return true;
  })().catch(e=>{startup=null;throw e});
  return startup;
@@ -23,6 +26,8 @@ export async function initialize(){
 export function identity(){return profile?Object.freeze({...profile}):null}
 async function resolveIdentity(u){
  if(!u||!u.emailVerified)throw Error('Your Google email has not been verified.');
+ const token=await sdk.getIdTokenResult(u,true);
+ if(token.signInProvider!=='google.com'||token.claims.email_verified!==true||String(token.claims.email||'').toLowerCase()!==emailOf(u))throw Error('Verified Google sign-in is required.');
  const email=emailOf(u);
  let d;
  if(email===OWNER)d={active:true,email,person:u.displayName||'Owner',role:'country',repId:''};
@@ -30,25 +35,37 @@ async function resolveIdentity(u){
  if(!valid(u,d))throw Error('This account is not authorized. Ask the administrator for access.');
  if(email!==OWNER){
   if(d.uid&&d.uid!==u.uid)throw Error('This verified email is already bound to a different account.');
-  if(!d.uid)await sdk.updateDoc(sdk.doc(db,'users',email),{uid:u.uid});
+  if(!d.uid){await sdk.updateDoc(sdk.doc(db,'users',email),{uid:u.uid});d={...d,uid:u.uid};}
  }
- user=u;profile={email,uid:u.uid,role:d.role,rep:d.repId||'',repId:d.repId||'',person:d.person};
- return identity();
+ return {email,uid:u.uid,role:d.role,rep:d.repId||'',repId:d.repId||'',person:d.person};
+}
+function stopMonitors(){monitor?.();monitor=null;authMonitor?.();authMonitor=null;}
+async function activate(u,onRevoked){
+ const g=++generation;stopMonitors();profile=null;user=null;
+ const p=await resolveIdentity(u);
+ if(g!==generation||auth.currentUser?.uid!==u.uid)throw Error('The sign-in session changed. Please sign in again.');
+ user=u;profile=p;
+ let revoking=false;
+ const revoke=async()=>{if(revoking||generation!==g)return;revoking=true;try{await signOut();}finally{onRevoked();}};
+ authMonitor=sdk.onIdTokenChanged(auth,current=>{if(!current||current.uid!==p.uid||!current.emailVerified||emailOf(current)!==p.email)void revoke();},()=>void revoke());
+ if(p.email!==OWNER)monitor=sdk.onSnapshot(sdk.doc(db,'users',p.email),s=>{
+  if(s.metadata.fromCache)return;
+  const d=s.data();if(!valid(u,d)||d.uid!==u.uid||d.role!==p.role||d.repId!==p.repId)void revoke();
+ },()=>void revoke());
+ return p;
+}
+export async function resume(onRevoked=()=>location.reload()){
+ if(!await initialize())return null;
+ const current=auth.currentUser;if(!current)return null;
+ try{return await activate(current,onRevoked);}catch(e){await signOut();throw e;}
 }
 export async function signIn(onRevoked=()=>location.reload()){
- await initialize();
+ if(!await initialize())throw Error('Sign in is available only in NEX Live.');
  const provider=new sdk.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
  const credential=await sdk.signInWithPopup(auth,provider);
- try{
-  await resolveIdentity(credential.user);
-  monitor?.();
-  if(profile.email!==OWNER)monitor=sdk.onSnapshot(sdk.doc(db,'users',profile.email),async s=>{
-   if(!valid(user,s.data())||s.data().role!==profile.role||s.data().repId!==profile.repId){await signOut();onRevoked();}
-  },async()=>{await signOut();onRevoked();});
-  return identity();
- }catch(e){await signOut();throw e}
+ try{return await activate(credential.user,onRevoked);}catch(e){await signOut();throw e;}
 }
-export async function signOut(){monitor?.();monitor=null;profile=null;user=null;if(auth)await sdk.signOut(auth);}
+export async function signOut(){++generation;stopMonitors();profile=null;user=null;if(auth)await sdk.signOut(auth);}
 function must(){if(!profile||auth?.currentUser?.uid!==profile.uid)throw Error('Sign in to NEX Live first.');}
 function ref(c,id){must();if(!validateId(c)||!validateId(id))throw Error('Invalid collection or record ID');return sdk.doc(db,c,id)}
 function queryFor(c,opts={}){
@@ -63,13 +80,15 @@ function queryFor(c,opts={}){
 }
 const mapped=s=>({...s.data(),id:s.id});
 export async function list(c,opts){const snap=await sdk.getDocsFromServer(queryFor(c,opts));return snap.docs.map(mapped);}
+const backupCollections=new Set(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','orders','inventory','leaveBalances','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','audit']);
+export async function backupList(c){must();if(profile.email!==OWNER||profile.role!=='country'||!backupCollections.has(c))throw Error('Owner backup access required.');const snap=await sdk.getDocsFromServer(queryFor(c));return snap.docs.map(s=>({id:s.id,data:s.data()}));}
 export async function get(c,id){const s=await sdk.getDocFromServer(ref(c,id));return s.exists()?mapped(s):null;}
 const clean=o=>JSON.parse(JSON.stringify(o));
 export async function create(c,id,record){return transaction(async tx=>{if(await tx.get(c,id))throw Error('Record already exists; no overwrite.');tx.put(c,id,record);return {...clean(record),id};});}
 export async function put(c,id,record){const r=clean(record);await sdk.setDoc(ref(c,id),r);return {...r,id};}
 export function watch(c,callback,opts={}){return sdk.onSnapshot(queryFor(c,opts),s=>{if(!s.metadata.fromCache)callback(s.docs.map(mapped));},err=>opts.onError?.(err));}
 export async function transaction(fn){must();return sdk.runTransaction(db,async t=>fn({get:async(c,id)=>{const s=await t.get(ref(c,id));return s.exists()?mapped(s):null;},put:(c,id,data)=>t.set(ref(c,id),clean(data)),create:(c,id,data)=>t.set(ref(c,id),clean(data))}));}
-export const cloud={isLive,initialize,signIn,signOut,identity,list,get,put,create,watch,transaction};
+export const cloud={isLive,initialize,resume,signIn,signOut,identity,list,backupList,get,put,create,watch,transaction};
 if(typeof globalThis!=='undefined')globalThis.NexCloud=cloud;
 async function saveUserAccess(record) {
  const {email,repId}=record;
