@@ -46,12 +46,13 @@ const getLedger=()=>{
  }catch{return {}}
 };
 export function createNotifications({data,dialog,trigger,badge,summary,list,markAll,openOrder,extraNotices=()=>[]}){
- let role='',items=[],ledger=getLedger();
+ const isLive=!!globalThis.NexCloud?.isLive?.();
+ let role='',items=[],ledger=isLive?{}:getLedger();
  const readKeys=()=>new Set(Array.isArray(ledger[role])?ledger[role]:[]);
  function mark(itemsToRead){
    const union=new Set([...readKeys(),...itemsToRead.map(item=>item.key)]);
    ledger[role]=[...union].slice(-500);
-   try{localStorage.setItem(KEY,JSON.stringify(ledger))}catch{}
+   if(!isLive)try{localStorage.setItem(KEY,JSON.stringify(ledger))}catch{}
  }
  function render(){
   const read=readKeys(),fresh=items.filter(x=>!read.has(x.key)).length;
@@ -85,6 +86,6 @@ export function createNotifications({data,dialog,trigger,badge,summary,list,mark
   const item=items.find(x=>x.key===button.dataset.noticeKey);if(!item)return;
   mark([item]);dialog.close();render();openOrder(item.id,role,item.section);
  });
- window.addEventListener('storage',e=>{if(e.key===KEY||e.key===null){ledger=getLedger();render()}});
+ window.addEventListener('storage',e=>{if(!isLive&&(e.key===KEY||e.key===null)){ledger=getLedger();render()}});
  return {sync(state,nextRole){if(role!==nextRole&&dialog.open)dialog.close();role=nextRole;items=[...extraNotices(role),...orderNotifications(state,data,role)];render()}};
 }
