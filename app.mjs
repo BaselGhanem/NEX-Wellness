@@ -1,5 +1,5 @@
-import {mountBackup} from './nex-backup.mjs?v=1';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=1';
+import {mountBackup} from './nex-backup.mjs?v=2';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2';
 import {loadLiveDataset,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=1';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
@@ -10,7 +10,7 @@ import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex4';
 import {createOrderDB} from './order-db.mjs?v=7';
 import {orderRows,orderVisible} from './order-model.mjs?v=7';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=11';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=12';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
@@ -1004,7 +1004,7 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch
 const requested=new URLSearchParams(location.search).get('role');
 if(!live&&roleSeeds.some(x=>x[0]===requested))role=requested;
 selectedRole=role;
-if(!live){syncFoundationProfiles();rolesView();document.querySelector('.nx-launch-edition span').textContent='DEMO • FICTIONAL DATA';}else{document.querySelector('.nx-launch-edition span').textContent='LIVE • SECURE WORKSPACE';$('open-roles').textContent='Sign in with Google';$('roles-dialog').hidden=true;$('open-release-notes').hidden=true;document.documentElement.dataset.mode='live';cloud.initialize().catch(e=>{ $('gate-error').hidden=false;$('gate-error').textContent='Unable to connect to Firebase. '+e.message;});}installVisibility();$('open-roles').disabled=false;
+if(!live){syncFoundationProfiles();rolesView();document.querySelector('.nx-launch-edition span').textContent='DEMO • FICTIONAL DATA';}else{document.querySelector('.nx-launch-edition span').textContent='LIVE • SECURE WORKSPACE';$('open-roles').textContent='Sign in with Google';$('roles-dialog').hidden=true;$('open-release-notes').hidden=true;document.documentElement.dataset.mode='live';const button=$('open-roles');button.disabled=true;cloud.resume(()=>location.reload()).then(async p=>{if(p){roleSeeds=[[p.role,labelFor(p.role),'Approved account',p.person]];await enter(p.role,false);}}).catch(e=>{ $('gate-error').hidden=false;$('gate-error').textContent='Unable to restore your verified session. '+e.message;}).finally(()=>{button.disabled=false;});}installVisibility();if(!live)$('open-roles').disabled=false;
 const existing=session.get();if(roleSeeds.some(x=>x[0]===existing)&&requested===existing)void enter(existing,false);
 
 $('hero-product-image').addEventListener('error',e=>e.target.closest('.nex-hero-media').classList.add('media-unavailable'));

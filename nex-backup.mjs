@@ -1,7 +1,7 @@
 // NEX owner-only, read-only backups. Never writes to Firestore.
 const OWNER='baselghanem21@gmail.com';
 const PROJECT='nex-wellness-48243';
-const FORMAT='nex-live-recovery-v1';
+const FORMAT='nex-live-recovery-v2';
 export const COLLECTIONS=Object.freeze(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','leaveBalances','orders','inventory','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','audit']);
 const LIMIT=16000000;
 const fail=m=>{throw Error(m)};
@@ -32,14 +32,14 @@ function validRows(c,rows){
  const ids=new Set();
  for(const row of rows){
   if(!isObject(row)||typeof row.id!=='string'||!row.id||row.id.includes('/')||row.id.length>200||ids.has(row.id))fail('Invalid or duplicate document ID: '+c);
-  ids.add(row.id);schema(row);
+  ids.add(row.id);if(Object.keys(row).sort().join(',')!=='data,id'||!isObject(row.data))fail('Invalid raw document envelope.');if(Object.hasOwn(row.data,'id')&&row.data.id!==row.id)fail('Document ID field mismatch: '+c);schema(row.data);
  }
  return rows.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
 }
 async function readAll(cloud){
  auth(cloud);
  const out={};
- for(const c of COLLECTIONS){auth(cloud);out[c]=validRows(c,await cloud.list(c));}
+ for(const c of COLLECTIONS){auth(cloud);out[c]=validRows(c,await cloud.backupList(c));}
  auth(cloud);
  return out;
 }

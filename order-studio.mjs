@@ -1,5 +1,5 @@
 import {productionStages} from './live-orders.mjs';
-import {mountLiveOperations} from './live-operations.mjs';
+import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2';
 import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=7';
 import {isRep} from './team.mjs?v=2';
 import {catalog} from './brand.mjs?v=1';
@@ -67,7 +67,8 @@ export function buildOrderStudio({data,host,read,save,showSale}){
     ${state?.live&&sessionRole==='country'&&o.status==='approved'?'<div class="nw-actions">'+button('decide','Confirm delivery','primary','deliver')+'<input id="nw-reason" aria-label="Cancellation reason" placeholder="Cancellation reason">'+button('decide','Cancel reservation','ghost','reject')+'</div>':''}
     ${state?.live&&sessionRole==='country'&&o.status==='delivered'?'<label for="nw-invoice">Issued invoice reference</label><input id="nw-invoice" maxlength="80">'+button('decide','Record issued invoice','primary','post'):''}
     ${o.status==='posted'?'<p>These lines are included exactly once in the sales dashboard on '+esc(o.postedDate)+'.</p>'+((isRep(sessionRole)||['supervisor','country'].includes(sessionRole))?button('sales','View this order in sales','primary'):''):''}
-    ${o.status==='rejected'?'<p>No sales movement was recorded.</p>':''}</div>
+    ${o.status==='rejected'?'<p>No sales movement was recorded.</p>':''}
+    ${state?.live&&['approved','delivered','posted'].includes(o.status)?button('print','Print internal summary','ghost'):''}</div>
     <details class="nw-history" open><summary>Audit trail <span>${o.history.length} events</span></summary><ol>${o.history.slice().reverse().map(a=>`<li><div><strong>${esc(a.action)}</strong><span>${esc(person(a.role))} · ${esc(label(a.to))}</span>${a.note?'<p>'+esc(a.note)+'</p>':''}</div><time datetime="${esc(a.at)}">${esc(dateTime(a.at))}</time></li>`).join('')}</ol></details></section>`;
  }
  function choices(){
@@ -152,6 +153,9 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   if(action==='edit'&&isRep(sessionRole)&&current()?.status==='draft'){edit(current());return}
   if(action==='choose'){form.customerId=v;form.lookup='';draw();host.querySelector('.nw-chosen')?.scrollIntoView({block:'nearest'});return}
   if(action==='sales'&&current()?.status==='posted'&&(isRep(sessionRole)||['supervisor','country'].includes(sessionRole))){showSale(current());return}
+  if(action==='print'&&state?.live&&current()&&['approved','delivered','posted'].includes(current().status)){
+    printInternalOrderSummary(current(),data);return;
+  }
   if(action==='save'||action==='decide')void submit(action,b);
  });
  host.addEventListener('input',e=>{
