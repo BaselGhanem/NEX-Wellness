@@ -4,7 +4,7 @@ export const stages=[
  ['commercial','GM review','GM · Commercial & Finance'],
  ['posted','Posted to sales','Sales dashboard']
 ];
-export const label=status=>status==='rejected'?'Rejected':stages.find(x=>x[0]===status)?.[1]||status;
+export const label=status=>status==='approved'?'Approved · reserved':status==='delivered'?'Delivered · awaiting invoice':status==='rejected'?'Rejected':stages.find(x=>x[0]===status)?.[1]||status;
 export const person=role=>stages.find(x=>x[0]===role)?.[2]||(['desk','finance'].includes(role)?'Legacy finance review':role);
 export const orderTotal=o=>o.lines.reduce((sum,l)=>sum+l.qty*l.priceFils,0);
 export const DEMO_DATE='2026-12-15';
@@ -13,6 +13,7 @@ const stageIndex=status=>stages.findIndex(x=>x[0]===status);
 function fail(msg){throw new Error(msg)}
 const stockBase=[220,180,260,140,200,96,160,125];
 export function stockRows(state,data,{excludeId}={}){
+ if(state?.live)return data.products.map(p=>{const x=state.stock?.[p.id]||{};const order=state.orders.find(o=>o.id===excludeId&&o.status==='approved');const released=order?.lines.find(l=>l.productId===p.id);return {id:p.id,name:p.name,onHand:x.onHand||0,reserved:x.reserved||0,available:(x.available||0)+(released?released.qty+released.bonus:0),opening:0,issued:0};});
  const open=new Map(), sold=new Map();
  for(const o of state?.orders||[]){
   if(o.id===excludeId)continue;
@@ -101,6 +102,7 @@ export function applyOrder(state,cmd,data,timestamp=new Date().toISOString()){
  orders[i]=order;return {state:{orders,next},order};
 }
 export function orderRows(state){
+ if(state?.live)return []; // Production sales records are authoritative in Firestore.
  return state.orders.filter(o=>o.status==='posted'&&!o.source).flatMap(o=>o.lines.map(l=>({
   orderRef:o.id,date:o.postedDate,year:Number(o.postedDate.slice(0,4)),customerId:o.customerId,productId:l.productId,repId:o.repId,
   units:l.qty,bonus:l.bonus||0,value:l.qty*l.priceFils/1000
