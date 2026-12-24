@@ -18,3 +18,8 @@
 2. Enter approved SKUs, trade prices, opening lots, expiry and costs; assign actual customers, physicians, warehouses and health centers to their real representative.
 3. Import/validate source history and targets; reconcile invoice totals and stock with company-approved records. Set actual leave balances, payroll and commission policies.
 4. Pilot order and inventory flows using a planned test environment, then review security, role and reporting acceptance with Batool/accounting. Use operational fiscal references until any official integrations are approved separately.
+
+## Verified release evidence
+- 35 model tests passed after integration. Official Firestore emulator: six security-rule test groups passed and two end-to-end order transaction groups passed, including concurrent reservation, invoice deduplication, five-SKU social channel order, receipt/dispatch, returns, exact cheque reference settlement and sample issue.
+- Published rules were reloaded and compared with the tested SHA-256 `ee2604db91598dac6e2a48fdbe16c62130a11fc34d1a04bf89c110048b3b2726`.
+- Headless local browser passed the existing three phase/role/release-note suites and empty Live fixtures for GM, supervisor and representative, with no production records. CSV UTF-8 and JSON master/history import with dry-run; no native Excel workbook import. Sample stock is issued through a GM transaction and cost ledger, not recorded as a sale.
