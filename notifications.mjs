@@ -14,12 +14,12 @@ export function orderNotifications(state,data,role){
   if(!orderVisible(role,order,data))continue;
   const last=order.history?.at(-1);
   let words, action=false;
-  if(stage!=='draft'&&order.status===stage){
-   words=last?.action==='Sent back'
+  if(state?.live&&role==='country'&&['approved','delivered'].includes(order.status)){words=order.status==='approved'?['Delivery pending','Confirm actual delivery to issue reserved inventory.']:['Invoice pending','Enter the issued invoice reference to post this delivery.'];action=true;}else if(state?.live&&role==='country'&&order.status==='commercial'){words=['GM approval requested','Review and reserve stock; posting occurs after delivery and invoicing.'];action=true;}else if(stage!=='draft'&&order.status===stage){
+   words=['Sent back','Returned to previous stage'].includes(last?.action)
      ? ['Order sent back',last.note||'This order was sent back to your stage. Review and decide again.']
      : descriptions[stage];
    action=true;
-  }else if(stage==='draft'&&order.status==='draft'&&last?.action==='Sent back'){
+  }else if(stage==='draft'&&order.status==='draft'&&['Sent back','Returned to previous stage'].includes(last?.action)){
    words=['Order needs changes',last.note||'Your order was returned. Update it, then submit it again.'];
    action=true;
   }else if(stage==='draft'&&order.status==='posted'){
@@ -46,10 +46,12 @@ const getLedger=()=>{
  }catch{return {}}
 };
 export function createNotifications({data,dialog,trigger,badge,summary,list,markAll,openOrder,extraNotices=()=>[]}){
- const isLive=!!globalThis.NexCloud?.isLive?.();
- let role='',items=[],ledger=isLive?{}:getLedger();
- const readKeys=()=>new Set(Array.isArray(ledger[role])?ledger[role]:[]);
- function mark(itemsToRead){
+ const cloud=globalThis.NexCloud;const isLive=!!cloud?.isLive?.();
+ let role='',items=[],ledger=isLive?{}:getLedger(),liveRead=new Set(),stopWatch=null,initialized=false;
+ const readKeys=()=>isLive?new Set(liveRead):new Set(Array.isArray(ledger[role])?ledger[role]:[]);
+ function startReadSync(){if(!isLive||initialized)return;initialized=true;const me=cloud.identity();if(!me?.uid)return;const opts={ownerField:'employeeUid',ownerValue:me.uid,onError:()=>{summary.textContent='Unable to sync notification read status';}};stopWatch=cloud.watch('notifications',rows=>{liveRead=new Set(rows.map(x=>x.key).filter(Boolean));render()},opts);}
+ async function mark(itemsToRead){
+   if(isLive){const me=cloud.identity();if(!me?.uid)return;try{for(const item of itemsToRead.filter(i=>!liveRead.has(i.key))){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(me.uid+'|'+item.key));const id=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');await cloud.put('notifications',id,{employeeUid:me.uid,key:item.key,readAt:new Date().toISOString()});liveRead.add(item.key);}render();}catch(e){summary.textContent='Read status not saved: '+e.message;}return;}
    const union=new Set([...readKeys(),...itemsToRead.map(item=>item.key)]);
    ledger[role]=[...union].slice(-500);
    if(!isLive)try{localStorage.setItem(KEY,JSON.stringify(ledger))}catch{}
@@ -87,5 +89,5 @@ export function createNotifications({data,dialog,trigger,badge,summary,list,mark
   mark([item]);dialog.close();render();openOrder(item.id,role,item.section);
  });
  window.addEventListener('storage',e=>{if(!isLive&&(e.key===KEY||e.key===null)){ledger=getLedger();render()}});
- return {sync(state,nextRole){if(role!==nextRole&&dialog.open)dialog.close();role=nextRole;items=[...extraNotices(role),...orderNotifications(state,data,role)];render()}};
+ return {sync(state,nextRole){if(role!==nextRole&&dialog.open)dialog.close();role=nextRole;items=[...extraNotices(role),...orderNotifications(state,data,role)];startReadSync();render()},close(){stopWatch?.();}};
 }
