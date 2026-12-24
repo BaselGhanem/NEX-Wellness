@@ -5,8 +5,46 @@ export const jod=f=>'JOD '+(f/1000).toFixed(3);
 export const roleOwner=c=>c.rep||(c.role==='supervisor'?'CRM-SUPERVISOR':c.role==='country'?'CRM-GM':'');
 export const management=c=>['supervisor','country'].includes(c.role);
 export const options=(a,placeholder='Select',selected='')=>`<option value="">${esc(placeholder)}</option>`+a.map(x=>`<option value="${esc(x.id)}" ${x.id===selected?'selected':''}>${esc(x.name)}</option>`).join('');
-export const readLocal=(key,storage=globalThis.localStorage)=>{try{const a=JSON.parse(storage?.getItem(key)||'[]');return Array.isArray(a)?a:[]}catch{return[]}};
-export const writeLocal=(key,rows,storage=globalThis.localStorage)=>storage.setItem(key,JSON.stringify(rows));
+const cloudKeys=Object.freeze({'nex-wellness.gifts.v1':'gifts','nex-wellness.field-visits.v1':'visits','nex-wellness.forecast.v1':'forecasts','nex-wellness.targets.v1':'targets','nex-wellness.leaves.v1':'leaves','nex-wellness.payroll.v1':'payroll','nex-wellness.leave-balances.v1':'leaveBalances'});
+export const cloudLive=()=>globalThis.NexCloud?.isLive()===true;
+const cache=new Map();
+const cloudId=()=>globalThis.NexCloud?.identity();
+const cacheKey=key=>{const id=cloudId();if(!id?.uid)throw Error('Sign in to reload shared data.');return id.uid+'|'+id.role+'|'+key};
+const gm=id=>['country','gm'].includes(id.role);
+const manager=id=>gm(id)||id.role==='supervisor';
+export const readLocal=(key,storage=globalThis.localStorage)=>{if(cloudLive())return cache.get(cacheKey(key))||[];try{const a=JSON.parse(storage?.getItem(key)||'[]');return Array.isArray(a)?a:[]}catch{return[]}};
+export const writeLocal=(key,rows,storage=globalThis.localStorage)=>{if(cloudLive())throw Error('Cloud records must be saved individually.');storage.setItem(key,JSON.stringify(rows));};
+function sharedQuery(key){const id=cloudId(),tag=cacheKey(key),col=cloudKeys[key];if(!col)throw Error('Unknown shared record type.');const hr=['leaves','payroll','leaveBalances'].includes(col);const opts=hr?(gm(id)?{}:{ownerField:'employeeUid',ownerValue:id.uid,...(col==='payroll'?{filters:{status:'final'}}:{})}):(manager(id)?{}:{ownerField:'repId',ownerValue:id.rep});return {tag,col,opts}}
+export async function loadShared(key){
+ if(!cloudLive())return;
+ const {tag,col,opts}=sharedQuery(key);
+ const rows=await globalThis.NexCloud.list(col,opts);
+ if(cacheKey(key)!==tag)throw Error('Your session changed; reopen this page.');
+ cache.set(tag,rows);
+}
+export async function putShared(key,row){
+ const col=cloudKeys[key],tag=cacheKey(key);if(!col||!row.id)throw Error('Missing cloud record identity.');
+ await globalThis.NexCloud.put(col,row.id,row);
+ if(cacheKey(key)!==tag)throw Error('Your session changed; reopen this page.');
+ const rows=cache.get(tag)||[];cache.set(tag,[...rows.filter(x=>x.id!==row.id),row]);
+}
+export function cloudRowsError(root,err){if(!root.isConnected)return;const status=root.querySelector('.nf-feedback,[data-nxcrm-announcement]');if(status){status.textContent='Cloud: '+err.message;status.setAttribute('role','alert');}else root.innerHTML='<div role="alert">'+esc('Cloud: '+err.message)+'</div>'}
+export function loadForPage(root,keys,render){
+ if(!cloudLive()){render();return;}
+ root.innerHTML='<p role="status">Loading secure cloud data…</p>';
+ Promise.all(keys.map(loadShared)).then(()=>{
+  if(!root.isConnected)return;render();
+  if(!globalThis.NexCloud.watch||typeof MutationObserver==='undefined')return;
+  let dirty=false,stopped=false,scheduled=false;const subs=[];
+  const mark=e=>{if(e.target.closest?.('form'))dirty=true;};
+  root.addEventListener('input',mark);root.addEventListener('change',mark);
+  const stop=()=>{if(stopped)return;stopped=true;for(const u of subs)u?.();observer.disconnect();root.removeEventListener('input',mark);root.removeEventListener('change',mark);};
+  const observer=new MutationObserver(()=>{if(!root.isConnected)stop()});
+  observer.observe(document.body,{childList:true,subtree:true});
+  const refresh=()=>{if(stopped||!root.isConnected)return;if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;if(stopped||!root.isConnected)return;if(!dirty&&!root.contains(document.activeElement)){render();return;}if(root.querySelector('[data-nx-cloud-refresh]'))return;const b=document.createElement('button');b.type='button';b.className='button ghost';b.dataset.nxCloudRefresh='1';b.textContent='Shared records changed — refresh view';b.onclick=()=>{if(dirty&&!confirm('Refresh the view? Unsaved form entries will be discarded.'))return;dirty=false;render();};root.prepend(b);});};
+  for(const key of keys){const {tag,col,opts}=sharedQuery(key);subs.push(globalThis.NexCloud.watch(col,rows=>{if(stopped||!root.isConnected){stop();return;}try{if(cacheKey(key)!==tag){stop();return;}const before=JSON.stringify(cache.get(tag)||[]);cache.set(tag,rows);if(before!==JSON.stringify(rows))refresh();}catch{stop()}},{...opts,onError:err=>cloudRowsError(root,err)}));}
+ }).catch(err=>cloudRowsError(root,err));
+}
 export const positiveInt=(v,min=1,max=9999)=>/^\d+$/.test(String(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
 export const fils=(v,{allowZero=true}={})=>/^\d{1,7}(\.\d{1,3})?$/.test(String(v))&&(allowZero||Number(v)>0)?Math.round(Number(v)*1000):null;
 export const monthOK=m=>/^20\d{2}-(0[1-9]|1[0-2])$/.test(m);
@@ -22,7 +60,7 @@ export function pharmacySales(ctx,customerId){
 }
 export function extraVisitFields(input,ctx,customer,type){
  const companion=clean(input.companion,30);
- if(companion&&(!ctx.rep||!['supervisor','country'].includes(companion)||(ctx.profiles&&!ctx.profiles.some(p=>p.id===companion))))throw Error('Choose the Commercial Supervisor or GM to record a joint visit.');
+ if(companion&&(!ctx.rep||!['supervisor','country'].includes(companion)||(!ctx.live&&ctx.profiles&&!ctx.profiles.some(p=>p.id===companion))))throw Error('Choose the Commercial Supervisor or GM to record a joint visit.');
  const consumption=[];
  if(type==='pharmacy'){
   for(const p of pharmacySales(ctx,customer.id)){
@@ -91,6 +129,6 @@ export function mountField(root,{context,visits,kind}){
   }
  }
  root.onchange=e=>{if(e.target.hasAttribute('data-field-month')&&monthOK(e.target.value)){month=e.target.value;render();}if(e.target.hasAttribute('data-field-area')){area=e.target.value;render();}};
- root.onsubmit=e=>{if(!e.target.matches('[data-gift-form]'))return;e.preventDefault();try{const g=makeGift(Object.fromEntries(new FormData(e.target)),context(),visits());writeLocal(stockKey,[...readLocal(stockKey),g]);month=g.date.slice(0,7);msg='Gift recorded.';err=false;render();}catch(x){const n=root.querySelector('.nf-feedback');n.textContent=x.message;n.setAttribute('role','alert');}};
- render();
+ root.onsubmit=async e=>{if(!e.target.matches('[data-gift-form]'))return;e.preventDefault();const submitter=e.submitter;if(submitter?.disabled)return;if(submitter)submitter.disabled=true;try{const g=makeGift(Object.fromEntries(new FormData(e.target)),context(),visits());if(cloudLive()){const id=cloudId();await putShared(stockKey,{...g,repId:g.owner,ownerUid:id.uid});}else writeLocal(stockKey,[...readLocal(stockKey),g]);month=g.date.slice(0,7);msg='Gift recorded.';err=false;render();}catch(x){const n=root.querySelector('.nf-feedback');n.textContent=x.message;n.setAttribute('role','alert');}finally{if(submitter)submitter.disabled=false;}};
+ loadForPage(root,kind==='plan'?['nex-wellness.field-visits.v1']:[stockKey,'nex-wellness.field-visits.v1'],render);
 }
