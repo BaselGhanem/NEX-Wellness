@@ -1,3 +1,5 @@
+import {productionStages} from './live-orders.mjs';
+import {mountLiveOperations} from './live-operations.mjs';
 import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=7';
 import {isRep} from './team.mjs?v=2';
 import {catalog} from './brand.mjs?v=1';
@@ -11,6 +13,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  const getCustomer=id=>data.customers.find(c=>c.id===id), products=new Map(data.products.map(p=>[p.id,p]));
  const reps=new Map(data.reps.map(r=>[r.id,r.name]));
  let state=null, sessionRole='mr', tab='all', selected='', mode='list', term='', problem='', info='', busy=false, form=null, loading=false, refreshToken=0;
+ const stageList=()=>state?.live?productionStages:stages;
  const visible=()=>state?.orders.filter(o=>orderVisible(sessionRole,o,data))||[];
  const current=()=>visible().find(o=>o.id===selected);
  const pill=status=>'<span class="nw-state nw-'+esc(status)+'">'+esc(label(status))+'</span>';
@@ -40,20 +43,20 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   }).join(''):'<div class="nw-empty"><strong>No orders here yet.</strong><p>Try another stage or clear your search.</p></div>';
  }
  function list(){
-  const buckets=[['all','All orders'],...stages.map(([id,name])=>[id,name]),['rejected','Rejected']];
+  const buckets=[['all','All orders'],...stageList().map(([id,name])=>[id,name]),['rejected','Rejected']];
   return `<section class="nw-paper"><div class="nw-section-head"><div><h2>${contextTitle[isRep(sessionRole)?'mr':sessionRole]}</h2><p>${stageCaption[isRep(sessionRole)?'mr':sessionRole]}</p></div>${isRep(sessionRole)?button('new','+ New order','primary'):''}</div>
   <div class="nw-inbox-controls"><label><span class="sr-only">Search orders</span><input id="nw-search" type="search" placeholder="Search account, area or order ID" value="${esc(term)}"></label><label><span class="sr-only">Filter by stage</span><select id="nw-stage">${buckets.map(([id,name])=>`<option value="${id}" ${id===tab?'selected':''}>${esc(name)} (${visible().filter(o=>id==='all'||o.status===id).length})</option>`).join('')}</select></label></div>
   <div id="nw-order-list">${listRows()}</div></section>`;
  }
  function timeline(o){
-  const last=stages.findIndex(x=>x[0]===o.status);
-  return `<ol class="nw-track" aria-label="Approval progress">${stages.map(([id,,title],i)=>`<li class="${i<last?'passed':i===last?'current':''}" ${i===last?'aria-current="step"':''}><span>${i<last?'✓':String(i+1).padStart(2,'0')}</span><b>${esc(id==='posted'?'In sales':title)}</b></li>`).join('')}</ol>`;
+  const last=stageList().findIndex(x=>x[0]===o.status);
+  return `<ol class="nw-track" aria-label="Approval progress">${stageList().map(([id,,title],i)=>`<li class="${i<last?'passed':i===last?'current':''}" ${i===last?'aria-current="step"':''}><span>${i<last?'✓':String(i+1).padStart(2,'0')}</span><b>${esc(id==='posted'?'In sales':title)}</b></li>`).join('')}</ol>`;
  }
  function detail(o){
   const c=getCustomer(o.customerId), active=stageForRole[sessionRole]===o.status, approval=['supervisor','commercial'].includes(o.status);
   const legal=['draft','supervisor','commercial'].includes(o.status);
   const roleHint=!active&&legal?`<p>Next action belongs to <strong>${esc(person(o.status))}</strong>.</p>`:'';
-  const actions=active&&approval?`<label for="nw-reason">Decision note</label><textarea id="nw-reason" rows="2" maxlength="240" placeholder="Required for send back or reject"></textarea><div class="nw-actions">${button('decide',o.status==='commercial'?'Approve and post to sales':'Approve and send to GM','primary','approve')}${button('decide','Send back one stage','ghost','return')}${approval?button('decide','Reject order','ghost','reject'):''}</div>`:'';
+  const actions=active&&approval?`<label for="nw-reason">Decision note</label><textarea id="nw-reason" rows="2" maxlength="240" placeholder="Required for send back or reject"></textarea><div class="nw-actions">${button('decide',o.status==='commercial'?(state?.live?'Approve and reserve stock':'Approve and post to sales'):'Approve and send to GM','primary','approve')}${button('decide','Send back one stage','ghost','return')}${approval?button('decide','Reject order','ghost','reject'):''}</div>`:'';
   return `<section class="nw-paper nw-detail"><div class="nw-detail-top">${button('back','← Order inbox')} ${pill(o.status)}</div>
     <div class="nw-detail-title"><div><span class="eyebrow">${o.id} / TRADE ORDER</span><h2>${ar(c?.name||o.customerId)}</h2><p>${esc(c?.id||o.customerId)} · ${esc(c?.area)}, ${esc(c?.governorate)} · ${esc(reps.get(c?.repId||o.repId))}</p></div><div><span class="eyebrow">NET TRADE VALUE</span><strong>${money(orderTotal(o))}</strong></div></div>${timeline(o)}
     <div class="nw-payment-summary"><span><b>Payment:</b> ${o.payment==='cheque'?'Cheque':'Cash'}</span>${o.payment==='cheque'?`<span><b>Cheque date:</b> <time datetime="${esc(o.chequeDate)}">${esc(o.chequeDate)}</time></span>`:''}<span><b>Bonus units:</b> ${o.lines.reduce((sum,l)=>sum+(l.bonus||0),0)}</span></div>
@@ -61,7 +64,9 @@ export function buildOrderStudio({data,host,read,save,showSale}){
     <div class="nw-line-scroll"><table><thead><tr><th>Product</th><th>Paid units</th><th>Bonus units</th><th>Trade price</th><th>Line total</th></tr></thead><tbody>${o.lines.map(l=>`<tr><td>${esc(products.get(l.productId).name)}</td><td>${l.qty}</td><td>${l.bonus||0}</td><td>${money(l.priceFils)}</td><td>${money(l.qty*l.priceFils)}</td></tr>`).join('')}</tbody></table></div>
     <div class="nw-decision"><h3>${o.status==='posted'?'Recorded in sales':o.status==='rejected'?'Order closed':'Next action'}</h3>
     ${roleHint}${active&&o.status==='draft'?'<div class="nw-actions">'+button('decide','Submit to Commercial Supervisor','primary','submit')+button('edit','Edit draft')+'</div>':''}${actions}
-    ${o.status==='posted'?'<p>These lines are included exactly once in the sales dashboard on '+DEMO_DATE+'.</p>'+((isRep(sessionRole)||['supervisor','country'].includes(sessionRole))?button('sales','View this order in sales','primary'):''):''}
+    ${state?.live&&sessionRole==='country'&&o.status==='approved'?'<div class="nw-actions">'+button('decide','Confirm delivery','primary','deliver')+'<input id="nw-reason" aria-label="Cancellation reason" placeholder="Cancellation reason">'+button('decide','Cancel reservation','ghost','reject')+'</div>':''}
+    ${state?.live&&sessionRole==='country'&&o.status==='delivered'?'<label for="nw-invoice">Issued invoice reference</label><input id="nw-invoice" maxlength="80">'+button('decide','Record issued invoice','primary','post'):''}
+    ${o.status==='posted'?'<p>These lines are included exactly once in the sales dashboard on '+esc(o.postedDate)+'.</p>'+((isRep(sessionRole)||['supervisor','country'].includes(sessionRole))?button('sales','View this order in sales','primary'):''):''}
     ${o.status==='rejected'?'<p>No sales movement was recorded.</p>':''}</div>
     <details class="nw-history" open><summary>Audit trail <span>${o.history.length} events</span></summary><ol>${o.history.slice().reverse().map(a=>`<li><div><strong>${esc(a.action)}</strong><span>${esc(person(a.role))} · ${esc(label(a.to))}</span>${a.note?'<p>'+esc(a.note)+'</p>':''}</div><time datetime="${esc(a.at)}">${esc(dateTime(a.at))}</time></li>`).join('')}</ol></details></section>`;
  }
@@ -85,7 +90,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
      <label class="nw-field"><span>Payment method</span><select id="nw-payment"><option value="cash" ${form.payment==='cash'?'selected':''}>Cash</option><option value="cheque" ${form.payment==='cheque'?'selected':''}>Cheque</option></select></label>
      <label class="nw-field" id="nw-cheque-field" ${form.payment==='cheque'?'':'hidden'}><span>Cheque date</span><input type="date" id="nw-cheque-date" value="${esc(form.chequeDate)}" ${form.payment==='cheque'?'required':''}></label>
    </div></fieldset>
-   <h3 class="nw-entry-title">Products & availability</h3><p class="nw-entry-note">Bonus units are free and count toward stock. Stock is reserved when the order is submitted.</p>
+   <h3 class="nw-entry-title">Products & availability</h3><p class="nw-entry-note">Bonus units are free and count toward stock. ${state?.live?'Availability is provisional until GM approval reserves the order.':'Stock is reserved when the order is submitted.'}</p>
    <div class="nw-products">${data.products.map(p=>{const brand=catalog.find(x=>x.id===p.id), name=brand?.short||p.name, available=inventory.get(p.id)||0;return `<div class="nw-product" data-nw-product="${esc(p.id)}"><img alt="" src="${esc(brand?.card)}"><span><strong>${esc(name)}</strong><small>${money(unitPrice(p))} / paid unit</small><small class="nw-stock-caption" data-available="${available}">${available} available</small></span><label><span>Paid units</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} paid units" data-nw-qty="${p.id}" value="${esc(form.qty[p.id]||'')}" placeholder="0"></label><label><span>Bonus</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} bonus units" data-nw-bonus="${p.id}" value="${esc(form.bonus[p.id]||'')}" placeholder="0"></label></div>`}).join('')}</div>
    <label class="nw-field"><span>Order note (optional)</span><textarea id="nw-order-note" rows="2" maxlength="240" placeholder="Example: replenishment for a winter skincare display">${esc(form.note)}</textarea></label>
    <div class="nw-form-foot"><div><span class="eyebrow">NET TRADE VALUE</span><strong id="nw-total" aria-live="polite">${totals()}</strong></div>${button('save','Save draft','primary')}</div>
@@ -127,7 +132,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
    if(action==='save'){
     const lines=data.products.map(({id:productId})=>({productId,qty:Number(form.qty[productId]||0),bonus:Number(form.bonus[productId]||0)})).filter(l=>l.qty!==0||l.bonus!==0);
     cmd={...form,type:form.id?'edit':'create',lines};
-   }else cmd={type:b.dataset.value,id:o.id,version:o.version,reason:host.querySelector('#nw-reason')?.value||''};
+   }else cmd={type:b.dataset.value,id:o.id,version:o.version,reason:host.querySelector('#nw-reason')?.value||'',invoiceRef:host.querySelector('#nw-invoice')?.value||''};
    const result=await save(cmd);
    ++refreshToken; state=result.state;openOrder(result.order.id,false);
    info=result.order.status==='posted'?'Order posted. Sales and movement totals are updated.':result.order.history.at(-1).action+' · '+label(result.order.status);
@@ -180,7 +185,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()}};
 }
 
-export function buildNexStock({data,host,read}){
+export function buildNexStock({data,host,read,stockCommand,financeCommand,orderCommand}){
  let revision=0;
  function stockView(state,issue=''){
   return `<div class="nw-studio nw-stock"><header class="nw-head"><div><div class="eyebrow">NEX WELLNESS / COMMERCIAL OPERATIONS</div><h1>Stock</h1><p>Shared inventory for order planning. Available stock excludes units reserved by submitted orders.</p></div><div class="nw-seal"><span>INVENTORY VISIBILITY</span><strong>Clear to sell.</strong><small>Units · warehouse availability</small></div></header>
@@ -193,6 +198,7 @@ export function buildNexStock({data,host,read}){
  return {render(state){
   const token=++revision;
   host.innerHTML=stockView(state);
+  if(state?.live&&stockCommand)mountLiveOperations(host,{data,stockCommand,financeCommand,orderCommand,reload:async()=>{const s=await read();if(token===revision&&host.querySelector('.nw-stock')){const shell=host.querySelector('.nw-stock');shell.outerHTML=stockView(s);}}});
   if(state||!read)return;
   Promise.resolve().then(read).then(s=>{
    if(token===revision&&host.querySelector('.nw-stock'))host.innerHTML=stockView(s);
