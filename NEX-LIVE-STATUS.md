@@ -73,3 +73,20 @@
   company device and print acceptance, and direct confirmation of the Firebase API
   key restrictions remain pending. Official fiscal invoicing and automated bank/payment
   initiation are not enabled; no paid subscription or invented company figures.
+
+### Firestore rule hardening follow-up (01:38 Amman)
+- Published and reloaded the exact tested Firestore rules for NEX Wellness
+  (project nex-wellness-48243, default database, Spark).
+  SHA-256: acbeece581b1dbdea9ad7bf77ec660a236df61fa5cfdb67072ebbf02441a3ac2.
+- Server rules now reject impossible/negative/fractional order quantities, bonus
+  quantities out of range, inactive products, repeated identical order lines,
+  cash with cheque dates, malformed online order input and mismatched supervisor
+  events. The application/GM transaction additionally rejects duplicate product IDs
+  with different quantities, validates calendar dates, and rechecks reservations.
+- Server checks leave creation has the authenticated employee's UID, valid category,
+  bounded day count, ordered date strings and only permitted fields. Actual calendar
+  days and allowance/overlap are still verified by the GM application transaction.
+- First draft exceeded Firestore's expression limit for five lines; it was not
+  published. Caching the list count and using a bounded set check preserved the
+  five-line limit, and all 14 official local-emulator tests subsequently passed.
+  No production records were created, modified or deleted.

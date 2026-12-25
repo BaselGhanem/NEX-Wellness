@@ -131,3 +131,23 @@ test('five-line order and valid draft edits respect current products, sample iss
  await assertSucceeds(updateDoc(ref(owner,'visits',v.id),{sampleStockStatus:'issued',sampleStockIssuedBy:ids.owner,sampleStockIssuedAt:at}));
  await assertFails(updateDoc(ref(owner,'visits',v.id),{sampleStockIssuedAt:'forged'}));
 });
+test('server rejects forged quantities, repeated SKUs, inactive products, false status events and invalid leave',async()=>{
+ const mk=(id,lines)=>({...order(id),lines});
+ const good=order().lines[0];
+ for(const [id,line] of [['negative',{...good,qty:-1}],['fractional',{...good,qty:1.2}],['bonus',{...good,bonus:-2}],['extra',{...good,extra:'forged'}]])await assertFails(setDoc(ref(rep,'orders',id),mk(id,[line])));
+ await assertFails(setDoc(ref(rep,'orders','duplicate'),mk('duplicate',[good,good])));
+ await env.withSecurityRulesDisabled(async c=>setDoc(ref(c.firestore(),'products','retired'),{id:'retired',price:1.25,active:false}));
+ await assertFails(setDoc(ref(rep,'orders','inactive'),mk('inactive',[{...good,productId:'retired'}])));
+ const draft=order('status-event');await assertSucceeds(setDoc(ref(rep,'orders',draft.id),draft));const sent=advance(draft,'mr','supervisor','Submitted');await assertSucceeds(setDoc(ref(rep,'orders',draft.id),sent));
+ await assertFails(setDoc(ref(sup,'orders',draft.id),advance(sent,'supervisor','commercial','Rejected')));
+ await assertSucceeds(setDoc(ref(sup,'orders',draft.id),advance(sent,'supervisor','commercial','Approved')));
+ const online={...order('online-guard'),repId:'ONLINE',customerId:'ONLINE',createdBy:ids.sup,status:'commercial',source:'website',recipient:'QA',reference:'QA-ref',history:[history('supervisor',null,'commercial','Created')]};
+ await assertFails(setDoc(ref(sup,'orders',online.id),{...online,reference:''}));
+ await assertFails(setDoc(ref(sup,'orders',online.id),{...online,unsafe:'forged'}));
+ await assertSucceeds(setDoc(ref(sup,'orders',online.id),online));
+ const leave={id:'leave-safe',employee:ids.rep,employeeUid:ids.rep,type:'Annual',from:'2026-12-25',to:'2026-12-26',days:2,reason:'QA',status:'pending',requestedAt:'2026-12-24'};
+ await assertFails(setDoc(ref(rep,'leaves',leave.id),{...leave,days:-1}));
+ await assertFails(setDoc(ref(rep,'leaves',leave.id),{...leave,to:'2026-12-24'}));
+ await assertFails(setDoc(ref(rep,'leaves',leave.id),{...leave,employee:ids.rep2}));
+ await assertSucceeds(setDoc(ref(rep,'leaves',leave.id),leave));
+});

@@ -76,9 +76,17 @@ service cloud.firestore {
    allow create: if (manage() || ownRep(request.resource.data)) && request.resource.data.ownerUid == request.auth.uid;
    allow update: if active() && resource.data.ownerUid == request.auth.uid && keep('ownerUid') && keep('repId') && (manage() || ownRep(resource.data));
   }
+  function validLeave(d,id){
+   return d.keys().hasOnly(['id','employee','employeeUid','type','from','to','days','reason','status','requestedAt']) &&
+    d.id==id && d.employee==d.employeeUid && d.type in ['Annual','Sick','Unpaid','Other'] &&
+    d.from is string && d.from.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') &&
+    d.to is string && d.to.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && d.from<=d.to &&
+    d.days is int && d.days>=1 && d.days<=366 && d.reason is string && d.reason.size()<=240 &&
+    d.requestedAt is string && d.requestedAt.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$');
+  }
   match /leaves/{id}{
    allow read: if gm() || ownUser(resource.data);
-   allow create: if ownUser(request.resource.data) && request.resource.data.status=='pending';
+   allow create: if ownUser(request.resource.data) && request.resource.data.status=='pending' && validLeave(request.resource.data,id);
    allow update: if gm() && resource.data.status=='pending' && request.resource.data.status in ['approved','rejected'] && keep('employeeUid') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','note','decisionAt','decidedBy']);
   }
   match /payroll/{id}{
@@ -90,13 +98,17 @@ service cloud.firestore {
   // Check trusted current commercial prices here. Full quantity, active flag,
   // duplicate products, assignment and payment are revalidated by GM transaction.
   function priceLine(l){
-   return l.priceFils is int && l.priceFils>0 &&
-    l.priceFils==int(get(/databases/$(db)/documents/products/$(l.productId)).data.price*1000+0.5);
+   let p=get(/databases/$(db)/documents/products/$(l.productId)).data;
+   return l.keys().hasOnly(['productId','qty','bonus','priceFils']) && l.productId is string &&
+    l.qty is int && l.qty>=1 && l.qty<=999 && l.bonus is int && l.bonus>=0 && l.bonus<=999 &&
+    p.get('active',true)==true && l.priceFils is int && l.priceFils>0 &&
+    l.priceFils==int(p.price*1000+0.5);
   }
   function validLines(l){
-   return l.size()>=1 && l.size()<=5 &&
-    priceLine(l[0]) && (l.size()<2 || priceLine(l[1])) && (l.size()<3 || priceLine(l[2])) &&
-    (l.size()<4 || priceLine(l[3])) && (l.size()<5 || priceLine(l[4]));
+   let n=l.size();
+   return n>=1 && n<=5 && l.toSet().size()==n &&
+    priceLine(l[0]) && (n<2 || priceLine(l[1])) && (n<3 || priceLine(l[2])) &&
+    (n<4 || priceLine(l[3])) && (n<5 || priceLine(l[4]));
   }
   function ownPharmacy(d){
    let e=get(/databases/$(db)/documents/entities/$(d.customerId)).data;
@@ -104,7 +116,7 @@ service cloud.firestore {
   }
   function validTerms(d){
    return d.payment in ['cash','cheque'] &&
-    (d.payment!='cheque' || (d.chequeDate is string && d.chequeDate.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')));
+    (d.payment=='cash' ? d.chequeDate=='' : (d.chequeDate is string && d.chequeDate.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')));
   }
   function eventOK(e,oldStatus,newStatus,actions,role){
    return e.keys().hasOnly(['action','role','from','to','at','note','actorUid']) &&
@@ -125,6 +137,16 @@ service cloud.firestore {
     d.note is string && d.note.size()<=240;
   }
   function repDraft(id,d){return d.id==id && repDraftFields(d) && ownPharmacy(d) && validLines(d.lines) && validTerms(d);}
+  function onlineDraftFields(d){
+   return d.keys().hasOnly(['id','repId','createdBy','customerId','lines','payment','chequeDate','note','status','version','updatedAt','history','source','recipient','reference']) &&
+    d.note is string && d.note.size()<=240 && d.recipient is string && d.recipient.size()>0 && d.recipient.size()<=120 &&
+    d.reference is string && d.reference.size()>0 && d.reference.size()<=80;
+  }
+  function supervisorTransition(d){
+   return (d.status=='draft' && updatedHistory(['Returned to previous stage'],'supervisor')) ||
+    (d.status=='commercial' && updatedHistory(['Approved'],'supervisor')) ||
+    (d.status=='rejected' && updatedHistory(['Rejected'],'supervisor'));
+  }
   function sameCommercial(){return keep('lines') && keep('customerId') && keep('payment') && keep('chequeDate') && keep('repId') && keep('createdBy');}
   function orderAccount(){
    return owner()?{'role':'country','active':true,'email':email(),'uid':request.auth.uid,'repId':''}:get(userpath()).data;
@@ -139,7 +161,7 @@ service cloud.firestore {
    let a=orderAccount();
    return isOrderUser(a) && d.version==1 && d.createdBy==request.auth.uid && initialHistory(d,a.role) && (
     (d.status=='draft' && orderRep(a,d) && repDraft(id,d)) ||
-    (a.role=='supervisor' && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' && d.source in ['instagram','website'] && d.id==id && validLines(d.lines) && validTerms(d))
+    (a.role=='supervisor' && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' && d.source in ['instagram','website'] && d.id==id && onlineDraftFields(d) && validLines(d.lines) && validTerms(d))
    );
   }
   function orderEdit(id,d){
@@ -151,8 +173,8 @@ service cloud.firestore {
      (d.status=='draft' && repDraft(id,d) && updatedHistory(['Updated'],a.role)) ||
      (d.status=='supervisor' && sameCommercial() && ownPharmacy(d) && change.hasOnly(['status','version','updatedAt','history']) && updatedHistory(['Submitted'],a.role))
     )) ||
-    (a.role=='supervisor' && old.status=='supervisor' && d.status in ['draft','commercial','rejected'] && sameCommercial() && change.hasOnly(['status','version','updatedAt','history']) && updatedHistory(['Approved','Returned to previous stage','Rejected'],a.role)) ||
-    (a.role=='supervisor' && old.status=='commercial' && old.repId=='ONLINE' && d.status=='commercial' && d.source==old.source && d.reference==old.reference && d.customerId==old.customerId && validLines(d.lines) && validTerms(d) && updatedHistory(['Updated'],a.role)) ||
+    (a.role=='supervisor' && old.status=='supervisor' && d.status in ['draft','commercial','rejected'] && sameCommercial() && change.hasOnly(['status','version','updatedAt','history']) && supervisorTransition(d)) ||
+    (a.role=='supervisor' && old.status=='commercial' && old.repId=='ONLINE' && d.status=='commercial' && d.source==old.source && d.reference==old.reference && d.customerId==old.customerId && onlineDraftFields(d) && change.hasOnly(['lines','payment','chequeDate','note','recipient','version','updatedAt','history']) && validLines(d.lines) && validTerms(d) && updatedHistory(['Updated'],a.role)) ||
     (a.role=='country' && ((old.status=='commercial' && d.status in ['approved','supervisor','rejected']) || (old.status=='approved' && d.status in ['delivered','rejected']) || (old.status=='delivered' && d.status=='posted') || (old.status=='posted' && d.status=='posted')) && sameCommercial() && d.get('source',null)==old.get('source',null) && d.get('reference',null)==old.get('reference',null) && updatedHistory(['Approved','Returned to previous stage','Rejected','Delivered','Invoice recorded','Return recorded'],a.role))
    );
   }
