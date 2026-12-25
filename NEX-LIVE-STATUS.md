@@ -32,3 +32,44 @@
 - Production website served the initial release files with matching hashes; the published Firestore rules refused unsigned direct reads (HTTP 403). Actual owner Google sign-in requested device verification, which remains an acceptance step. No actual company transactions have been entered.
 - Modern browser fixtures pass for all empty live roles and the demo paths; two older UI tests still have pre-existing expectations tied to previous demo retail prices and a retired pharmacy approval workflow. They are not evidence of a current production failure, nor claimed as passing.
 - For no-cost operation, orders are limited to five distinct SKUs per transaction; the four original representative slots are permanent and cannot be reused to expose a former representative's history. No actual company emails, data or policy rates were guessed.
+
+## Second-night production hardening — 26 December 2026 (Amman)
+
+- Added direct native Excel (.xlsx) import and downloadable blank spreadsheet templates for
+  products, clients, historical sales and targets, alongside CSV and JSON. The bounded
+  reader handles shared strings, Arabic, decimals, Excel 1900/1904 date serials and time
+  fields; rejects formulas, external links/macros, corrupted files, non-text IDs/phones
+  and ambiguous worksheets. The existing dry-run validator remains the gate; no real
+  records have been created by testing.
+- Imports now commit up to 40 missing records per transaction with all fresh reads before
+  writes. Existing master and target corrections are preserved; conflicting sales IDs
+  halt the group. File/type changes invalidate the proposed import before saving.
+- Live master/history/target listeners project their received server snapshots directly
+  instead of re-reading all collections on each change. Explicit refresh reconciles
+  callbacks arriving during the fetch; GM/supervisor user-list changes also refresh.
+  This reduces repeat reads; it does not remove the initial Spark quota costs.
+- Historical representatives retain their names after disabling their account. The HR
+  employee directory includes each distinct verified account, including same-role
+  managers and historical labels, while new payroll and allowance selectors exclude
+  disabled employees.
+- GM leave approvals and allowance changes use a per-employee Firestore transaction
+  lock and fresh scoped leave rows. Concurrent managers cannot approve more than an
+  entered allowance or approve overlapping leave in the normal application workflow.
+  The existing privileged GM rule remains in place; no new cloud collections or rule
+  changes were required. Last night's rules and role boundaries are unchanged.
+- Added a practical [NEX-ONBOARDING.md](NEX-ONBOARDING.md) checklist for the owner and
+  company staff, with approved input order and isolated pilot acceptance scenarios.
+
+### Second-night verification
+- 43 model and integration tests passed, plus 13 tests against the official local
+  Firestore emulator (including recovery, concurrent GM leave approval and a 41-row
+  grouped import that reruns without duplication).
+- Two local Chromium Excel tests passed (native parser/round trip and actual import
+  panel on a 390 px mobile viewport, including dry-run and no-write-before-confirm).
+- All 49 empty Live role-page instances passed (GM 18, supervisor 16, representative
+  15); owner session-resume fixture passed. All fixtures and emulator records were
+  synthetic and isolated. No production data was written.
+- Owner's real Google verification, company-approved operational data/policies, actual
+  company device and print acceptance, and direct confirmation of the Firebase API
+  key restrictions remain pending. Official fiscal invoicing and automated bank/payment
+  initiation are not enabled; no paid subscription or invented company figures.
