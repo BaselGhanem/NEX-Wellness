@@ -1,10 +1,10 @@
-import {esc,today,jod,options,readLocal,writeLocal,cloudLive,loadForPage,putShared,fils,monthOK,dayOK,field,submit,panel,heading,table} from './nex-field.mjs?v=1';
+import {esc,today,jod,options,readLocal,writeLocal,cloudLive,loadForPage,loadShared,putShared,fils,monthOK,dayOK,field,submit,panel,heading,table} from './nex-field.mjs?v=1';
 const LEAVES='nex-wellness.leaves.v1', PAYROLL='nex-wellness.payroll.v1', BAL='nex-wellness.leave-balances.v1';
 const types=['Annual','Sick','Unpaid','Other'];
 const str=(v,n)=>String(v??'').trim().slice(0,n);
 const pct=v=>/^\d{1,3}(\.\d{1,2})?$/.test(String(v))&&Number(v)<=100?Math.round(Number(v)*100):null;
 const person=c=>c.profiles?.find(p=>p.id===(c.employeeUid||c.role));
-const employeeRows=(c)=>c.profiles?.map(p=>({id:p.id,name:p.person+' · '+p.label}))||[];
+const employeeRows=(c)=>c.profiles?.filter(p=>p.active!==false).map(p=>({id:p.id,name:p.person+' · '+p.label}))||[];
 const dayCount=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000)+1;
 export function createLeave(rows,x,c,{id=()=>crypto.randomUUID(),date=today()}={}){
  const employee=person(c),from=x.from,to=x.to,type=x.type;
@@ -64,6 +64,46 @@ export function makeLeaveBalance(x,c,rows){
  if(days<leaveBalance(rows,x.employee,x.year,x.type))throw Error('Allowance cannot be less than already approved leave.');
  return {id:[x.employee,x.year,x.type].join('__'),employee:x.employee,employeeUid:x.employee,year:x.year,type:x.type,entitledDays:days,updatedAt:new Date().toISOString()};
 }
+// All GM approval/allowance changes for one employee share a Firestore
+// transaction lock. Fresh server reads occur after the lock read; conflicting
+// transactions retry the whole callback instead of relying on stale UI rows.
+const lockId=employee=>employee+'__approvalLock';
+const ensureEmployee=employee=>{if(typeof employee!=='string'||!employee||employee.includes('/')||employee.length>128)throw Error('Invalid employee identity.');};
+const bumpLock=(tx,employee,old)=>tx.put('leaveBalances',lockId(employee),{employeeUid:employee,kind:'approvalLock',version:(old?.version||0)+1});
+const affectedYears=l=>Array.from({length:Number(l.to.slice(0,4))-Number(l.from.slice(0,4))+1},(_,i)=>String(Number(l.from.slice(0,4))+i));
+export async function decideLiveLeave(cloud,x,c,{date=today()}={}){
+ if(c.role!=='country'||cloud.identity()?.role!=='country')throw Error('GM access required.');
+ return cloud.transaction(async tx=>{
+  const l=await tx.get('leaves',x.id);
+  if(!l||l.status!=='pending'||l.employeeUid!==l.employee||!types.includes(l.type)||!dayOK(l.from)||!dayOK(l.to)||l.from>l.to||dayCount(l.from,l.to)>366)throw Error('This leave is invalid or has already been decided.');
+  ensureEmployee(l.employee);
+  const lock=await tx.get('leaveBalances',lockId(l.employee));
+  const rows=await cloud.list('leaves',{ownerField:'employeeUid',ownerValue:l.employee});
+  const fresh=rows.filter(r=>r.id!==l.id).concat(l);
+  if(x.decision==='approved'){
+   if(fresh.some(r=>r.id!==l.id&&r.status==='approved'&&r.from<=l.to&&r.to>=l.from))throw Error('This request overlaps already approved leave.');
+   for(const year of affectedYears(l)){
+    const b=await tx.get('leaveBalances',[l.employee,year,l.type].join('__'));
+    if(!b&&l.type==='Annual')throw Error('Set the approved annual leave allowance first.');
+    if(b){const used=leaveBalance(fresh.map(r=>r.id===l.id?{...l,status:'approved'}:r),l.employee,year,l.type);if(!Number.isInteger(b.entitledDays)||used>b.entitledDays)throw Error('Request exceeds the approved allowance.');}
+   }
+  }
+  const updated=decideLeave(fresh,x,c,{date}).find(r=>r.id===l.id);
+  bumpLock(tx,l.employee,lock);
+  tx.put('leaves',l.id,updated);
+  return updated;
+ });
+}
+export async function saveLiveAllowance(cloud,x,c){
+ if(c.role!=='country'||cloud.identity()?.role!=='country')throw Error('GM access required.');
+ ensureEmployee(x.employee);
+ return cloud.transaction(async tx=>{
+  const lock=await tx.get('leaveBalances',lockId(x.employee));
+  const rows=await cloud.list('leaves',{ownerField:'employeeUid',ownerValue:x.employee});
+  const r=makeLeaveBalance(x,c,rows);
+  bumpLock(tx,x.employee,lock);tx.put('leaveBalances',r.id,r);return r;
+ });
+}
 const money=(label,name,optional=false)=>field(label,`<input type="number" min="0" max="9999999" step="0.001" inputmode="decimal" name="${name}" ${optional?'':'required'} ${optional?'placeholder="0"':''}>`);
 const percent=(label,name)=>field(label,`<input type="number" min="0" max="100" step="0.01" inputmode="decimal" name="${name}" required>`);
 function liveContext(c){if(!cloudLive())return c;const id=globalThis.NexCloud.identity();return {...c,employeeUid:id.uid,profiles:(c.profiles||[]).filter(p=>p.uid||p.employeeUid||p.id===id.uid).map(p=>({...p,id:p.uid||p.employeeUid||p.id,person:p.person||p.name||p.email})).concat((c.profiles||[]).some(p=>(p.uid||p.employeeUid||p.id)===id.uid)?[]:[{id:id.uid,person:id.person,label:id.role}])};}
@@ -109,8 +149,8 @@ export function mountPeople(root,{context:baseContext}){
  root.onchange=e=>{if(e.target.form?.matches('[data-people-form=payroll]')&&['method','employee','month'].includes(e.target.name))syncCommission(e.target.form);if(e.target.hasAttribute('data-people-month')&&monthOK(e.target.value)){month=e.target.value;draw();}};
  root.onsubmit=async e=>{const mode=e.target.dataset.peopleForm;if(!mode)return;e.preventDefault();const x=Object.fromEntries(new FormData(e.target)),c=context(),btn=e.submitter;if(btn?.disabled)return;if(btn)btn.disabled=true;const persist=async(key,rows,row)=>{if(cloudLive())await putShared(key,{...row,employeeUid:row.employee});else writeLocal(key,rows)};try{
   if(mode==='leave'){const rows=createLeave(readLocal(LEAVES),x,c);await persist(LEAVES,rows,rows.at(-1));flash='Leave request submitted.';}
-  if(mode==='balance'){const r=makeLeaveBalance(x,c,readLocal(LEAVES));await putShared(BAL,r);flash='Approved allowance saved.';}
-  if(mode==='decide'){if(cloudLive()&&e.submitter?.value==='approved'){const l=readLocal(LEAVES).find(r=>r.id===x.id), years=Array.from({length:Number(l.to.slice(0,4))-Number(l.from.slice(0,4))+1},(_,i)=>String(Number(l.from.slice(0,4))+i));for(const year of years){const b=readLocal(BAL).find(b=>b.employee===l.employee&&b.year===year&&b.type===l.type);if(b){const used=leaveBalance(readLocal(LEAVES).map(r=>r.id===l.id?{...r,status:'approved'}:r),l.employee,year,l.type);if(used>b.entitledDays)throw Error('Request exceeds the approved allowance.');}else if(l.type==='Annual')throw Error('Set the approved annual leave allowance first.');}}const rows=decideLeave(readLocal(LEAVES),{...x,decision:e.submitter?.value},c);await persist(LEAVES,rows,rows.find(r=>r.id===x.id));flash='Leave decision saved.';}
+  if(mode==='balance'){if(cloudLive()){await saveLiveAllowance(globalThis.NexCloud,x,c);await Promise.all([loadShared(LEAVES),loadShared(BAL)]);}else{const r=makeLeaveBalance(x,c,readLocal(LEAVES));writeLocal(BAL,[...readLocal(BAL).filter(y=>y.id!==r.id),r]);}flash='Approved allowance saved.';}
+  if(mode==='decide'){const decision=e.submitter?.value;if(cloudLive()){await decideLiveLeave(globalThis.NexCloud,{...x,decision},c);await Promise.all([loadShared(LEAVES),loadShared(BAL)]);}else{const rows=decideLeave(readLocal(LEAVES),{...x,decision},c);await persist(LEAVES,rows,rows.find(r=>r.id===x.id));}flash='Leave decision saved.';}
   if(mode==='payroll'){const rows=savePayroll(readLocal(PAYROLL),x,c);await persist(PAYROLL,rows,{...rows.at(-1),id:x.employee+'__'+x.month});month=x.month;details=x.employee;who=x.employee;flash='Payroll draft saved.';}
   if(mode==='final'){const rows=finalizePayroll(readLocal(PAYROLL),x,c);await persist(PAYROLL,rows,{...rows.find(r=>r.employee===x.employee&&r.month===x.month),id:x.employee+'__'+x.month});details=x.employee;flash='Payslip finalized.';}
   draw();
