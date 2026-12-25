@@ -13,16 +13,23 @@ const importer=role=>role==='country';
 const repRole=role=>/^mr$|^rep[2-4]$/.test(role);
 const check=(ok,msg)=>{if(!ok)throw Error(msg);};
 const doc=x=>({...x,id:x.id||x.email});
-export async function loadLiveDataset(cloud=globalThis.NexCloud){
+export async function loadLiveInputs(cloud=globalThis.NexCloud){
  const me=cloud.identity();check(me?.role,'Sign in before loading data.');
- const [rawUsers,rawProducts,rawEntities,sales,targets]=await Promise.all([
-   manager(me.role)?cloud.list('users'):Promise.resolve([]),
-   cloud.list('products'),cloud.list('entities'),cloud.list('sales'),cloud.list('targets')
- ]);
+ const collections=['users','products','entities','sales','targets'];
+ const values=await Promise.all(collections.map(k=>k==='users'&&!manager(me.role)?Promise.resolve([]):cloud.list(k)));
+ check(cloud.identity()?.uid===me.uid&&cloud.identity()?.email===me.email,'The live account changed; reopen the page.');
+ return {me,collections:Object.fromEntries(collections.map((k,i)=>[k,values[i]]))};
+}
+export async function loadLiveDataset(cloud=globalThis.NexCloud){const input=await loadLiveInputs(cloud);return projectLiveInputs(input);}
+export function projectLiveInputs(input){
+ const {me,collections:{users:rawUsers,products:rawProducts,entities:rawEntities,sales,targets}}=input;
  const who={...me,repId:me.repId||me.rep,person:me.person||me.email};
- const users=rawUsers.map(doc).filter(x=>x.role!==me.role&&x.active!==false);users.push(who);
- const reps=users.filter(u=>repRole(u.role)&&u.repId).map(u=>({id:u.repId,name:u.person||u.email,team:u.team||'NEX Commercial',supervisor:'NEX Commercial',active:true}));
- const roles=users.map(u=>({id:u.role,uid:u.uid||'',person:u.person||u.email,label:u.role==='country'?'GM':u.role==='supervisor'?'Commercial Supervisor':'Sales Representative',...(repRole(u.role)?{repId:u.repId}:{}),...(u.role==='supervisor'?{supervisor:'NEX Commercial'}:{})}));
+ const users=[...rawUsers.map(doc).filter(x=>x.email!==who.email&&(!who.uid||x.uid!==who.uid)),who];
+ const reps=users.filter(u=>repRole(u.role)&&u.repId).map(u=>({id:u.repId,name:u.person||u.email,team:u.team||'NEX Commercial',supervisor:'NEX Commercial',active:u.active!==false}));
+ const displayUsers=new Map(users.filter(x=>x.active!==false).map(u=>[u.role,u]));
+ const profileOf=u=>({id:u.role,uid:u.uid||'',person:u.person||u.email,label:u.role==='country'?'GM':u.role==='supervisor'?'Commercial Supervisor':'Sales Representative',...(repRole(u.role)?{repId:u.repId}:{}),...(u.role==='supervisor'?{supervisor:'NEX Commercial'}:{})});
+ const roles=[...displayUsers.values()].map(profileOf);
+ const peopleProfiles=users.filter(u=>u.uid).map(u=>({...profileOf(u),active:u.active!==false}));
  const products=rawProducts.map(doc).map(p=>({...p,price:Number(p.price),unit:p.unit||'commercial',category:p.category||'Products'}));
  const entities=rawEntities.map(doc).map(e=>({...e,repId:e.repId||e.rep,type:e.type||'pharmacy',segment:e.segment||'B',area:e.area||'',governorate:e.governorate||''}));
  const customers=entities.filter(e=>e.type==='pharmacy');
@@ -38,7 +45,7 @@ export async function loadLiveDataset(cloud=globalThis.NexCloud){
    return Number.isFinite(value)?[{...t,repId:t.repId||t.rep,month:m,year,value,productId:t.productId||null}]:[];
  });
  const asOf=today(), years=[...new Set([+asOf.slice(0,4),...rows.map(r=>r.year),...plan.map(t=>t.year)])].sort((a,b)=>b-a);
- return {products,reps,roles,customers,entities,rows,targets:plan,asOf,years,live:true};
+ return {products,reps,roles,peopleProfiles,customers,entities,rows,targets:plan,asOf,years,live:true};
 }
 const pick=(rows,id)=>rows.find(x=>x.id===id);
 const canonical=v=>JSON.stringify(Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])));
@@ -124,10 +131,23 @@ export function parseImport(input,kind,dataset,existing=[]){
 }
 export async function commitImport(cloud,plan){
  check(importer(cloud.identity()?.role),'GM access required');check(plan&&importFields[plan.kind]&&!plan.errors.length,'Fix all errors before importing');
+ const compare=(row,prior)=>{if(plan.kind==='sales'){const cmp=Object.fromEntries(Object.keys(row).map(k=>[k,k==='active'?prior[k]!==false:prior[k]]));check(canonical(cmp)===canonical(row),'Conflicting duplicate '+row.id);}};
  let saved=0;
- for(const row of plan.records){
+ // A bounded group uses one Firestore transaction. Every fresh read happens
+ // before writes, and an existing record is never overwritten on a retry.
+ if(typeof cloud.transaction==='function'){
+  for(let i=0;i<plan.records.length;i+=40){
+   const chunk=plan.records.slice(i,i+40);
+   saved+=await cloud.transaction(async tx=>{
+    const existing=await Promise.all(chunk.map(row=>tx.get(plan.kind,row.id)));
+    const missing=[];for(let n=0;n<chunk.length;n++){if(existing[n])compare(chunk[n],existing[n]);else missing.push(chunk[n]);}
+    for(const row of missing)tx.put(plan.kind,row.id,row);
+    return missing.length;
+   });
+  }
+ }else for(const row of plan.records){
   const prior=await cloud.get(plan.kind,row.id);
-  if(prior){if(plan.kind==='sales'){const cmp=Object.fromEntries(Object.keys(row).map(k=>[k,k==='active'?prior[k]!==false:prior[k]]));check(canonical(cmp)===canonical(row),'Conflicting duplicate '+row.id);}continue;}
+  if(prior){compare(row,prior);continue;}
   if(typeof cloud.create==='function')await cloud.create(plan.kind,row.id,row);else await cloud.put(plan.kind,row.id,row);saved++;
  }
  return saved;
@@ -136,15 +156,18 @@ const opts=(rows,placeholder='Select')=>'<option value="">'+esc(placeholder)+'</
 const field=(label,html)=>'<label class="field"><span>'+esc(label)+'</span>'+html+'</label>';
 export function mountLiveImport(root,{cloud=globalThis.NexCloud,onChanged=()=>{}}={}){
  if(!importer(cloud.identity()?.role)){root.textContent='GM access required';return;}
- let plan=null;
- root.innerHTML='<div class="nf"><header class="nf-head"><h1>Import approved company data</h1><p>CSV (UTF-8) or JSON · stable source IDs · dry run · no sample data written</p></header><section class="nf-card"><label>Data type <select id="nx-imp-kind"><option value="products">Product master</option><option value="entities">Client master</option><option value="sales">Historical sales</option><option value="targets">Monthly targets</option></select></label><p><small id="nx-imp-template"></small></p><button type="button" class="button ghost" id="nx-imp-download">Download empty CSV template</button><input type="file" accept=".csv,.json,text/csv,application/json" id="nx-imp-file"><textarea id="nx-imp-text" rows="9" placeholder="Paste CSV or JSON rows here"></textarea><div class="nf-tabs"><button class="button ghost" id="nx-imp-check">Dry run</button><button class="button primary" disabled id="nx-imp-save">Import validated records</button></div><pre id="nx-imp-status" role="status"></pre></section></div>';
+ let plan=null,revision=0,busy=false;
+ root.innerHTML='<div class="nf"><header class="nf-head"><h1>Import approved company data</h1><p>Excel (.xlsx), CSV (UTF-8) or JSON · stable source IDs · dry run · no sample data written</p></header><section class="nf-card"><label>Data type <select id="nx-imp-kind"><option value="products">Product master</option><option value="entities">Client master</option><option value="sales">Historical sales</option><option value="targets">Monthly targets</option></select></label><p><small id="nx-imp-template"></small></p><div class="nf-tabs"><button type="button" class="button ghost" id="nx-imp-excel">Download empty Excel template</button><button type="button" class="button ghost" id="nx-imp-download">Download empty CSV template</button></div><input type="file" accept=".xlsx,.csv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json" id="nx-imp-file"><textarea id="nx-imp-text" rows="9" placeholder="Paste CSV or JSON rows here, or select an Excel file above"></textarea><div class="nf-tabs"><button class="button ghost" id="nx-imp-check">Dry run</button><button class="button primary" disabled id="nx-imp-save">Import validated records</button></div><pre id="nx-imp-status" role="status" aria-live="polite"></pre></section></div>';
  const q=id=>root.querySelector('#nx-imp-'+id),status=q('status'),save=q('save');
- function reset(){plan=null;save.disabled=true;status.textContent='';q('template').textContent='Exact CSV column names: '+importFields[q('kind').value].join(', ')+' · Money in JOD · dates YYYY-MM-DD, months YYYY-MM · IDs as text. Existing master/target changes preserved.';}
- q('kind').onchange=reset;q('text').oninput=reset;reset();
- q('download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+importFields[q('kind').value].join(',')+'\r\n'],{type:'text/csv;charset=utf-8'}));a.download='NEX-'+q('kind').value+'-template.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);};
- q('file').onchange=async()=>{try{const f=q('file').files[0];if(!f)return;check(f.size<=2e6,'File exceeds 2 MB');q('text').value=await f.text();reset();}catch(e){status.textContent=e.message;}};
- q('check').onclick=async()=>{reset();try{const k=q('kind').value,d=await loadLiveDataset(cloud),old=await cloud.list(k);plan=parseImport(q('text').value,k,d,old);status.textContent=[plan.records.length+' new, '+plan.skip+' unchanged, '+plan.preserved+' preserved (existing corrections), '+plan.errors.length+' invalid',...plan.errors].join('\n');save.disabled=!!plan.errors.length||!plan.records.length;}catch(e){status.textContent=e.message;}};
- save.onclick=async()=>{save.disabled=true;try{const count=await commitImport(cloud,plan);status.textContent=count+' records saved. Re-import is safe for identical IDs.';plan=null;await onChanged();}catch(e){status.textContent='Import stopped: '+e.message+'; run dry validation again. Previously confirmed rows remain.';}};
+ function reset(){revision++;plan=null;save.disabled=true;status.textContent='';q('template').textContent='Exact column names: '+importFields[q('kind').value].join(', ')+' · JOD · dates YYYY-MM-DD, months YYYY-MM · IDs and phones as Text. One worksheet, values only, up to 1000 rows. Existing master/target corrections are preserved.';}
+ function lock(v){busy=v;for(const id of ['kind','file','text','check'])q(id).disabled=v;save.disabled=true;}
+ q('kind').onchange=()=>{q('file').value='';q('text').value='';reset();};q('text').oninput=()=>{q('file').value='';reset();};reset();
+ const download=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);};
+ q('download').onclick=()=>{const k=q('kind').value;download(new Blob(['\uFEFF'+importFields[k].join(',')+'\r\n'],{type:'text/csv;charset=utf-8'}),'NEX-'+k+'-template.csv');};
+ q('excel').onclick=async()=>{const k=q('kind').value;try{const {buildWorkbook}=await import('./xlsx.mjs?v=2');const cols=importFields[k].map(x=>({label:x,kind:['price','value','sales'].includes(x)?'money':['units','bonus','visits','frequency'].includes(x)?'int':'text',width:20}));download(await buildWorkbook({title:'NEX · '+k,subtitle:'Enter values under the exact headers. IDs, phone and dates as text.',columns:cols,rows:[],template:true}),'NEX-'+k+'-template.xlsx');}catch(e){status.textContent=e.message;}};
+ q('file').onchange=async()=>{const f=q('file').files[0],k=q('kind').value;q('text').value='';reset();if(!f)return;const rev=revision;lock(true);try{check(f.size<=2e6,'File exceeds 2 MB');let value;if(/\.xlsx$/i.test(f.name)){const {readXlsxRows}=await import('./nex-excel-import.mjs?v=1');const x=await readXlsxRows(await f.arrayBuffer(),importFields[k]);check(importFields[k].filter(h=>!optionalFields[k].includes(h)).every(h=>x.headers.includes(h)),'Missing required Excel columns.');value=JSON.stringify(x.rows,null,2);}else{check(/\.(csv|json)$/i.test(f.name),'Choose XLSX, CSV or JSON.');value=await f.text();}if(rev!==revision)return;q('text').value=value;status.textContent='File read locally. Run Dry run to validate before saving.';}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);}};
+ q('check').onclick=async()=>{if(busy)return;reset();const rev=revision,k=q('kind').value,input=q('text').value;lock(true);status.textContent='Validating against current cloud records…';try{const d=await loadLiveDataset(cloud),old=await cloud.list(k),p=parseImport(input,k,d,old);if(rev!==revision)return;plan=p;status.textContent=[p.records.length+' new, '+p.skip+' unchanged, '+p.preserved+' preserved (existing corrections), '+p.errors.length+' invalid',...p.errors].join('\n');}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);if(rev===revision&&plan)save.disabled=!!plan.errors.length||!plan.records.length;}};
+ save.onclick=async()=>{if(busy||!plan)return;const p=plan;lock(true);status.textContent='Saving validated records…';try{const count=await commitImport(cloud,p);status.textContent=count+' records saved. Re-import is safe for identical IDs.';plan=null;await onChanged();}catch(e){plan=null;status.textContent='Import stopped: '+e.message+'; run dry validation again. Previously confirmed rows remain.';}finally{lock(false);}};
 }
 export function mountLiveMaster(root,{cloud=globalThis.NexCloud,onChanged=()=>{},settings=false}={}){
  const me=cloud.identity(),admin=manager(me.role);let data,query='',flash='';
