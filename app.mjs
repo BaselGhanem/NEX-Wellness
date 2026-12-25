@@ -1,6 +1,6 @@
 import {mountBackup} from './nex-backup.mjs?v=2';
 import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2';
-import {loadLiveDataset,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=1';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=2';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
@@ -17,7 +17,7 @@ import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 import {mountNexCrm,getVisits} from './nex-crm.mjs?v=5';
 import {mountField} from './nex-field.mjs?v=1';
 import {mountOnline,mountPerformance} from './nex-performance.mjs?v=1';
-import {mountPeople} from './nex-people.mjs?v=1';
+import {mountPeople} from './nex-people.mjs?v=2';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
 import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=1';
@@ -161,9 +161,14 @@ function mergeApprovedPharmacies(){if(live)return false;
  reloadSales(orderState||{orders:[]});
  return true;
 }
+let liveInputs=null,liveRevision={},liveSubscriptions=[];
+function applyLiveInputs(){
+ if(!liveInputs||!data)return;
+ const d=projectLiveInputs(liveInputs);Object.assign(data,d);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);postedKey='';reloadSales(orderState||{orders:[]});if(!$('shell').hidden&&!specialtyPages.has(page))refresh();
+}
 async function refreshPharmacyWorkspace(){
  if(!data)return;
- if(live){try{const d=await loadLiveDataset(cloud);Object.assign(data,d);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);postedKey='';reloadSales(orderState||{orders:[]});if(!$('shell').hidden&&!specialtyPages.has(page))refresh();}catch(err){$('live-status').textContent='Unable to refresh cloud data: '+err.message;}return;}
+ if(live){try{const before={...liveRevision},fresh=await loadLiveInputs(cloud);for(const [k,rows] of Object.entries(fresh.collections))if(before[k]===liveRevision[k])liveInputs.collections[k]=rows;liveInputs.me=fresh.me;applyLiveInputs();}catch(err){$('live-status').textContent='Unable to refresh cloud data: '+err.message;}return;}
  syncFoundationProfiles();
  const changed=mergeApprovedPharmacies();
  if($('shell').hidden)return;
@@ -280,7 +285,7 @@ function resetProfileForm(){
  $('select-profile').reset();profileError();passwordVisible(false);
 }
 async function logOut(){
- if(live){await cloud.signOut();location.replace(new URL('./',location.href).href);return;}
+ if(live){clearTimeout(liveRefreshTimer);for(const unsubscribe of liveSubscriptions)unsubscribe?.();liveSubscriptions=[];orderDB?.close?.();await cloud.signOut();location.replace(new URL('./',location.href).href);return;}
  session.set(null);
  const url=new URL('./',location.href);if(new URLSearchParams(location.search).get('demo')==='1')url.searchParams.set('demo','1');location.replace(url.href);
 }
@@ -326,7 +331,7 @@ async function enter(id,remember=true){
  try{
   // Paint the welcome scene before the first local dataset calculation.
   await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
-  if(!data){data=live?await loadLiveDataset(cloud):generateDataset(names);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);syncFoundationProfiles();mergeApprovedPharmacies();await initOrderStudio();if(live){for(const c of ['products','entities','sales','targets'])cloud.watch(c,()=>scheduleLiveRefresh(),{onError:err=>{$('live-status').textContent=err.message}});}}
+  if(!data){if(live){liveInputs=await loadLiveInputs(cloud);data=projectLiveInputs(liveInputs);}else data=generateDataset(names);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);syncFoundationProfiles();mergeApprovedPharmacies();await initOrderStudio();if(live){const collections=['products','entities','sales','targets'];if(['country','supervisor'].includes(role))collections.push('users');for(const c of collections)liveSubscriptions.push(cloud.watch(c,rows=>scheduleLiveRefresh(c,rows),{onError:err=>{$('live-status').textContent=err.message}}));}}
   refresh({keepScroll:false});$('shell').hidden=false;window.scrollTo(0,0);if(remember)session.set(role);
   if(!reduced){
    await pauseFor(Math.max(0,minSceneMs-(performance.now()-shown)));
@@ -340,7 +345,10 @@ async function enter(id,remember=true){
   if(!$('shell').hidden){$('view').focus({preventScroll:true});if(!live)releaseNotes.open({automatic:true});}
  }
 }
-let liveRefreshTimer;function scheduleLiveRefresh(){clearTimeout(liveRefreshTimer);liveRefreshTimer=setTimeout(()=>refreshPharmacyWorkspace(),300);}
+let liveRefreshTimer;function scheduleLiveRefresh(collection,rows){
+ if(!liveInputs||!cloud.identity()||!Array.isArray(rows))return;
+ liveInputs.collections[collection]=rows;liveRevision[collection]=(liveRevision[collection]||0)+1;clearTimeout(liveRefreshTimer);liveRefreshTimer=setTimeout(()=>{try{applyLiveInputs();}catch(err){$('live-status').textContent='Unable to refresh cloud data: '+err.message;}},300);
+}
 function refresh({keepScroll=true}={}){
  const before=window.scrollY;
  if(!specialtyPages.has(page))result=analytics.query(role,filters);
@@ -368,7 +376,7 @@ function render(){
  if(page==='stock'){stockStudio.render(orderState);return;}
  if(page==='visits'){$('view').innerHTML='<div id="nx-crm-root"></div>';mountNexCrm($('nx-crm-root'),{getContext:demoContext});return;}
  if(page==='people'){
-  $('view').innerHTML='<div id="nx-people-root"></div>';mountPeople($('nx-people-root'),{context:demoContext});return;
+  $('view').innerHTML='<div id="nx-people-root"></div>';mountPeople($('nx-people-root'),{context:()=>({...demoContext(),profiles:live?(data.peopleProfiles||data.roles):data.roles})});return;
  }
  if(page==='online'){
   $('view').innerHTML='<div id="nx-online-root"></div>';mountOnline($('nx-online-root'),{context:demoContext,async save(cmd){const update=await orderDB.mutate(cmd,role);reloadSales(update.state);updateNotifications(update.state);return update;}});return;
@@ -772,7 +780,7 @@ async function exportExcel(kind){
  const buttons=()=>Array.from(document.querySelectorAll('[data-export]'));
  for(const b of buttons()){b.disabled=true;b.textContent='Preparing Excel…'}
  try{
-  const {buildWorkbook}=await import('./xlsx.mjs?v=1');
+  const {buildWorkbook}=await import('./xlsx.mjs?v=2');
   const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows`,columns,rows,total});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
   a.href=url;a.download=`nex-wellness-${kind}-${yr}${month?`-${String(month).padStart(2,'0')}`:''}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);

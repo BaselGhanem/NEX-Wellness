@@ -50,3 +50,28 @@ test('GM-only bulk commit, no stale dry-run overwrite',async()=>{
  const c=stub();c.sets.products.push({...plan.records[0],price:7});
  assert.equal(await commitImport(c,plan),0);assert.equal(c.sets.products.at(-1).price,7);
 });
+test('GM retains disabled representative identity, not merely historical slot ID',async()=>{
+ const c=stub({...owner,uid:'owner-uid'});
+ c.sets.users.push({role:'rep2',repId:'NE-02',person:'Former rep',email:'former@invalid.test',active:false});
+ c.sets.users.push({role:'country',person:'Other manager',email:'other@invalid.test',active:true,uid:'other'});
+ c.sets.sales.push({id:'s',date:'2025-01-01',value:10,units:1,productId:'p',customerId:'c',repId:'NE-02'});
+ const d=await loadLiveDataset(c);
+ assert.equal(d.reps.find(x=>x.id==='NE-02').name,'Former rep');
+ assert.equal(d.reps.find(x=>x.id==='NE-02').active,false);
+ assert.equal(d.roles.find(x=>x.id==='country').person,'Owner');
+ assert.equal(d.roles.filter(x=>x.id==='country').length,1);
+ const plan=parseImport(JSON.stringify([{id:'source-former',productId:'p',customerId:'c',repId:'NE-02',date:'2025-01-02',units:1,value:5}]),'sales',d);
+ assert.equal(plan.errors.length,0); assert.equal(plan.records.length,1);
+ const target=parseImport(JSON.stringify([{repId:'NE-02',month:'2025-01',sales:100,visits:2}]),'targets',d);
+ assert.equal(target.errors.length,1);
+});
+test('bulk import uses bounded atomic chunks and preserves existing source records',async()=>{
+ const c=stub();let transactions=0;
+ c.transaction=async f=>{transactions++;const queued=[];let writing=false;const count=await f({get:async(k,id)=>{assert.equal(writing,false);return c.get(k,id);},put:(k,id,r)=>{writing=true;queued.push([k,id,r]);}});for(const [k,id,r] of queued)await c.put(k,id,r);return count;};
+ const rows=Array.from({length:85},(_,n)=>({id:'p'+n,name:'Product '+n,category:'cat',unit:'u',price:1}));
+ c.sets.products.push({...rows[3],price:8});
+ const plan={kind:'products',records:rows,errors:[]};
+ assert.equal(await commitImport(c,plan),84);assert.equal(transactions,3);assert.equal(c.sets.products.find(x=>x.id==='p3').price,8);
+ assert.equal(await commitImport(c,plan),0);assert.equal(transactions,6);
+ const d=await loadLiveDataset(c);assert.equal(d.products.length,86);
+});

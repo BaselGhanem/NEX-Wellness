@@ -1,0 +1,85 @@
+# NEX Wellness — Operational launch checklist
+
+Live workspace: https://baselghanem.github.io/NEX-Wellness/
+Isolated demo (fictional information only): https://baselghanem.github.io/NEX-Wellness/?demo=1
+
+## 1. Owner access and company settings
+
+- [ ] Basel signs in with the designated verified Google owner account. Complete Google's
+  device verification if offered. If records already exist, reconcile them first; do not overwrite.
+- [ ] Confirm the Doha (me-central1) region meets the company's data-residency requirements.
+- [ ] Verify Firebase client public API-key restrictions in the Google Cloud Console before
+  onboarding sensitive records; do not rotate a working key blindly.
+- [ ] In **User access**, add only approved staff Google email addresses and intended roles.
+  Only the owner can authorize an additional GM; each representative slot is permanent.
+  Staff sign in once to bind their verified Google UID. Disable a departing account;
+  history remains attributable.
+- [ ] Test access using separately authorized identities in an isolated test project.
+  Representatives must not see other territories' records, stock costs or other staff payroll.
+
+## 2. Load approved company master data
+
+In **Import**, select the required data type; each type has downloadable blank Excel
+and CSV templates. No examples are copied into the live database.
+
+| Order | Data type | Required fields |
+|---|---|---|
+| 1 | Product master | id, name, category, unit, price |
+| 2 | Client master | id, type, name, repId, governorate, area, contact, phone, bestTime, frequency, interval |
+| 3 | Historical sales | id, date, customerId, productId, repId, units, value |
+| 4 | Monthly targets | repId, month, sales, visits |
+
+- Optional client address and segment, optional sales bonus and orderRef.
+- Use fixed company SKU/customer/source-line IDs; enter IDs and phone numbers as **Text**
+  in Excel so leading zeroes are preserved. Date uses YYYY-MM-DD, month YYYY-MM.
+  Excel numeric date/time cells are supported in their corresponding columns.
+- Money is JOD (three decimals); quantities are whole numbers; returns are negative.
+  A history import must not use live order references beginning with NW-.
+- One visible worksheet, values only, up to 1,000 rows and 2 MB per file.
+  Copy and paste formulas as values first. Use the exact template headers.
+- Run **Dry run**, investigate invalid rows and review preserved existing records.
+  Save only when the proposed data agrees with the company's approved source.
+  Imports are create-only, grouped in bounded transactions; a repeat cannot overwrite
+  existing master or target records, and conflicting sales IDs stop the import.
+- Validate imported row counts, net value, units, bonus and monthly totals against the
+  company's actual source. Reconcile differences before approval.
+
+## 3. Warehouse and commercial opening
+
+- [ ] GM records approved opening batches for every SKU: lot, expiry, whole quantity
+  and actual cost. Reconcile with a stock count; never enter estimated costs.
+- [ ] Confirm trade prices, customer assignments and payment/cheque terms.
+- [ ] Confirm approved sales targets, leave balances and payroll/commission policies.
+  Use 0 explicitly where applicable, not guessed statutory rates.
+- [ ] Verify a backup from the owner-only export; use its non-writing verification.
+  For recovery, follow NEX-LIVE-RECOVERY.md.
+
+## 4. Pilot acceptance — separate test environment
+
+| Area | Scenario | Expected result |
+|---|---|---|
+| Orders | Rep drafts, supervisor approves, GM approves | Only GM approval reserves stock; no sale yet |
+| Stock | Two approvals exceed the same available lot | One succeeds; insufficient stock refused |
+| Dispatch | Deliver approved order with paid and bonus units | FEFO uses unexpired batches; reservations release once |
+| Invoice | Post the same invoice reference twice | Exactly one posted sale and receivable |
+| Return | Return paid and bonus units within original batch | Credit and original cost recorded; no over-return |
+| Finance | Register cheque, clear/bounce exact reference, refund | No duplicate clearing; refund limited to customer credit |
+| Sample | Issue approved sample; try again | Cost expense and stock decrement once, not a sale |
+| HR | Two managers approve requests beyond one allowance | One approval only; concurrent conflict refused |
+| HR | Finalize payslip; employee signs in | Only own finalized payslip visible; finalized record immutable |
+| Reports | Compare sales after invoice and return | Net sales, quantity, margin and source totals reconcile |
+| Devices | Test mobile/laptop, refresh and print internal invoice | Session and permissions correct; layout and printed data reviewed |
+| Security | Unauthorized account and cross-representative read | Access denied |
+
+## 5. Final go/no-go
+
+Owner and responsible company staff confirm each item and reconcile production input
+before operational acceptance. No formal tax invoice, bank money movement or payment
+provider is initiated by the system. Any regulated integration requires the company's
+official accounts, service approval and validated requirements. Current documents
+are internal operational summaries, not a claim of tax compliance.
+
+The Spark free tier is preserved. Five distinct SKUs per order and four permanent
+representative slots remain the design limits. Initial large loads still consume
+Firestore quota; import in planned batches and monitor usage rather than disabling
+authorization or adopting a paid plan automatically.

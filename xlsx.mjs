@@ -52,14 +52,14 @@ function styles(){
  <fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill(colors[1])}${fill(colors[2])}${fill(colors[0])}${fill(colors[3])}</fills>
  <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FFB9749B"/></top><bottom/><diagonal/></border></borders>
  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
- <cellXfs count="22">${xf(0,0,0,0,'left',0)}${xf(0,1,2)}${xf(0,2,3)}${xf(0,3,2)}
- ${data(0,4,0)}${data(0,3,0)}${data(5,5,1)}${xf(0,4,4,0,'right',1,true)}${xf(0,4,3,0,'right',1,true)}${xf(0,4,5,1,'right',1,true)}</cellXfs>
+ <cellXfs count="23">${xf(0,0,0,0,'left',0)}${xf(0,1,2)}${xf(0,2,3)}${xf(0,3,2)}
+ ${data(0,4,0)}${data(0,3,0)}${data(5,5,1)}${xf(0,4,4,0,'right',1,true)}${xf(0,4,3,0,'right',1,true)}${xf(0,4,5,1,'right',1,true)}${xf(49,0,4,0,'left',1)}</cellXfs>
  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 }
-function* worksheet(title,subtitle,columns,rows,total){
+function* worksheet(title,subtitle,columns,rows,total,template=false){
  const refs=columns.map((_,i)=>letters(i));
  const end=refs.at(-1);
- yield XML+`<worksheet xmlns="${MAIN}"><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="${HEADER_ROW}" topLeftCell="A5" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A5" sqref="A5"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${columns.map((c,i)=>`<col min="${i+1}" max="${i+1}" width="${c.width>0?Math.min(255,c.width):20}" customWidth="1"/>`).join('')}</cols><sheetData>`;
+ yield XML+`<worksheet xmlns="${MAIN}"><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="${HEADER_ROW}" topLeftCell="A5" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A5" sqref="A5"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${columns.map((c,i)=>`<col min="${i+1}" max="${i+1}" width="${c.width>0?Math.min(255,c.width):20}" customWidth="1"${template&&c.kind==='text'?' style="22"':''}/>`).join('')}</cols><sheetData>`;
  let p=`<row r="1" ht="38" customHeight="1">${inline('A1',1,title)}${refs.slice(1).map(r=>`<c r="${r}1" s="1"/>`).join('')}</row><row r="2" ht="24" customHeight="1">${inline('A2',2,subtitle)}${refs.slice(1).map(r=>`<c r="${r}2" s="2"/>`).join('')}</row><row r="3" ht="6" customHeight="1"/><row r="4" ht="24" customHeight="1">${columns.map((c,i)=>inline(refs[i]+HEADER_ROW,3,c.label)).join('')}</row>`;
  let n=HEADER_ROW;
  for(const row of rows){
@@ -128,7 +128,7 @@ function makeZip(entries){
  e.setUint32(12,dirSize,true);e.setUint32(16,offset,true);
  return new Blob([...local,...dir,end],{type:MIME});
 }
-export async function buildWorkbook({title='NEX Wellness Sales',subtitle='',columns,rows,total=null}){
+export async function buildWorkbook({title='NEX Wellness Sales',subtitle='',columns,rows,total=null,template=false}){
  if(!Array.isArray(columns)||columns.length<1||columns.length>16384)throw new TypeError('Excel columns are required.');
  if(!rows?.[Symbol.iterator])throw new TypeError('Excel rows must be iterable.');
  const strings=[
@@ -140,6 +140,6 @@ export async function buildWorkbook({title='NEX Wellness Sales',subtitle='',colu
  ];
  const entries=[];
  for(const [name,xml] of strings)entries.push(await zipEntry(name,[xml],false));
- entries.push(await zipEntry('xl/worksheets/sheet1.xml',worksheet(title,subtitle,columns,rows,total),true));
+ entries.push(await zipEntry('xl/worksheets/sheet1.xml',worksheet(title,subtitle,columns,rows,total,template),true));
  return makeZip(entries);
 }
