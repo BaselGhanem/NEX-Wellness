@@ -169,6 +169,23 @@ export function mountLiveImport(root,{cloud=globalThis.NexCloud,onChanged=()=>{}
  q('check').onclick=async()=>{if(busy)return;reset();const rev=revision,k=q('kind').value,input=q('text').value;lock(true);status.textContent='Validating against current cloud records…';try{const d=await loadLiveDataset(cloud),old=await cloud.list(k),p=parseImport(input,k,d,old);if(rev!==revision)return;plan=p;status.textContent=[p.records.length+' new, '+p.skip+' unchanged, '+p.preserved+' preserved (existing corrections), '+p.errors.length+' invalid',...p.errors].join('\n');}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);if(rev===revision&&plan)save.disabled=!!plan.errors.length||!plan.records.length;}};
  save.onclick=async()=>{if(busy||!plan)return;const p=plan;lock(true);status.textContent='Saving validated records…';try{const count=await commitImport(cloud,p);status.textContent=count+' records saved. Re-import is safe for identical IDs.';plan=null;await onChanged();}catch(e){plan=null;status.textContent='Import stopped: '+e.message+'; run dry validation again. Previously confirmed rows remain.';}finally{lock(false);}};
 }
+// Field-level updates keep unrelated concurrent corrections and reject a stale
+// conflicting edit. No historical documents or IDs are removed.
+export async function updateMasterFields(cloud,kind,id,expected,patch){
+ check(manager(cloud.identity()?.role),'Manager required');
+ check(['products','entities'].includes(kind)&&idOK(id),'Invalid master record');
+ const fields=kind==='products'?['price']:['repId','rep'];
+ check(Object.keys(patch).length>0&&Object.keys(patch).every(k=>fields.includes(k)&&Object.hasOwn(expected,k)),'Invalid master correction');
+ return cloud.transaction(async tx=>{
+  const row=await tx.get(kind,id);
+  check(row,'Master record is no longer available');
+  for(const k of Object.keys(patch)){
+   const old=k==='price'?Number(row[k]):row[k]??null,prior=expected[k]??null;
+   check(old===prior||old===patch[k],'Another user changed this record. Review the latest value before saving.');
+  }
+  tx.put(kind,id,{...row,...patch});
+ });
+}
 export function mountLiveMaster(root,{cloud=globalThis.NexCloud,onChanged=()=>{},settings=false}={}){
  const me=cloud.identity(),admin=manager(me.role);let data,query='',flash='';
  const q=s=>root.querySelector(s);
@@ -187,13 +204,13 @@ export function mountLiveMaster(root,{cloud=globalThis.NexCloud,onChanged=()=>{}
   if(action==='product'||action==='price'){
    check(admin,'Manager required');const price=money(f.price);check(price!==null&&price>0,'Invalid trading price');let row;
    if(action==='product'){check(idOK(f.id)&&required(f.name)&&required(f.category)&&required(f.unit),'Complete valid product fields');check(!pick(data.products,f.id),'SKU already exists');row={id:f.id,name:f.name.trim(),category:f.category.trim(),unit:f.unit.trim(),price:price/1000,active:true};}
-   else{const p=pick(data.products,f.id);check(p,'Product unavailable');row={...p,price:price/1000};}
-   if(action==='product'&&typeof cloud.create==='function')await cloud.create('products',row.id,row);else await cloud.put('products',row.id,row);
+   else{const p=pick(data.products,f.id);check(p,'Product unavailable');await updateMasterFields(cloud,'products',p.id,{price:p.price},{price:price/1000});}
+   if(action==='product')await cloud.create('products',row.id,row);
   }else if(action==='entity'){
    check(admin||f.repId===(me.repId||me.rep),'Invalid assignment');const s=updateFoundation({entities:[],audit:[],assignments:{}},{type:'add',...f},{role:me.role,rep:f.repId,reps:data.reps,legacy:data.entities,person:me.person},{id:()=>crypto.randomUUID()});
    const row=s.entities[0];await cloud.put('entities',row.id,row);
   }else if(action==='assign'){
-   check(admin&&pick(data.reps,f.repId),'Invalid representative');const row=pick(data.entities,f.id);check(row,'Entity unavailable');await cloud.put('entities',row.id,{...row,repId:f.repId,rep:f.repId});
+   check(admin&&data.reps.some(r=>r.id===f.repId&&r.active!==false),'Invalid representative');const row=pick(data.entities,f.id);check(row,'Entity unavailable');await updateMasterFields(cloud,'entities',row.id,{repId:row.repId,rep:row.rep},{repId:f.repId,rep:f.repId});
   }
   flash='Saved to cloud';await onChanged();await render();
  }catch(err){flash=err.message;await render();}};

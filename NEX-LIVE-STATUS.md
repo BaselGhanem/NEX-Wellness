@@ -90,3 +90,26 @@
   published. Caching the list count and using a bounded set check preserved the
   five-line limit, and all 14 official local-emulator tests subsequently passed.
   No production records were created, modified or deleted.
+
+### Second-night follow-up — orders after onboarding (02:25 Amman)
+- Reproduced a go-live defect in the empty-to-live transition: the trade order
+  detail kept a one-time product/representative map built at sign-in, so a
+  newly added SKU could not be displayed correctly until reload. Order details
+  now resolve current master records safely; new SKUs without catalog artwork
+  display a neutral SKU label. Master snapshots update the order inbox.
+- Drafts use the displayed current trade price. A concurrent price change
+  requires explicit re-review; the typed quantities and payment details remain.
+  Online order entry applies the same protection, including preserving buyer
+  and reference while the updated quote is reviewed. The live transition rejects
+  stale confirmed prices, inactive customers/products, and more than five lines.
+  Existing approved/invoiced records retain their original price and totals.
+- Product price correction and entity reassignment now read the current record
+  inside a transaction, preserve unrelated concurrent corrections, and reject
+  conflicting changes instead of overwriting them. No deletions or schema/rules
+  changes; all company production records are untouched.
+- Added isolated mobile browser regression for the empty-to-new-master order,
+  price confirmation, inactive product exclusion and online draft preservation,
+  and model tests for concurrent master correction and live draft constraints.
+- Regression evidence: 45 model tests passed; all 49 empty Live role-page
+  instances passed; the new mobile order regression passed. Firestore rules
+  remained the previously published and emulator-tested SHA, unchanged.

@@ -68,3 +68,16 @@ test('cheque movements match exact invoice reference, amount and pending status'
  run({type:'bounce-cheque',reference:'CH-2',amountFils:4000});
  assert.equal(a.chequePendingFils,0);assert.equal(a.paidFils,3000);
 });
+
+test('drafts reject an inactive item or pharmacy, stale confirmed prices and too many lines',async()=>{
+ const {liveTransition}=await import('../live-orders.mjs');
+ const products=Array.from({length:6},(_,i)=>({id:'p'+i,price:3,active:true}));
+ const data={products,customers:[{id:'c',repId:'NE-01',active:true}],live:true};
+ const who={role:'mr',rep:'NE-01',uid:'r'},cmd={type:'create',customerId:'c',payment:'cash',lines:[{productId:'p0',qty:1}],priceFils:{p0:3000}};
+ const run=(draft,dataset=data)=>liveTransition(null,draft,who,dataset,'2026-12-26T00:00:00Z','NW-1');
+ assert.equal(run(cmd).lines[0].priceFils,3000);
+ assert.throws(()=>run({...cmd,priceFils:{p0:2000}}),/Trade prices changed/);
+ assert.throws(()=>run(cmd,{...data,customers:[{...data.customers[0],active:false}]}),/active pharmacy/);
+ assert.throws(()=>run(cmd,{...data,products:[{...products[0],active:false},...products.slice(1)]}),/one line per product/);
+ assert.throws(()=>run({...cmd,lines:products.map(p=>({productId:p.id,qty:1}))}),/maximum of five/);
+});

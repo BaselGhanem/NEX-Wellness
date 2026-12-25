@@ -1,22 +1,22 @@
 import {mountBackup} from './nex-backup.mjs?v=2';
 import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=2';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=3';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
-import {createNotifications} from './notifications.mjs?v=4';
+import {createNotifications} from './notifications.mjs?v=5';
 import {generateDataset} from './data.mjs?v=nex6';
 import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex4';
-import {createOrderDB} from './order-db.mjs?v=7';
-import {orderRows,orderVisible} from './order-model.mjs?v=7';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=12';
+import {createOrderDB} from './order-db.mjs?v=8';
+import {orderRows,orderVisible} from './order-model.mjs?v=8';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=13';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
 import {mountNexCrm,getVisits} from './nex-crm.mjs?v=5';
 import {mountField} from './nex-field.mjs?v=1';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=1';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2';
 import {mountPeople} from './nex-people.mjs?v=2';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
@@ -164,7 +164,7 @@ function mergeApprovedPharmacies(){if(live)return false;
 let liveInputs=null,liveRevision={},liveSubscriptions=[];
 function applyLiveInputs(){
  if(!liveInputs||!data)return;
- const d=projectLiveInputs(liveInputs);Object.assign(data,d);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);postedKey='';reloadSales(orderState||{orders:[]});if(!$('shell').hidden&&!specialtyPages.has(page))refresh();
+ const d=projectLiveInputs(liveInputs);Object.assign(data,d);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);postedKey='';reloadSales(orderState||{orders:[]});if(orderState){updateNotifications(orderState);if(page==='orders')orderStudio?.masterChanged();}if(!$('shell').hidden&&!specialtyPages.has(page))refresh();
 }
 async function refreshPharmacyWorkspace(){
  if(!data)return;
@@ -199,7 +199,7 @@ async function initOrderStudio(){
   }
  });
  orderDB=createOrderDB(data,async()=>{
-  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);updateNotifications(state);if(!$('shell').hidden&&page==='stock')stockStudio.render(state);if(!$('shell').hidden&&['online','targets'].includes(page))render();if(before!==postedKey&&page!=='orders'&&!specialtyPages.has(page)&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
+  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);updateNotifications(state);if(!$('shell').hidden&&page==='stock')stockStudio.render(state);if(!$('shell').hidden&&['online','targets'].includes(page)&&(!live||page!=='online'||!$('view').querySelector('#nx-online-root[data-nx-dirty=true]')))render();if(before!==postedKey&&page!=='orders'&&!specialtyPages.has(page)&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
  },{...data,customers:baseCustomers,products:data.products.map((p,i)=>({...p,price:basePrices[i]}))});
  orderStudio=buildOrderStudio({
   data,host:$('view'),read:()=>orderDB.read(),
