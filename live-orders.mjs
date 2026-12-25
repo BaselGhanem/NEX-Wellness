@@ -1,5 +1,5 @@
 // Production order and warehouse transitions. No demo data or browser persistence.
-import {validateDraft,orderTotal} from './order-model.mjs?v=7';
+import {validateDraft,orderTotal} from './order-model.mjs?v=8';
 export const productionStages=[['draft','Draft','Sales Representative'],['supervisor','Commercial Supervisor review','Commercial Supervisor'],['commercial','GM review','GM'],['approved','Approved · reserved','GM'],['delivered','Delivered · awaiting invoice','GM'],['posted','Invoiced','Sales dashboard']];
 const bad=m=>{throw Error(m)};
 const int=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
@@ -38,10 +38,12 @@ export function liveTransition(old,cmd,who,data,at,id){
   if(online&&!['instagram','website'].includes(cmd.source))bad('Select the source.');
   const recipient=clean(cmd.recipient),reference=clean(cmd.reference,80);
   if(online&&(!recipient||!reference))bad('Enter a buyer and unique source reference.');
+  if(!Array.isArray(cmd.lines)||cmd.lines.length>5)bad('Live orders support a maximum of five distinct products.');
   const d=online?{...data,customers:[{id:'ONLINE',repId:'ONLINE'}]}:data;
   const fields=validateDraft({...cmd,customerId:online?'ONLINE':cmd.customerId},d);
   if(!online&&fields.repId!==rep)bad('This customer is not assigned to you.');
   if(fields.lines.some(l=>!int(l.priceFils,1)))bad('Set actual commercial prices before taking orders.');
+  if(cmd.priceFils&&fields.lines.some(l=>cmd.priceFils[l.productId]!==l.priceFils))bad('Trade prices changed. Reopen the current quote before saving.');
   // Draft amendments quote current prices; once approved they become immutable.
   const status=online?'commercial':'draft';
   return {...fields,id,status,repId:online?'ONLINE':rep,createdBy:old?.createdBy||who.uid,version:(old?.version||0)+1,updatedAt:at,...(online?{source:cmd.source,recipient,reference}:{}),history:[...(old?.history||[]),{action:edit?'Updated':'Created',role,from:old?.status??null,to:status,at}]};

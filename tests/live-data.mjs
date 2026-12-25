@@ -75,3 +75,15 @@ test('bulk import uses bounded atomic chunks and preserves existing source recor
  assert.equal(await commitImport(c,plan),0);assert.equal(transactions,6);
  const d=await loadLiveDataset(c);assert.equal(d.products.length,86);
 });
+
+test('master updates retain concurrent other fields and reject conflicting price changes',async()=>{
+ const {updateMasterFields}=await import('../nex-live-data.mjs');
+ const records=new Map([['products/p',{id:'p',price:5,name:'Corrected name',active:false}],['entities/c',{id:'c',repId:'NE-01',rep:'NE-01',phone:'0790000000'}]]);
+ const c={identity:()=>owner,transaction:async fn=>fn({get:async(k,id)=>structuredClone(records.get(k+'/'+id)),put:(k,id,r)=>records.set(k+'/'+id,r)})};
+ await updateMasterFields(c,'products','p',{price:5},{price:7});
+ assert.deepEqual(records.get('products/p'),{id:'p',name:'Corrected name',active:false,price:7});
+ await assert.rejects(()=>updateMasterFields(c,'products','p',{price:5},{price:8}),/Another user changed/);
+ await updateMasterFields(c,'entities','c',{repId:'NE-01',rep:'NE-01'},{repId:'NE-02',rep:'NE-02'});
+ assert.equal(records.get('entities/c').phone,'0790000000');
+ await assert.rejects(()=>updateMasterFields({...c,identity:()=>({role:'mr'})},'products','p',{price:7},{price:8}),/Manager required/);
+});

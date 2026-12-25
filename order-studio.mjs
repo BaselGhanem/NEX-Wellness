@@ -1,25 +1,26 @@
-import {productionStages} from './live-orders.mjs';
+import {productionStages} from './live-orders.mjs?v=2';
 import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2';
-import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=7';
+import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=8';
 import {isRep} from './team.mjs?v=2';
 import {catalog} from './brand.mjs?v=1';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=f=>new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3}).format(f/1000);
 const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f]/g,'').replace(/[أإآ]/g,'ا').trim();
-const dateTime=ts=>new Intl.DateTimeFormat('en-JO',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Amman'}).format(new Date(ts));
+const dateTime=ts=>{const d=new Date(ts);return Number.isFinite(+d)?new Intl.DateTimeFormat('en-JO',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Amman'}).format(d):'Date unavailable';};
 const ar=v=>'<bdi lang="ar">'+esc(v)+'</bdi>';
 const button=(name,text,cls='ghost',value='')=>'<button type="button" class="button '+cls+'" data-ow="'+name+'" data-value="'+esc(value)+'">'+esc(text)+'</button>';
 export function buildOrderStudio({data,host,read,save,showSale}){
- const getCustomer=id=>data.customers.find(c=>c.id===id), products=new Map(data.products.map(p=>[p.id,p]));
- const reps=new Map(data.reps.map(r=>[r.id,r.name]));
- let state=null, sessionRole='mr', tab='all', selected='', mode='list', term='', problem='', info='', busy=false, form=null, loading=false, refreshToken=0;
+ const getCustomer=id=>data.customers.find(c=>c.id===id);
+ // Live snapshots can replace the master arrays after this studio is mounted.
+ const getProduct=id=>data.products.find(p=>p.id===id), repName=id=>data.reps.find(r=>r.id===id)?.name||id;
+ let state=null, sessionRole='mr', tab='all', selected='', mode='list', term='', problem='', info='', busy=false, form=null, loading=false, refreshToken=0, displayedVersion=null;
  const stageList=()=>state?.live?productionStages:stages;
  const visible=()=>state?.orders.filter(o=>orderVisible(sessionRole,o,data))||[];
  const current=()=>visible().find(o=>o.id===selected);
  const pill=status=>'<span class="nw-state nw-'+esc(status)+'">'+esc(label(status))+'</span>';
  function openOrder(id,rerender=true){selected=id;mode='detail';problem='';info='';if(rerender)draw()}
  function edit(order){
-  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',lookup:'',priceFils:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
+  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',lookup:'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
   mode='form';problem='';info='';draw();
   host.querySelector('#nw-customer-search')?.focus();
  }
@@ -39,7 +40,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   const matches=visible().filter(o=>(tab==='all'||o.status===tab)&&(!k||normalize(o.id+' '+getCustomer(o.customerId)?.name+' '+getCustomer(o.customerId)?.area).includes(k)));
   return matches.length?matches.map(o=>{
    const c=getCustomer(o.customerId);
-   return `<button class="nw-order-row" type="button" data-ow="open" data-value="${o.id}"><span class="nw-row-id">${o.id}<small>${esc(c?.area)}</small></span><span class="nw-row-account">${ar(c?.name||o.customerId)}<small>${esc(c?.id||o.customerId)} · ${esc(reps.get(c?.repId||o.repId))}</small></span>${pill(o.status)}<strong>${money(orderTotal(o))}</strong><span aria-hidden="true" class="nw-row-arrow">↗</span></button>`;
+   return `<button class="nw-order-row" type="button" data-ow="open" data-value="${esc(o.id)}"><span class="nw-row-id">${esc(o.id)}<small>${esc(c?.area)}</small></span><span class="nw-row-account">${ar(c?.name||o.customerId)}<small>${esc(c?.id||o.customerId)} · ${esc(repName(c?.repId||o.repId))}</small></span>${pill(o.status)}<strong>${money(orderTotal(o))}</strong><span aria-hidden="true" class="nw-row-arrow">↗</span></button>`;
   }).join(''):'<div class="nw-empty"><strong>No orders here yet.</strong><p>Try another stage or clear your search.</p></div>';
  }
  function list(){
@@ -58,10 +59,10 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   const roleHint=!active&&legal?`<p>Next action belongs to <strong>${esc(person(o.status))}</strong>.</p>`:'';
   const actions=active&&approval?`<label for="nw-reason">Decision note</label><textarea id="nw-reason" rows="2" maxlength="240" placeholder="Required for send back or reject"></textarea><div class="nw-actions">${button('decide',o.status==='commercial'?(state?.live?'Approve and reserve stock':'Approve and post to sales'):'Approve and send to GM','primary','approve')}${button('decide','Send back one stage','ghost','return')}${approval?button('decide','Reject order','ghost','reject'):''}</div>`:'';
   return `<section class="nw-paper nw-detail"><div class="nw-detail-top">${button('back','← Order inbox')} ${pill(o.status)}</div>
-    <div class="nw-detail-title"><div><span class="eyebrow">${o.id} / TRADE ORDER</span><h2>${ar(c?.name||o.customerId)}</h2><p>${esc(c?.id||o.customerId)} · ${esc(c?.area)}, ${esc(c?.governorate)} · ${esc(reps.get(c?.repId||o.repId))}</p></div><div><span class="eyebrow">NET TRADE VALUE</span><strong>${money(orderTotal(o))}</strong></div></div>${timeline(o)}
+    <div class="nw-detail-title"><div><span class="eyebrow">${esc(o.id)} / TRADE ORDER</span><h2>${ar(c?.name||o.customerId)}</h2><p>${esc(c?.id||o.customerId)} · ${esc(c?.area)}, ${esc(c?.governorate)} · ${esc(repName(c?.repId||o.repId))}</p></div><div><span class="eyebrow">NET TRADE VALUE</span><strong>${money(orderTotal(o))}</strong></div></div>${timeline(o)}
     <div class="nw-payment-summary"><span><b>Payment:</b> ${o.payment==='cheque'?'Cheque':'Cash'}</span>${o.payment==='cheque'?`<span><b>Cheque date:</b> <time datetime="${esc(o.chequeDate)}">${esc(o.chequeDate)}</time></span>`:''}<span><b>Bonus units:</b> ${o.lines.reduce((sum,l)=>sum+(l.bonus||0),0)}</span></div>
     ${o.note?`<p class="nw-order-note">${esc(o.note)}</p>`:''}
-    <div class="nw-line-scroll"><table><thead><tr><th>Product</th><th>Paid units</th><th>Bonus units</th><th>Trade price</th><th>Line total</th></tr></thead><tbody>${o.lines.map(l=>`<tr><td>${esc(products.get(l.productId).name)}</td><td>${l.qty}</td><td>${l.bonus||0}</td><td>${money(l.priceFils)}</td><td>${money(l.qty*l.priceFils)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="nw-line-scroll"><table><thead><tr><th>Product</th><th>Paid units</th><th>Bonus units</th><th>Trade price</th><th>Line total</th></tr></thead><tbody>${o.lines.map(l=>`<tr><td>${esc(getProduct(l.productId)?.name||l.productId)}</td><td>${l.qty}</td><td>${l.bonus||0}</td><td>${money(l.priceFils)}</td><td>${money(l.qty*l.priceFils)}</td></tr>`).join('')}</tbody></table></div>
     <div class="nw-decision"><h3>${o.status==='posted'?'Recorded in sales':o.status==='rejected'?'Order closed':'Next action'}</h3>
     ${roleHint}${active&&o.status==='draft'?'<div class="nw-actions">'+button('decide','Submit to Commercial Supervisor','primary','submit')+button('edit','Edit draft')+'</div>':''}${actions}
     ${state?.live&&sessionRole==='country'&&o.status==='approved'?'<div class="nw-actions">'+button('decide','Confirm delivery','primary','deliver')+'<input id="nw-reason" aria-label="Cancellation reason" placeholder="Cancellation reason">'+button('decide','Cancel reservation','ghost','reject')+'</div>':''}
@@ -75,9 +76,10 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   const key=normalize(form.lookup);
   const allowed=availableBuyers(sessionRole,data);
   let options=key?allowed.filter(c=>normalize(c.name+' '+c.area+' '+c.governorate).includes(key)):allowed.slice(0,6);
-  return options.length?options.slice(0,8).map(c=>`<button type="button" class="nw-account-choice" data-ow="choose" data-value="${esc(c.id)}"><strong>${ar(c.name)}</strong><small>${c.id} · ${esc(c?.area)}</small></button>`).join(''):'<p>No matching pharmacies. Only pharmacies assigned to you appear here.</p>';
+  return options.length?options.slice(0,8).map(c=>`<button type="button" class="nw-account-choice" data-ow="choose" data-value="${esc(c.id)}"><strong>${ar(c.name)}</strong><small>${esc(c.id)} · ${esc(c?.area)}</small></button>`).join(''):'<p>No matching pharmacies. Only pharmacies assigned to you appear here.</p>';
  }
  const unitPrice=p=>form.priceFils[p.id]??Math.round(p.price*1000);
+ const orderProducts=()=>data.products.filter(p=>!state?.live||p.active!==false||Number(form.qty[p.id])||Number(form.bonus[p.id]));
  function totals(){
   return money(data.products.reduce((n,p)=>{const q=Number(form.qty[p.id]);return n+(Number.isInteger(q)&&q>0&&q<=999?q*unitPrice(p):0)},0));
  }
@@ -86,13 +88,13 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   const inventory=new Map(stockRows(state,data,{excludeId:form.id}).map(x=>[x.id,x.available]));
   return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Choose a pharmacy, confirm payment terms and add products.</p></div>${button('cancel','Cancel')}</div>
    <label class="nw-field"><span>Pharmacy</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Search pharmacy name or area" value="${esc(form.lookup)}"></label>
-   ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${c.id} · ${esc(c?.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
+   ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${esc(c.id)} · ${esc(c?.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
    <fieldset class="nw-tender"><legend>Payment terms</legend><div class="nw-tender-fields">
      <label class="nw-field"><span>Payment method</span><select id="nw-payment"><option value="cash" ${form.payment==='cash'?'selected':''}>Cash</option><option value="cheque" ${form.payment==='cheque'?'selected':''}>Cheque</option></select></label>
      <label class="nw-field" id="nw-cheque-field" ${form.payment==='cheque'?'':'hidden'}><span>Cheque date</span><input type="date" id="nw-cheque-date" value="${esc(form.chequeDate)}" ${form.payment==='cheque'?'required':''}></label>
    </div></fieldset>
    <h3 class="nw-entry-title">Products & availability</h3><p class="nw-entry-note">Bonus units are free and count toward stock. ${state?.live?'Availability is provisional until GM approval reserves the order.':'Stock is reserved when the order is submitted.'}</p>
-   <div class="nw-products">${data.products.map(p=>{const brand=catalog.find(x=>x.id===p.id), name=brand?.short||p.name, available=inventory.get(p.id)||0;return `<div class="nw-product" data-nw-product="${esc(p.id)}"><img alt="" src="${esc(brand?.card)}"><span><strong>${esc(name)}</strong><small>${money(unitPrice(p))} / paid unit</small><small class="nw-stock-caption" data-available="${available}">${available} available</small></span><label><span>Paid units</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} paid units" data-nw-qty="${p.id}" value="${esc(form.qty[p.id]||'')}" placeholder="0"></label><label><span>Bonus</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} bonus units" data-nw-bonus="${p.id}" value="${esc(form.bonus[p.id]||'')}" placeholder="0"></label></div>`}).join('')}</div>
+   <div class="nw-products">${orderProducts().map(p=>{const brand=catalog.find(x=>x.id===p.id), name=state?.live?p.name:brand?.short||p.name, available=inventory.get(p.id)||0;return `<div class="nw-product" data-nw-product="${esc(p.id)}">${brand?.card?`<img alt="" src="${esc(brand.card)}">`:'<span aria-hidden="true">SKU</span>'}<span><strong>${esc(name)}${p.active===false?' · Inactive — remove from draft':''}</strong><small>${money(unitPrice(p))} / paid unit</small><small class="nw-stock-caption" data-available="${available}">${available} available</small></span><label><span>Paid units</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} paid units" data-nw-qty="${esc(p.id)}" value="${esc(form.qty[p.id]||'')}" placeholder="0"></label><label><span>Bonus</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} bonus units" data-nw-bonus="${esc(p.id)}" value="${esc(form.bonus[p.id]||'')}" placeholder="0"></label></div>`}).join('')}</div>
    <label class="nw-field"><span>Order note (optional)</span><textarea id="nw-order-note" rows="2" maxlength="240" placeholder="Example: replenishment for a winter skincare display">${esc(form.note)}</textarea></label>
    <div class="nw-form-foot"><div><span class="eyebrow">NET TRADE VALUE</span><strong id="nw-total" aria-live="polite">${totals()}</strong></div>${button('save','Save draft','primary')}</div>
   </section>`;
@@ -110,6 +112,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   }
  }
  function draw(){
+  displayedVersion=mode==='detail'?current()?.version:null;
   host.innerHTML='<div class="nw-studio">'+header()+(!state?'<div class="nw-paper nw-empty">'+(problem?'Could not load orders. '+button('retry','Retry'):'Loading orders…')+'</div>':
    '<p id="nw-feedback" class="nw-feedback" role="'+(problem?'alert':'status')+'" '+(!problem&&!info?'hidden':'')+'>'+esc(problem||info)+'</p>'+
    (mode==='form'?formView():mode==='detail'&&current()?detail(current()):list()))+'</div>';
@@ -131,9 +134,16 @@ export function buildOrderStudio({data,host,read,save,showSale}){
    const o=current();
    let cmd;
    if(action==='save'){
-    const lines=data.products.map(({id:productId})=>({productId,qty:Number(form.qty[productId]||0),bonus:Number(form.bonus[productId]||0)})).filter(l=>l.qty!==0||l.bonus!==0);
+    const selectedIds=new Set([...Object.keys(form.qty),...Object.keys(form.bonus)]);
+    const lines=[...selectedIds].map(productId=>({productId,qty:Number(form.qty[productId]||0),bonus:Number(form.bonus[productId]||0)})).filter(l=>l.qty!==0||l.bonus!==0);
+    if(state?.live){
+     if(lines.length>5)throw Error('Live orders support a maximum of five distinct products.');
+     if(lines.some(l=>!getProduct(l.productId)||getProduct(l.productId).active===false))throw Error('An order product is unavailable. Remove its quantity and bonus before saving.');
+     const changed=lines.some(l=>form.priceFils[l.productId]!==Math.round(getProduct(l.productId).price*1000));
+     if(changed){form.priceFils=Object.fromEntries(data.products.map(p=>[p.id,Math.round(p.price*1000)]));problem='Trade prices changed while this draft was open. Review the updated amounts, then save again.';draw();return;}
+    }
     cmd={...form,type:form.id?'edit':'create',lines};
-   }else cmd={type:b.dataset.value,id:o.id,version:o.version,reason:host.querySelector('#nw-reason')?.value||'',invoiceRef:host.querySelector('#nw-invoice')?.value||''};
+   }else{if(!o||o.version!==displayedVersion){problem='The order changed while you were reviewing it. Reopen and review the latest state.';draw();return;}cmd={type:b.dataset.value,id:o.id,version:displayedVersion,reason:host.querySelector('#nw-reason')?.value||'',invoiceRef:host.querySelector('#nw-invoice')?.value||''};}
    const result=await save(cmd);
    ++refreshToken; state=result.state;openOrder(result.order.id,false);
    info=result.order.status==='posted'?'Order posted. Sales and movement totals are updated.':result.order.history.at(-1).action+' · '+label(result.order.status);
@@ -186,7 +196,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
    if(title){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'nearest'})}
    return true;
   },
-  prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()}};
+  prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()},masterChanged(){if(host.querySelector('#nw-order-list')&&mode==='list'&&!busy)draw()}};
 }
 
 export function buildNexStock({data,host,read,stockCommand,financeCommand,orderCommand}){
@@ -196,7 +206,7 @@ export function buildNexStock({data,host,read,stockCommand,financeCommand,orderC
    ${!state?`<section class="nw-paper" role="status">${esc(issue||'Opening inventory…')}</section>`:(()=>{
     const rows=stockRows(state,data),sum=k=>rows.reduce((q,s)=>q+s[k],0);
     return `<section class="nw-metrics" aria-label="Stock overview"><div><span>Physically on hand</span><strong>${sum('onHand')}</strong><small>All portfolio products</small></div><div><span>Reserved</span><strong>${sum('reserved')}</strong><small>Submitted orders awaiting approval</small></div><div><span>Available to order</span><strong>${sum('available')}</strong><small>After reservations</small></div></section>
-      <section class="nw-paper"><div class="nw-section-head"><div><h2>Product availability</h2><p>Paid and bonus units both affect availability.</p></div></div><ul class="nw-stock-list">${rows.map(s=>{const item=catalog.find(x=>x.id===s.id);return `<li><img src="${esc(item?.card)}" alt=""><div class="nw-stock-product"><strong>${esc(s.name)}</strong><small>${esc(s.id.toUpperCase())}</small></div><dl class="nw-stock-counters"><div><dt>On hand</dt><dd>${s.onHand}</dd></div><div><dt>Reserved</dt><dd>${s.reserved}</dd></div><div><dt>Available</dt><dd>${s.available}</dd></div></dl></li>`}).join('')}</ul></section>`;
+      <section class="nw-paper"><div class="nw-section-head"><div><h2>Product availability</h2><p>Paid and bonus units both affect availability.</p></div></div><ul class="nw-stock-list">${rows.map(s=>{const item=catalog.find(x=>x.id===s.id);return `<li>${item?.card?`<img src="${esc(item.card)}" alt="">`:'<span aria-hidden="true">SKU</span>'}<div class="nw-stock-product"><strong>${esc(s.name)}</strong><small>${esc(s.id.toUpperCase())}</small></div><dl class="nw-stock-counters"><div><dt>On hand</dt><dd>${s.onHand}</dd></div><div><dt>Reserved</dt><dd>${s.reserved}</dd></div><div><dt>Available</dt><dd>${s.available}</dd></div></dl></li>`}).join('')}</ul></section>`;
    })()}</div>`;
  }
  return {render(state){

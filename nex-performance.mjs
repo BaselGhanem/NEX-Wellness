@@ -1,4 +1,4 @@
-import {onlineSources,orderTotal,stockRows} from './order-model.mjs?v=7';
+import {onlineSources,orderTotal,stockRows} from './order-model.mjs?v=8';
 import {esc,today,jod,management,options,readLocal,writeLocal,cloudLive,putShared,loadForPage,positiveInt,fils,monthOK,field,submit,panel,heading,table} from './nex-field.mjs?v=1';
 const FORECAST='nex-wellness.forecast.v1',TARGETS='nex-wellness.targets.v1';
 function upsert(rows,row,keys){return [...rows.filter(x=>!keys.every(k=>x[k]===row[k])),row];}
@@ -46,12 +46,13 @@ export function mountPerformance(root,{context,visits,kind}){
  loadForPage(root,[FORECAST,TARGETS,'nex-wellness.field-visits.v1'],render);
 }
 export function mountOnline(root,{context,save}){
- let selection='',editing=false,feedback='',busy=false;
+ let selection='',editing=false,feedback='',busy=false,displayedVersion=null,quotes=new Map(),preserved=null;
  const sources=Object.entries(onlineSources).map(([id,name])=>({id,name}));
  function render(){
  const c=context(), canWrite=c.role==='supervisor',canApprove=c.role==='country';
  if(!management(c))return;
  const list=(c.orders?.orders||[]).filter(o=>o.source), current=list.find(o=>o.id===selection),old=editing?current:null;
+ displayedVersion=current?.version??null;quotes=new Map(c.products.map(p=>[p.id,Math.round(p.price*1000)]));root.dataset.nxDirty='false';
  const available=new Map(stockRows(c.orders,c,{excludeId:old?.id}).map(x=>[x.id,x.available]));
  const form=canWrite?panel(old?'Edit online order':'Record online order',`<form data-online-form="record"><div class="nf-grid">
  ${field('Source',select('source',sources,'Choose source',old?.source))}
@@ -59,7 +60,7 @@ export function mountOnline(root,{context,save}){
  ${field('Buyer name',`<input name="recipient" required maxlength="120" value="${esc(old?.recipient)}" dir="auto">`)}
  ${field('Payment method',`<select name="payment"><option value="cash">Cash</option><option value="cheque" ${old?.payment==='cheque'?'selected':''}>Cheque</option></select>`)}
  ${field('Cheque date (if cheque)',`<input type="date" name="chequeDate" value="${esc(old?.chequeDate)}">`)}
- </div><div class="nf-grid">${c.products.map(p=>{const l=old?.lines.find(x=>x.productId===p.id);return field(p.name+' · '+jod(l?.priceFils??Math.round(p.price*1000))+' · '+(available.get(p.id)||0)+' available',`<input type="number" name="sku_${esc(p.id)}" min="0" max="999" step="1" value="${esc(l?.qty)}" placeholder="0">`);}).join('')}</div>
+ </div><div class="nf-grid">${c.products.filter(p=>!cloudLive()||p.active!==false||old?.lines.some(l=>l.productId===p.id)).map(p=>{const l=old?.lines.find(x=>x.productId===p.id);return field(p.name+(p.active===false?' · Inactive — remove from draft':'')+' · '+jod(cloudLive()?quotes.get(p.id):l?.priceFils??Math.round(p.price*1000))+' · '+(available.get(p.id)||0)+' available',`<input type="number" name="sku_${esc(p.id)}" min="0" max="999" step="1" value="${esc(l?.qty)}" placeholder="0">`);}).join('')}</div>
  ${submit(old?'Save changes':'Record and send to GM')}</form>`):'';
  const detail=current?panel('Order '+current.id,`<p>${esc(onlineSources[current.source])} · ${esc(current.reference)} · ${esc(current.recipient)} · ${esc(current.status)} · ${jod(orderTotal(current))}</p><p>${esc(current.payment==='cheque'?'Cheque · '+current.chequeDate:'Cash')}</p>`+
  table(['Product','Quantity','Unit price','Line total'],current.lines.map(x=>[c.products.find(p=>p.id===x.productId)?.name||x.productId,x.qty,jod(x.priceFils),jod(x.qty*x.priceFils)]))+
@@ -69,8 +70,11 @@ export function mountOnline(root,{context,save}){
  (current.history.at(-1)?.note?`<p class="nf-muted">${esc(current.history.at(-1).note)}</p>`:'')):'';
  root.innerHTML=`<div class="nf">${heading('Online orders','Enter Instagram and website orders manually. There is no automatic sync.')}<p class="nf-feedback" role="status">${esc(feedback)}</p>${form}
  ${panel('Order register',list.length?`<div class="nf-list">${list.map(o=>`<button type="button" class="nf-entry" data-online-id="${esc(o.id)}" aria-pressed="${o.id===selection}"><strong>${esc(o.recipient)} · ${esc(onlineSources[o.source])}</strong><small>${esc(o.reference)} · ${esc(o.status)} · ${jod(orderTotal(o))}</small></button>`).join('')}</div>`:'<p>No online orders yet.</p>')}${detail}</div>`;
+ if(preserved){const f=root.querySelector('[data-online-form=record]');for(const el of f?.elements||[])if(el.name&&Object.hasOwn(preserved,el.name))el.value=preserved[el.name];preserved=null;root.dataset.nxDirty='true';}
  }
+ root.oninput=()=>{root.dataset.nxDirty='true';};
+ root.onchange=()=>{root.dataset.nxDirty='true';};
  root.onclick=e=>{if(busy)return;const b=e.target.closest('[data-online-id],[data-online-edit]');if(!b)return;if(b.dataset.onlineId){selection=b.dataset.onlineId;editing=false;}else editing=true;feedback='';render();};
- root.onsubmit=async e=>{const type=e.target.dataset.onlineForm;if(!type)return;e.preventDefault();if(busy)return;busy=true;const c=context(),o=c.orders.orders.find(x=>x.id===selection),x=Object.fromEntries(new FormData(e.target));try{const cmd=type==='record'?{...x,type:editing?'online-edit':'online-create',id:editing?o?.id:undefined,version:editing?o?.version:undefined,lines:c.products.map(p=>({productId:p.id,qty:Number(x['sku_'+p.id]||0)})).filter(l=>l.qty>0)}:{type:type==='delivery'?'online-deliver':type==='invoice'?'online-post':e.submitter?.value==='reject'?'online-reject':'online-approve',id:o?.id,version:o?.version,reason:x.reason,invoiceRef:x.invoiceRef};const result=await save(cmd);selection=result.order.id;editing=false;feedback='Online order saved.';render();}catch(err){const s=root.querySelector('.nf-feedback');s.textContent=err.message;s.setAttribute('role','alert');}finally{busy=false;}};
+ root.onsubmit=async e=>{const type=e.target.dataset.onlineForm;if(!type)return;e.preventDefault();if(busy)return;busy=true;const c=context(),o=c.orders.orders.find(x=>x.id===selection),x=Object.fromEntries(new FormData(e.target));try{if(cloudLive()){if(o&&o.version!==displayedVersion&&(type!=='record'||editing))throw Error('The order changed while you were reviewing it. Reopen the record before continuing.');if(type==='record'){const chosen=c.products.filter(p=>Number(x['sku_'+p.id]||0)>0);if(chosen.some(p=>p.active===false))throw Error('Remove inactive products before saving.');if(chosen.some(p=>quotes.get(p.id)!==Math.round(p.price*1000))){preserved=x;feedback='Trade prices changed. Review the new amounts and save again.';render();return;}}}const cmd=type==='record'?{...x,type:editing?'online-edit':'online-create',...(cloudLive()?{priceFils:Object.fromEntries(quotes)}:{}),id:editing?o?.id:undefined,version:editing?o?.version:undefined,lines:c.products.map(p=>({productId:p.id,qty:Number(x['sku_'+p.id]||0)})).filter(l=>l.qty>0)}:{type:type==='delivery'?'online-deliver':type==='invoice'?'online-post':e.submitter?.value==='reject'?'online-reject':'online-approve',id:o?.id,version:o?.version,reason:x.reason,invoiceRef:x.invoiceRef};const result=await save(cmd);selection=result.order.id;editing=false;feedback='Online order saved.';render();}catch(err){const s=root.querySelector('.nf-feedback');s.textContent=err.message;s.setAttribute('role','alert');}finally{busy=false;}};
  render();
 }

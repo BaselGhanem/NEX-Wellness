@@ -47,12 +47,12 @@ function checkStock(state,data,lines,excludeId){
 }
 export function validateDraft(d,data){
  const customer=data.customers.find(c=>c.id===d.customerId);
- if(!customer)fail('Choose a pharmacy from the list.');
+ if(!customer||customer.active===false)fail('Choose an active pharmacy from the list.');
  if(!Array.isArray(d.lines)||!d.lines.length||d.lines.length>data.products.length)fail('Enter a quantity for at least one product.');
  const used=new Set();
  const lines=d.lines.map(({productId,qty,bonus=0})=>{
   const p=data.products.find(item=>item.id===productId);
-  if(!p||used.has(productId)||!Number.isInteger(qty)||qty<1||qty>999)fail('Use one line per product and whole quantities from 1 to 999.');
+  if(!p||p.active===false||used.has(productId)||!Number.isInteger(qty)||qty<1||qty>999)fail('Use one line per product and whole quantities from 1 to 999.');
   if(!Number.isInteger(bonus)||bonus<0||bonus>999)fail('Use a whole bonus quantity from 0 to 999.');
   used.add(productId);return {productId,qty,bonus,priceFils:Math.round(p.price*1000)};
  });
@@ -157,7 +157,7 @@ export function orderVisible(role,o,data){
 export function availableBuyers(role,data){
  if(stageForRole[role]!=='draft')return [];
  const repId=data.roles.find(r=>r.id===role)?.repId;
- return data.customers.filter(c=>c.repId===repId);
+ return data.customers.filter(c=>c.repId===repId&&c.active!==false);
 }
 export const onlineSources={instagram:'Instagram',website:'Website'};
 export function applyOnlineOrder(state,cmd,role,data,at=new Date().toISOString()){
