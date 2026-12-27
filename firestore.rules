@@ -21,9 +21,9 @@ service cloud.firestore {
   function keep(field){return request.resource.data[field] == resource.data[field];}
   function safeUser(id){
    let d=request.resource.data;
-   return id != 'baselghanem21@gmail.com' && d.keys().hasOnly(['email','person','role','repId','active','uid']) &&
-    d.email == id && (!('uid' in d) || d.uid is string) && d.person is string && d.person.size()>0 && d.person.size()<=120 && d.active is bool &&
-    ((d.role=='mr' && d.repId=='NE-01') || (d.role=='rep2' && d.repId=='NE-02') ||
+   return id != 'baselghanem21@gmail.com' && d.keys().hasOnly(['email','person','role','repId','active','uid','deleted']) &&
+    d.email == id && (!('uid' in d) || d.uid is string) && d.person is string && d.person.size()>0 && d.person.size()<=120 && d.active is bool && d.get('deleted',false) is bool && (!d.get('deleted',false) || !d.active) &&
+    ((d.role=='mr' && (d.repId=='NE-01' || d.repId.matches('^NE-R-[A-F0-9]{16}$'))) || (d.role=='rep2' && d.repId=='NE-02') ||
      (d.role=='rep3' && d.repId=='NE-03') || (d.role=='rep4' && d.repId=='NE-04') ||
      (d.role in ['supervisor','country'] && d.repId==''));
   }
@@ -31,15 +31,15 @@ service cloud.firestore {
    allow get: if verified() && (email()==id || manage());
    allow list: if manage();
    allow create: if gm() && safeUser(id) && slotAfter(request.resource.data) && !('uid' in request.resource.data) && id!=email() && (owner() || request.resource.data.role!='country');
-   allow update: if (gm() && safeUser(id) && id!=email() && slotAfter(request.resource.data) && (resource.data.repId=='' || keep('repId')) && request.resource.data.get('uid',null)==resource.data.get('uid',null) && (owner() || (resource.data.role!='country' && request.resource.data.role!='country'))) ||
-    (verified() && email()==id && resource.data.active==true && slotAfter(resource.data) && !('uid' in resource.data) && request.resource.data.uid==request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']));
+   allow update: if (gm() && safeUser(id) && id!=email() && slotAfter(request.resource.data) && (resource.data.repId=='' || (keep('repId') && keep('role'))) && request.resource.data.get('uid',null)==resource.data.get('uid',null) && (owner() || (resource.data.role!='country' && request.resource.data.role!='country'))) ||
+    (verified() && email()==id && resource.data.active==true && resource.data.get('deleted',false)==false && slotAfter(resource.data) && !('uid' in resource.data) && request.resource.data.uid==request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']));
   }
   // Each existing territory slot is reserved forever for its first verified account.
   // A disabled employee cannot be replaced by silently giving a new email access to
   // historical orders/visits; territory transfer needs explicit data migration.
   // Reserve a known representative without creating a login. Only a GM can bind
   // the pending slot to an approved email, atomically with an exact-name user.
-  function repSlotId(id){return id in ['NE-01','NE-02','NE-03','NE-04'];}
+  function repSlotId(id){return id in ['NE-01','NE-02','NE-03','NE-04'] || id.matches('^NE-R-[A-F0-9]{16}$');}
   function pendingSlot(d,id){return d.keys().hasOnly(['id','repId','name']) && d.id==id && d.repId==id && d.name is string && d.name.size()>0 && d.name.size()<=120;}
   function boundSlot(d,id){return d.repId==id && d.email is string && d.email.size()>0 && existsAfter(/databases/$(db)/documents/users/$(d.email)) && getAfter(/databases/$(db)/documents/users/$(d.email)).data.repId==id && getAfter(/databases/$(db)/documents/users/$(d.email)).data.active==true;}
   match /repSlots/{id}{
