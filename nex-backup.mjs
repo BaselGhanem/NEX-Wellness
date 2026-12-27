@@ -1,8 +1,9 @@
 // NEX owner-only, read-only backups. Never writes to Firestore.
 const OWNER='baselghanem21@gmail.com';
 const PROJECT='nex-wellness-48243';
-const FORMAT='nex-live-recovery-v2';
-export const COLLECTIONS=Object.freeze(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','leaveBalances','orders','inventory','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','audit']);
+const FORMAT='nex-live-recovery-v3';
+const LEGACY='nex-live-recovery-v2';
+export const COLLECTIONS=Object.freeze(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','leaveBalances','orders','inventory','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','audit','migrationReview']);
 const LIMIT=16000000;
 const fail=m=>{throw Error(m)};
 function auth(cloud){
@@ -62,22 +63,23 @@ export async function validateBackup(input){
  try{b=typeof input==='string'?JSON.parse(input):input;}catch{fail('Invalid JSON backup.');}
  if(!isObject(b)||!isObject(b.manifest)||!isObject(b.records)||typeof b.sha256!=='string'||!/^[a-f0-9]{64}$/.test(b.sha256))fail('Invalid backup envelope.');
  const m=b.manifest;
- if(m.format!==FORMAT||m.projectId!==PROJECT||!Number.isFinite(Date.parse(m.createdAt))||!Number.isFinite(Date.parse(m.startedAt))||Date.parse(m.createdAt)<Date.parse(m.startedAt)||m.snapshot!=='two-matching-live-reads-not-atomic')fail('Wrong project, timestamp or backup format.');
- if(canon(m.collections)!==canon([...COLLECTIONS])||canon(Object.keys(b.records).sort())!==canon([...COLLECTIONS].sort())||!isObject(m.counts)||canon(Object.keys(m.counts).sort())!==canon([...COLLECTIONS].sort()))fail('Backup has unexpected or missing collections.');
- for(const c of COLLECTIONS){validRows(c,b.records[c]);if(m.counts[c]!==b.records[c].length)fail('Count mismatch: '+c);}
+ if(![FORMAT,LEGACY].includes(m.format)||m.projectId!==PROJECT||!Number.isFinite(Date.parse(m.createdAt))||!Number.isFinite(Date.parse(m.startedAt))||Date.parse(m.createdAt)<Date.parse(m.startedAt)||m.snapshot!=='two-matching-live-reads-not-atomic')fail('Wrong project, timestamp or backup format.');
+ const covered=m.format===LEGACY?COLLECTIONS.filter(c=>c!=='migrationReview'):[...COLLECTIONS];
+ if(canon(m.collections)!==canon(covered)||canon(Object.keys(b.records).sort())!==canon([...covered].sort())||!isObject(m.counts)||canon(Object.keys(m.counts).sort())!==canon([...covered].sort()))fail('Backup has unexpected or missing collections.');
+ for(const c of covered){validRows(c,b.records[c]);if(m.counts[c]!==b.records[c].length)fail('Count mismatch: '+c);}
  if(await digest(canon({manifest:m,records:b.records}))!==b.sha256)fail('Checksum mismatch: backup is corrupted or modified.');
  return b;
 }
 export async function recoveryDiff(cloud,input){
  auth(cloud);const b=await validateBackup(input),current=await readAll(cloud),summary=[];
- for(const c of COLLECTIONS){
+ for(const c of b.manifest.collections){
   const old=new Map(b.records[c].map(r=>[r.id,canon(r)])),live=new Map(current[c].map(r=>[r.id,canon(r)]));
   let same=0,missing=0,changed=0,extra=0;
   for(const [id,val] of old){if(!live.has(id))missing++;else if(live.get(id)===val)same++;else changed++;}
   for(const id of live.keys())if(!old.has(id))extra++;
   summary.push({collection:c,same,missing,changed,extra});
  }
- return {createdAt:b.manifest.createdAt,summary,identical:summary.every(x=>!x.missing&&!x.changed&&!x.extra)};
+ return {createdAt:b.manifest.createdAt,notCovered:COLLECTIONS.filter(c=>!b.manifest.collections.includes(c)),summary,identical:summary.every(x=>!x.missing&&!x.changed&&!x.extra)};
 }
 export function mountBackup(root,{cloud=globalThis.NexCloud}={}){
  try{auth(cloud);}catch(e){root.textContent=e.message;return;}
@@ -86,5 +88,5 @@ export function mountBackup(root,{cloud=globalThis.NexCloud}={}){
  let busy=false;const buttons=()=>{exportBtn.disabled=busy||!confirm.checked;verify.disabled=busy||!file.files?.length;};
  confirm.onchange=file.onchange=buttons;
  exportBtn.onclick=async()=>{if(busy||!confirm.checked)return;busy=true;buttons();status.textContent='Reading and checking live data…';try{const b=await createBackup(cloud);await validateBackup(b);const json=JSON.stringify(b);if(new TextEncoder().encode(json).length>LIMIT)fail('Backup exceeds browser limit.');const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='NEX_PRIVATE_'+b.manifest.createdAt.replace(/[^0-9]/g,'').slice(0,14)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);status.textContent='Backup checked and download requested. Verify the file exists in your protected storage.';}catch(e){status.textContent=e.message;}finally{busy=false;buttons();}};
- verify.onclick=async()=>{if(busy||!file.files?.length)return;busy=true;buttons();status.textContent='Validating manifest and comparing current documents…';try{const f=file.files[0];if(f.size>LIMIT)fail('Backup too large.');const result=await recoveryDiff(cloud,await f.text());status.textContent='Integrity check passed (SHA-256). '+(result.identical?'Current saved records match.':'Differences found; no changes made.')+'\n'+result.summary.map(s=>s.collection+': '+s.same+' same, '+s.missing+' missing, '+s.changed+' changed, '+s.extra+' new live').join('\n');}catch(e){status.textContent=e.message;}finally{busy=false;buttons();}};
+ verify.onclick=async()=>{if(busy||!file.files?.length)return;busy=true;buttons();status.textContent='Validating manifest and comparing current documents…';try{const f=file.files[0];if(f.size>LIMIT)fail('Backup too large.');const result=await recoveryDiff(cloud,await f.text());status.textContent='Integrity check passed (SHA-256). '+(result.identical?'Current saved records match.':'Differences found; no changes made.')+'\n'+(result.notCovered.length?'Legacy backup does not cover: '+result.notCovered.join(', ')+'\n':'')+result.summary.map(s=>s.collection+': '+s.same+' same, '+s.missing+' missing, '+s.changed+' changed, '+s.extra+' new live').join('\n');}catch(e){status.textContent=e.message;}finally{busy=false;buttons();}};
 }

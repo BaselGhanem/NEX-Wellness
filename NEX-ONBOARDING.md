@@ -86,3 +86,6 @@ The Spark free tier is preserved. Five distinct SKUs per order and four permanen
 representative slots remain the design limits. Initial large loads still consume
 Firestore quota; import in planned batches and monitor usage rather than disabling
 authorization or adopting a paid plan automatically.
+
+### Historic source review
+The GM can import a bounded, validated JSON evidence file under Historical migration review. Original file, sheet and row are retained with stable immutable IDs. The archive is deliberately independent of operational sales, inventory, receivables, visits and targets. Source labels are not approvals. Re-importing identical records is safe; changed evidence is rejected rather than overwritten. Rep/supervisor access is denied. Review and business adoption require separate, verified operational decisions. The owner backup v3 includes the archive; legacy v2 backups remain readable but do not cover it and cannot be applied automatically.

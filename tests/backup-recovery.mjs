@@ -12,3 +12,10 @@ test('reject unknown users, demo, duplicate rows and corrupted checksum',async()
 });
 test('read-only comparison finds missing, changed and extra documents',async()=>{const c=cloud(),b=await createBackup(c);try{db.products=[{id:'A',price:4},{id:'B',price:3}];db.users=[];const d=await recoveryDiff(c,b);assert.equal(d.identical,false);assert.deepEqual(d.summary.find(x=>x.collection==='products'),{collection:'products',same:0,missing:0,changed:1,extra:1});assert.equal(d.summary.find(x=>x.collection==='users').missing,1);}finally{db.products=b.records.products.map(r=>r.data);db.users=b.records.users.map(r=>r.data);}});
 test('refuse changing snapshots, no partial backup',async()=>{let calls=0;const c={...cloud(),backupList:async k=>k==='products'?[{id:'A',data:{price:++calls}}]:[]};await assert.rejects(()=>createBackup(c),/Data changed/);});
+test('legacy v2 backup can be verified but cannot claim archive coverage',async()=>{
+ const {createHash}=await import('node:crypto');const c=cloud(),b=await createBackup(c);
+ const canon=x=>Array.isArray(x)?'['+x.map(canon).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canon(x[k])).join(',')+'}':JSON.stringify(x);
+ b.manifest.format='nex-live-recovery-v2';b.manifest.collections=b.manifest.collections.filter(x=>x!=='migrationReview');delete b.manifest.counts.migrationReview;delete b.records.migrationReview;
+ b.sha256=createHash('sha256').update(canon({manifest:b.manifest,records:b.records})).digest('hex');await validateBackup(b);
+ const d=await recoveryDiff(c,b);assert.deepEqual(d.notCovered,['migrationReview']);
+});

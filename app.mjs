@@ -1,6 +1,7 @@
-import {mountBackup} from './nex-backup.mjs?v=2';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=3';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=5';
+import {mountMigrationReview} from './nex-migration-review.mjs?v=1';
+import {mountBackup} from './nex-backup.mjs?v=3';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=4';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=6';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
@@ -65,7 +66,7 @@ const pages=[
  ['online','Online Orders','Online','Record orders from Instagram and the website.'],
  ['forecast','Sales Forecast','Forecast','Forecast sales for each pharmacy and product.'],
  ['targets','Targets and Performance','Targets','Track sales and visit targets separately.'],
- ['people','People and Payroll','People','Manage leave, salaries, commission and social security.'], ['users','User access','Users','Manage approved Google accounts.'],['import','Import business data','Import','Import real source data.'],['backup','Backup & recovery','Backup','Export a private checked copy and compare recovery records.']
+ ['people','People and Payroll','People','Manage leave, salaries, commission and social security.'], ['users','User access','Users','Manage approved Google accounts.'],['import','Import business data','Import','Import real source data.'],['migration','Historical migration review','Migration review','Review imported evidence without operational postings.'],['backup','Backup & recovery','Backup','Export a private checked copy and compare recovery records.']
 ];
 const names=defaultNames.slice();
 const selectable=id=>live?cloud.identity()?.role===id:id==='country'||!readFoundation().inactive[id];
@@ -77,7 +78,7 @@ const workspaces={
  country:{title:'GM Dashboard',kicker:'BUSINESS OVERVIEW',description:'Lead the commercial team and make final order and payment decisions.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
 };
 const canOpenOrders=()=>isRep(role)||['supervisor','country'].includes(role);
-const canViewPage=id=>canOpenOrders()&&(!live?!['users','import','backup'].includes(id):true)&&(id!=='online'||['supervisor','country'].includes(role))&&(!['users','import'].includes(id)||role==='country')&&(id!=='backup'||(role==='country'&&cloud.identity()?.email==='baselghanem21@gmail.com'));
+const canViewPage=id=>canOpenOrders()&&(!live?!['users','import','backup','migration'].includes(id):true)&&(id!=='online'||['supervisor','country'].includes(role))&&(!['users','import','migration'].includes(id)||role==='country')&&(id!=='backup'||(role==='country'&&cloud.identity()?.email==='baselghanem21@gmail.com'));
 const workspace=()=>workspaces[isRep(role)?'mr':role]||workspaces.country;
 const buRole=()=>false;
 const rankLabels={item:'Products',area:'Areas',team:'Teams',rep:'Representatives',category:'Categories',customer:'Pharmacies',unit:'Business units'};
@@ -139,7 +140,7 @@ let filters=initial(), filterDraft=null, search='', order='net', ascending=false
 let dashboardTab='overview',quickOpen=false,directorySearch='',directoryLimit=directoryPageSize;
 let movementPage=1,movementMonth=0,exporting=false;
 let orderDB, orderStudio, stockStudio, notificationCenter, orderState, postedKey='',baseCustomers=[],basePrices=[];
-const specialtyPages=new Set(['orders','accounts','visits','stock','catalog','settings','plan','gifts','online','forecast','targets','people','users','import','backup']);
+const specialtyPages=new Set(['orders','accounts','visits','stock','catalog','settings','plan','gifts','online','forecast','targets','people','users','import','backup','migration']);
 const inboxPages=new Set(['dashboard','orders','accounts','stock','visits']);
 const demoContext=()=>({role,rep:roleEntry()?.repId,person:roleEntry()?.person,customers:data.customers,reps:data.reps,supervisorName:data.roles.find(x=>x.id==='supervisor')?.person,gmName:data.roles.find(x=>x.id==='country')?.person,demoExamples:!live,live,cloud,products:data.products,orders:orderState||{orders:[]},profiles:data.roles,salesRows:data.rows,postedRows:orderRows(orderState||{orders:[]}),entities:currentEntities().filter(x=>x.type!=='pharmacy')});
 function legacyEntities(){const ids=new Set(baseCustomers.map(x=>x.id));return [...baseCustomers,...approvedPharmacies().filter(x=>!ids.has(x.id))];}
@@ -368,6 +369,7 @@ function render(){
  const [,baseTitle,,baseDesc]=pages.find(x=>x[0]===page),w=workspace();
  const title=page==='dashboard'?w.title:baseTitle,desc=page==='dashboard'?w.description:roleCopy[isRep(role)?'mr':role]?.[page]||baseDesc;
  $('shell').dataset.workspace=role;$('shell').dataset.page=page;document.title=`${title} | NEX Wellness Sales`;
+ if(live&&page==='migration'){$('view').innerHTML='<div id="nx-migration-review"></div>';mountMigrationReview($('nx-migration-review'),{cloud});return;}
  if(live&&page==='backup'){$('view').innerHTML='<div id="nx-live-backup" class="nf"></div>';mountBackup($('nx-live-backup'),{cloud});return;}
  if(live&&page==='users'){ $('view').innerHTML='<div id="nx-live-users"></div>';mountUserAdmin($('nx-live-users'),{onChanged:refreshPharmacyWorkspace});return;}
  if(live&&page==='import'){$('view').innerHTML='<div id="nx-live-import"></div>';mountLiveImport($('nx-live-import'),{cloud,onChanged:refreshPharmacyWorkspace});return;}
