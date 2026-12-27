@@ -194,6 +194,18 @@ service cloud.firestore {
   match /inventoryLedger/{id}{allow read,create: if gm();}
   match /financeLedger/{id}{allow read,create: if gm();}
   match /financeAccounts/{id}{allow read,create,update: if gm();}
+  // Source evidence is separate from every operational ledger. Only approved GM.
+  match /migrationReview/{id}{
+   allow read: if gm();
+   allow create: if gm() && id.matches('NX-ARCH-[0-9a-f]{20}') &&
+    request.resource.data.keys().hasOnly(['id','kind','sourceFile','sourceSheet','sourceRow','payload']) &&
+    request.resource.data.id==id &&
+    request.resource.data.kind in ['trade-order','online-order','online-line','gift-sample','field-plan','field-plan-template','territory','stock-snapshot','rep-order-reference'] &&
+    request.resource.data.sourceFile is string && request.resource.data.sourceFile.size()>0 && request.resource.data.sourceFile.size()<=160 &&
+    request.resource.data.sourceSheet is string && request.resource.data.sourceSheet.size()>0 && request.resource.data.sourceSheet.size()<=160 &&
+    request.resource.data.sourceRow is string && request.resource.data.sourceRow.size()>0 && request.resource.data.sourceRow.size()<=80 &&
+    request.resource.data.payload is string && request.resource.data.payload.size()>0 && request.resource.data.payload.size()<=12000;
+  }
   match /audit/{id}{allow read: if gm(); allow create: if manage() && request.resource.data.actorUid == request.auth.uid;}
   match /notifications/{id}{allow read: if ownUser(resource.data); allow create: if ownUser(request.resource.data); allow update: if ownUser(resource.data)&&ownUser(request.resource.data);}
   match /{document=**}{allow read,write: if false;}

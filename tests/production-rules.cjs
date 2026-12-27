@@ -172,3 +172,19 @@ test('master alias link retains both entities and cannot be made or reversed by 
  await assertFails(updateDoc(ref(rep,'entities','alias-secondary'),{active:true}));await assertFails(updateDoc(ref(rep,'entities','alias-primary'),{aliasDetails:[]}));
  await assertSucceeds(getDoc(b));await assertSucceeds(getDoc(a));
 });
+test('historical source archive is immutable and GM only, with strict envelope',async()=>{
+ const id='NX-ARCH-0123456789abcdef0123', row={id,kind:'trade-order',sourceFile:'fixture.xlsx',sourceSheet:'Orders',sourceRow:'9',payload:'{"units":"2"}'};
+ await assertFails(setDoc(ref(rep,'migrationReview',id),row));
+ await assertFails(setDoc(ref(sup,'migrationReview',id),row));
+ await assertFails(setDoc(ref(outsider,'migrationReview',id),row));
+ await assertFails(setDoc(ref(owner,'migrationReview',id),{...row,amount:2}));
+ await assertFails(setDoc(ref(owner,'migrationReview',id),{...row,kind:'sales'}));
+ await assertSucceeds(setDoc(ref(owner,'migrationReview',id),row));
+ await assertSucceeds(getDocs(collection(owner,'migrationReview')));
+ await assertFails(getDoc(ref(rep,'migrationReview',id)));
+ await assertFails(getDocs(collection(sup,'migrationReview')));
+ await assertFails(getDoc(ref(guest,'migrationReview',id)));
+ await assertFails(updateDoc(ref(owner,'migrationReview',id),{payload:'changed'}));
+ const {deleteDoc}=require('firebase/firestore');
+ await assertFails(deleteDoc(ref(owner,'migrationReview',id)));
+});

@@ -80,7 +80,7 @@ function queryFor(c,opts={}){
 }
 const mapped=s=>({...s.data(),id:s.id});
 export async function list(c,opts){const snap=await sdk.getDocsFromServer(queryFor(c,opts));return snap.docs.map(mapped);}
-const backupCollections=new Set(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','orders','inventory','leaveBalances','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','audit']);
+const backupCollections=new Set(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','orders','inventory','leaveBalances','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','audit','migrationReview']);
 export async function backupList(c){must();if(profile.email!==OWNER||profile.role!=='country'||!backupCollections.has(c))throw Error('Owner backup access required.');const snap=await sdk.getDocsFromServer(queryFor(c));return snap.docs.map(s=>({id:s.id,data:s.data()}));}
 export async function get(c,id){const s=await sdk.getDocFromServer(ref(c,id));return s.exists()?mapped(s):null;}
 const clean=o=>JSON.parse(JSON.stringify(o));

@@ -12,7 +12,7 @@ const canonical=x=>Array.isArray(x)?'['+x.map(canonical).join(',')+']':obj(x)?'{
 const refId=x=>createHash('sha256').update(String(x).normalize('NFKC')).digest('hex');
 const same=(a,b)=>canonical(a)===canonical(b);
 export function validateReferences(b){
- const maps=Object.fromEntries(COLLECTIONS.map(c=>[c,new Map(b.records[c].map(x=>[x.id,x.data]))]));
+ const maps=Object.fromEntries(COLLECTIONS.map(c=>[c,new Map((b.records[c]||[]).map(x=>[x.id,x.data]))]));
  const ref=(c,id,label,optional=false)=>{if(optional&&(id===undefined||id===null||id===''))return;if(typeof id!=='string'||!maps[c].has(id))fail('Invalid reference: '+label+' -> '+c);};
  const product=(id,tag)=>ref('products',id,tag);
  const entity=(id,tag)=>ref('entities',id,tag);
@@ -82,9 +82,9 @@ export function options(argv,env=process.env){
  return {...o,emulator:em};
 }
 export async function run({backup,adapter,apply=false,emulator=false,confirmHash}){
- const b=validateReferences(await validateBackup(backup));if(apply&&confirmHash!==b.sha256)fail('Confirmation hash does not match backup.');
+ const b=validateReferences(await validateBackup(backup));if(apply&&b.manifest.collections.length!==COLLECTIONS.length)fail('Legacy backup does not contain the archive. Export a current full backup or use an approved isolated recovery plan.');if(apply&&confirmHash!==b.sha256)fail('Confirmation hash does not match backup.');
  let report=[],missing=[];
- for(const c of COLLECTIONS){const old=new Map(b.records[c].map(r=>[r.id,r.data])),current=new Map((await adapter.list(c)).map(r=>[r.id,r.data]));let sameCount=0,missingCount=0,conflicts=0,extras=0;
+ for(const c of b.manifest.collections){const old=new Map(b.records[c].map(r=>[r.id,r.data])),current=new Map((await adapter.list(c)).map(r=>[r.id,r.data]));let sameCount=0,missingCount=0,conflicts=0,extras=0;
   for(const [id,data] of old){if(!current.has(id)){missingCount++;missing.push({collection:c,id,data});}else if(same(data,current.get(id)))sameCount++;else conflicts++;}
   for(const id of current.keys())if(!old.has(id))extras++;
   report.push({collection:c,same:sameCount,missing:missingCount,conflicts,extras});
