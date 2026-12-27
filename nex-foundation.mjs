@@ -31,12 +31,12 @@ export function updateFoundation(s,cmd,ctx,{id=()=>globalThis.crypto.randomUUID(
  if(cmd.type==='add'){
   if(!rep||!teams.some(x=>x.id===rep))fail('Only a representative can add a new entity.');
   const k=cmd.entityType,area=areaOptions.find(x=>x.id===cmd.area);
-  const name=text(cmd.name,120),contact=text(cmd.contact,100),phone=text(cmd.phone,32),address=text(cmd.address,160),bestTime=text(cmd.bestTime,5),frequency=Number(cmd.frequency),interval=cmd.interval;
-  if(!Object.hasOwn(entityTypes,k)||!area||name.length<3||contact.length<2||!/^\+?[0-9 ()-]{7,24}$/.test(phone)||phone.replace(/\D/g,'').length<7||!/^([01]\d|2[0-3]):[0-5]\d$/.test(bestTime))fail('Complete the entity, area, contact, mobile and preferred time.');
-  if(!Number.isInteger(frequency)||frequency<1||frequency>99||!['week','month'].includes(interval))fail('Enter the visit frequency and its period.');
+  const name=text(cmd.name,120),contact=text(cmd.contact,100),phone=text(cmd.phone,32),address=text(cmd.address,160),bestTime=text(cmd.bestTime,5),frequency=cmd.frequency===''||cmd.frequency===undefined||cmd.frequency===null?null:Number(cmd.frequency),interval=cmd.interval||'';
+  if(!Object.hasOwn(entityTypes,k)||!area||name.length<3||(contact&&contact.length<2)||(phone&&(!/^\+?[0-9 ()-]{7,24}$/.test(phone)||phone.replace(/\D/g,'').length<7))||(bestTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(bestTime)))fail('Complete the entity, area, contact, mobile and preferred time.');
+  if(!((frequency===null&&!interval)||(Number.isInteger(frequency)&&frequency>=1&&frequency<=99&&['week','month'].includes(interval))))fail('Enter the visit frequency and its period.');
   const rows=directoryRows(s,ctx.legacy);
   if(rows.some(x=>x.type===k&&key(x.name)===key(name)&&key(x.area)===key(area.area)&&(!x.governorate||key(x.governorate)===key(area.governorate))))fail('An entity with the same type, name and area already exists.');
-  const row={id:'NX-ENTITY-'+id(),type:k,name,contact,phone,address,bestTime,frequency,interval,area:area.area,governorate:area.governorate,repId:rep,rep,segment:'B',createdAt:at};
+  const row={id:'NX-ENTITY-'+id(),type:k,name,contact,phone,address,bestTime,frequency,interval,area:area.area,governorate:area.governorate,repId:rep,rep,segment:'',createdAt:at};
   next.entities.push(row);audit('Entity added',row.id,null,rep);
  } else if(cmd.type==='assign'){
   if(!admin)fail('Only a supervisor or the GM can reassign entities.');
@@ -91,10 +91,10 @@ export function mountFoundation(root,{context,onChanged,settings=false}){
     ${field('Entity name','<input required minlength="3" maxlength="120" name="name" dir="auto">')}
     ${field('Area','<select required name="area"><option value="">Choose an area</option>'+opts(areaOptions.map(x=>[x.id,x.id]))+'</select>')}
     ${field('Address (optional)','<input maxlength="160" name="address" dir="auto">')}
-    ${field('Contact person','<input required minlength="2" maxlength="100" name="contact" dir="auto">')}
-    ${field('Mobile number','<input required type="tel" name="phone" maxlength="32" autocomplete="off">')}
-    ${field('Preferred visit time','<input required type="time" name="bestTime">')}
-    ${field('Visit frequency',`<div class="nf-frequency"><input required type="number" min="1" max="99" name="frequency" value="1"><select name="interval" aria-label="Visit frequency period">${opts([['month','per month'],['week','per week']])}</select></div>`)}
+    ${field('Contact person','<input minlength="2" maxlength="100" name="contact" dir="auto">')}
+    ${field('Mobile number','<input type="tel" name="phone" maxlength="32" autocomplete="off">')}
+    ${field('Preferred visit time','<input type="time" name="bestTime">')}
+    ${field('Visit frequency',`<div class="nf-frequency"><input type="number" min="1" max="99" name="frequency"><select name="interval" aria-label="Visit frequency period">${opts([['','Not specified'],['month','per month'],['week','per week']])}</select></div>`)}
     </div>${btn('Add entity')}</form></details>`:''}
   <div class="nf-layout"><section class="nf-card"><h2>Entities</h2><div class="nf-grid">${field('Search',`<input type="search" data-search-dir value="${esc(query)}" placeholder="Name or area">`)}${field('Type',`<select data-kind>${opts([['','All types'],...Object.entries(entityTypes)],kind)}</select>`)}</div><p class="nf-count">${rows.length} results${rows.length>48?' · search to narrow the list':''}</p><div class="nf-list">${tiles(rows,c)||'<p>No matching entities.</p>'}</div></section>
   <section class="nf-card nf-detail">${row?`<h2 dir="auto">${esc(row.name)}</h2><dl>${[['Type',entityTypes[row.type]],['Area',row.area],['Address',row.address],['Contact',row.contact],['Mobile',row.phone],['Preferred time',row.bestTime],['Visit frequency',row.frequency?row.frequency+' per '+row.interval:'']].filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd dir="auto">${esc(v)}</dd>`).join('')}</dl>

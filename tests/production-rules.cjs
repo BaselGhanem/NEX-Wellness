@@ -151,3 +151,15 @@ test('server rejects forged quantities, repeated SKUs, inactive products, false 
  await assertFails(setDoc(ref(rep,'leaves',leave.id),{...leave,employee:ids.rep2}));
  await assertSucceeds(setDoc(ref(rep,'leaves',leave.id),leave));
 });
+test('pending roster permits GM import without creating access; atomically bind exact person once',async()=>{
+ const slot=ref(owner,'repSlots','NE-04'),directory={id:'NE-04',repId:'NE-04',name:'Pending Fixture'};
+ await assertFails(setDoc(ref(rep,'repSlots','NE-04'),directory));await assertFails(setDoc(ref(sup,'repSlots','NE-04'),directory));await assertSucceeds(setDoc(slot,directory));
+ await assertSucceeds(getDocs(collection(sup,'repSlots')));await assertFails(getDoc(ref(rep,'repSlots','NE-04')));
+ await assertSucceeds(setDoc(ref(owner,'entities','pending-ph'),{id:'pending-ph',repId:'NE-04',type:'pharmacy',name:'Fixture'}));await assertFails(getDoc(ref(rep,'entities','pending-ph')));
+ const e='pending@example.invalid',identity=env.authenticatedContext('pending-uid',claims(e)).firestore();
+ await assertFails(getDoc(ref(identity,'entities','pending-ph')));await assertFails(setDoc(ref(owner,'users',e),user(e,'rep4','NE-04')));
+ const wrong=writeBatch(owner);wrong.set(ref(owner,'users',e),user(e,'rep4','NE-04'));wrong.update(slot,{email:e});await assertFails(wrong.commit());
+ const bind=writeBatch(owner);bind.set(ref(owner,'users',e),{...user(e,'rep4','NE-04'),person:'Pending Fixture'});bind.update(slot,{email:e});await assertSucceeds(bind.commit());
+ await assertFails(getDoc(ref(identity,'entities','pending-ph')));await assertSucceeds(updateDoc(ref(identity,'users',e),{uid:'pending-uid'}));await assertSucceeds(getDoc(ref(identity,'entities','pending-ph')));
+ await assertFails(updateDoc(slot,{email:'replacement@example.invalid'}));await assertFails(updateDoc(slot,{name:'Different Person'}));
+});

@@ -20,7 +20,7 @@ export function validateReferences(b){
   if(r.email!==id||typeof r.active!=='boolean'||!['country','supervisor','mr','rep2','rep3','rep4'].includes(r.role))fail('Invalid user identity metadata.');
   if(r.repId){ref('repSlots',r.repId,'user slot');if(maps.repSlots.get(r.repId).email!==id)fail('Representative slot mismatch.');}
  }
- for(const [id,r] of maps.repSlots){if(r.repId!==id)fail('Invalid slot ID.');ref('users',r.email,'representative slot');}
+ for(const [id,r] of maps.repSlots){if(r.repId!==id)fail('Invalid slot ID.');if(r.email)ref('users',r.email,'representative slot');else if(r.id!==id||typeof r.name!=='string'||!r.name.trim())fail('Invalid pending representative slot.');}
  for(const [id,r] of maps.orders){
   if(r.id!==id||!Array.isArray(r.lines)||!r.lines.length)fail('Invalid order data.');
   if(!r.source)entity(r.customerId,'order customer');

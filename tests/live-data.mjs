@@ -87,3 +87,14 @@ test('master updates retain concurrent other fields and reject conflicting price
  assert.equal(records.get('entities/c').phone,'0790000000');
  await assert.rejects(()=>updateMasterFields({...c,identity:()=>({role:'mr'})},'products','p',{price:7},{price:8}),/Manager required/);
 });
+test('reserve representative prior to login and import customers without invented contact fields',async()=>{
+ const c=stub(owner,{users:[],repSlots:[],products:[],entities:[],sales:[],targets:[]});const empty=await loadLiveDataset(c);
+ const plan=parseImport('id,name\nNE-01,Fixture A\nNE-02,Fixture B','repSlots',empty);assert.equal(plan.errors.length,0);assert.equal(plan.records.length,2);
+ await commitImport(c,plan);const d=await loadLiveDataset(c);assert.equal(d.reps.length,2);assert.equal(d.reps[0].pendingAccess,true);assert.equal(d.roles.length,1);
+ const entity={id:'NX-FIXTURE',type:'pharmacy',name:'صيدلية تجريبية',repId:'NE-01',area:'منطقة فعلية',notes:'Source note',sourceSample:'Actual sample detail'};
+ const imported=parseImport(JSON.stringify([entity]),'entities',d);assert.equal(imported.errors.length,0);assert.equal(imported.records[0].phone,'');assert.equal(imported.records[0].bestTime,'');assert.equal(imported.records[0].frequency,null);assert.equal(imported.records[0].segment,'');assert.equal(imported.records[0].notes,'Source note');assert.equal(imported.records[0].sourceSample,'Actual sample detail');await commitImport(c,imported);
+ assert.equal(parseImport(JSON.stringify([{...entity,phone:'bogus'}]),'entities',d).errors.length,1);
+ assert.equal(parseImport(JSON.stringify([{...entity,frequency:'bogus'}]),'entities',d).errors.length,1);
+ assert.equal(parseImport('id,name\nNE-01,Wrong Name','repSlots',d,c.sets.repSlots).errors.length,1);
+ c.sets.users.push({role:'mr',repId:'NE-01',person:'Fixture A',email:'fixture@invalid.test',active:true});c.sets.repSlots[0].email='fixture@invalid.test';const bound=await loadLiveDataset(c);assert.equal(bound.reps.filter(r=>r.id==='NE-01').length,1);assert.equal(bound.reps.find(r=>r.id==='NE-01').name,'Fixture A');
+});

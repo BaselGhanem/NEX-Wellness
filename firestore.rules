@@ -37,15 +37,15 @@ service cloud.firestore {
   // Each existing territory slot is reserved forever for its first verified account.
   // A disabled employee cannot be replaced by silently giving a new email access to
   // historical orders/visits; territory transfer needs explicit data migration.
+  // Reserve a known representative without creating a login. Only a GM can bind
+  // the pending slot to an approved email, atomically with an exact-name user.
+  function repSlotId(id){return id in ['NE-01','NE-02','NE-03','NE-04'];}
+  function pendingSlot(d,id){return d.keys().hasOnly(['id','repId','name']) && d.id==id && d.repId==id && d.name is string && d.name.size()>0 && d.name.size()<=120;}
+  function boundSlot(d,id){return d.repId==id && d.email is string && d.email.size()>0 && existsAfter(/databases/$(db)/documents/users/$(d.email)) && getAfter(/databases/$(db)/documents/users/$(d.email)).data.repId==id && getAfter(/databases/$(db)/documents/users/$(d.email)).data.active==true;}
   match /repSlots/{id}{
-   allow get: if gm();
-   allow list: if owner();
-   allow create: if gm() && id in ['NE-01','NE-02','NE-03','NE-04'] &&
-    request.resource.data.keys().hasOnly(['email','repId']) && request.resource.data.repId==id &&
-    request.resource.data.email is string &&
-    existsAfter(/databases/$(db)/documents/users/$(request.resource.data.email)) &&
-    getAfter(/databases/$(db)/documents/users/$(request.resource.data.email)).data.repId==id &&
-    getAfter(/databases/$(db)/documents/users/$(request.resource.data.email)).data.active==true;
+   allow get, list: if manage();
+   allow create: if gm() && repSlotId(id) && (pendingSlot(request.resource.data,id) || (request.resource.data.keys().hasOnly(['email','repId']) && boundSlot(request.resource.data,id)));
+   allow update: if gm() && repSlotId(id) && pendingSlot(resource.data,id) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email']) && boundSlot(request.resource.data,id) && getAfter(/databases/$(db)/documents/users/$(request.resource.data.email)).data.person==resource.data.name;
   }
   match /entities/{id}{
    allow read: if manage() || ownRep(resource.data);
