@@ -89,16 +89,16 @@ export function applyReservation(old,next,stocks,at){
  }
  return {stocks:result,allocations};
 }
-// Samples consume only unreserved, unexpired stock and are never sales.
-export function issueSample(stock,qty,at){
+// Samples and product gifts consume only unreserved, unexpired stock and are never sales.
+export function issueSample(stock,qty,at,kind='sample'){
  const x=structuredClone(stock);
- if(!int(qty,1)||summaryStock(x,at).available<qty)bad('Insufficient unreserved, unexpired stock for this sample.');
+ if(!int(qty,1)||summaryStock(x,at).available<qty)bad('Insufficient unreserved, unexpired stock for this '+kind+'.');
  let left=qty;const allocations=[];
  for(const b of x.batches.filter(b=>b.expiry>=ammanDate(at)).sort((a,b)=>a.expiry.localeCompare(b.expiry)||a.id.localeCompare(b.id))){
   const take=Math.min(b.qty,left);
   if(take){b.qty-=take;left-=take;allocations.push({batchId:b.id,lot:b.lot,expiry:b.expiry,qty:take,costFils:b.costFils});}
  }
- if(left||x.batches.filter(b=>b.expiry>=ammanDate(at)).reduce((n,b)=>n+b.qty,0)<x.reserved)bad('Sample would consume approved reservations.');
+ if(left||x.batches.filter(b=>b.expiry>=ammanDate(at)).reduce((n,b)=>n+b.qty,0)<x.reserved)bad('This '+kind+' would consume approved reservations.');
  x.updatedAt=at;return {stock:x,allocations,costFils:allocations.reduce((n,a)=>n+a.qty*a.costFils,0)};
 }
 export function invoiceAccount(order,allocations,at){

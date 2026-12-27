@@ -1,5 +1,5 @@
 import {onlineSources,orderTotal,stockRows} from './order-model.mjs?v=8';
-import {esc,today,jod,management,options,readLocal,writeLocal,cloudLive,putShared,loadForPage,positiveInt,fils,monthOK,field,submit,panel,heading,table} from './nex-field.mjs?v=1';
+import {esc,today,jod,management,options,readLocal,writeLocal,cloudLive,putShared,loadForPage,positiveInt,fils,monthOK,field,submit,panel,heading,table} from './nex-field.mjs?v=2';
 const FORECAST='nex-wellness.forecast.v1',TARGETS='nex-wellness.targets.v1';
 function upsert(rows,row,keys){return [...rows.filter(x=>!keys.every(k=>x[k]===row[k])),row];}
 export function recordForecast(rows,x,c){

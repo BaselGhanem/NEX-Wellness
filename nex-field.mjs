@@ -88,24 +88,61 @@ export function monthlyPlan(ctx,visits,month,area=''){
  }).sort((a,b)=>b.remaining-a.remaining||a.name.localeCompare(b.name));
 }
 export function visibleGifts(rows,ctx,month){const who=roleOwner(ctx);return rows.filter(x=>x.owner===who&&x.date.slice(0,7)===month).sort((a,b)=>b.date.localeCompare(a.date));}
+export const giftIsProduct=x=>x.giftKind==='product';
+export const giftState=x=>giftIsProduct(x)?x.stockStatus==='issued'?'Issued':'Pending stock issue':'Recorded';
+export function giftSummary(rows){
+ const distributed=rows.filter(x=>!giftIsProduct(x)||x.stockStatus==='issued');
+ return {distributedUnits:distributed.reduce((n,x)=>n+x.qty,0),pendingUnits:rows.filter(x=>giftIsProduct(x)&&x.stockStatus==='pending').reduce((n,x)=>n+x.qty,0),externalCostFils:distributed.filter(x=>!giftIsProduct(x)).reduce((n,x)=>n+x.qty*(Number.isSafeInteger(x.cost)?x.cost:0),0)};
+}
+export function giftRecipients(ctx,rows=[]){
+ const counts=new Map();for(const g of rows)if(g.entityId)counts.set(g.entityId,(counts.get(g.entityId)||0)+1);
+ return [...new Map([...(ctx.customers||[]),...(ctx.entities||[])].filter(x=>x.active!==false&&!x.aliasOf&&(!ctx.rep||(x.repId||x.rep)===ctx.rep)).map(x=>[x.id,x])).values()]
+  .map(x=>({...x,count:counts.get(x.id)||0})).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+}
 export function makeGift(input,ctx,visits,{id=()=>crypto.randomUUID(),at=today()}={}){
- const owner=roleOwner(ctx),qty=positiveInt(input.qty),cost=fils(input.cost),name=clean(input.name),date=input.date;
- if(!owner||!dayOK(date)||date>at||qty===null||cost===null||!name)throw Error('Enter a date, gift, quantity and internal unit cost.');
+ const owner=roleOwner(ctx),qty=positiveInt(input.qty),date=input.date,kind=input.giftKind||'external';
+ if(!owner||!dayOK(date)||date>at||qty===null||!['external','product'].includes(kind))throw Error('Enter a valid gift type, date and positive whole quantity.');
  const linked=input.visitId?visits.find(v=>v.id===input.visitId&&v.rep===owner):null;
  if(input.visitId&&!linked)throw Error('Choose one of your own visits.');
- const entities=[...(ctx.customers||[]),...(ctx.entities||[])];
- const target=entities.find(x=>x.id===input.entityId&&(management(ctx)||(x.repId||x.rep)===ctx.rep));
- const recipient=linked?.customerName||target?.name||clean(input.recipient);
+ const entities=giftRecipients(ctx),target=entities.find(x=>x.id===input.entityId);
+ if(input.entityId&&!target)throw Error('Choose an available recipient in your territory.');
+ if(linked&&target&&linked.customerId!==target.id)throw Error('The recipient must match the linked visit.');
+ const recipient=linked?.customerName||target?.name||clean(input.recipient,240);
  if(!recipient)throw Error('Choose an entity or enter the recipient.');
- return {id:id(),owner,date,name,qty,cost,recipient,visitId:linked?.id||'',entityId:linked?.customerId||target?.id||''};
+ const common={id:id(),owner,date,qty,recipient,visitId:linked?.id||'',entityId:linked?.customerId||target?.id||''};
+ if(kind==='product'){
+  const p=(ctx.products||[]).find(x=>x.id===input.productId&&x.active!==false);
+  if(!p)throw Error('Select an active NEX product.');
+  if(linked?.deliveredSample?.productId===p.id)throw Error('This product is already recorded as a sample on the linked visit. Do not record it twice.');
+  return {...common,name:clean(p.name),giftKind:'product',productId:p.id,stockStatus:'pending'};
+ }
+ const cost=fils(input.cost),name=clean(input.name);
+ if(cost===null||!name)throw Error('Enter the external gift name and internal unit cost.');
+ return {...common,name,cost,giftKind:'external'};
+}
+const keyNorm=v=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLocaleLowerCase();
+function recipientPicker(entities){
+ return '<div class="nf-picker" data-gift-picker><input type="hidden" name="entityId" value=""><button type="button" data-gift-picker-toggle class="nf-picker-toggle" aria-label="Choose existing recipient" aria-expanded="false" aria-controls="gift-recipient-popup"><span data-gift-picker-label>Choose an entity</span><span aria-hidden="true">⌄</span></button><div class="nf-picker-popup" id="gift-recipient-popup" hidden><label class="nf-picker-search"><span class="nf-picker-sr">Search recipients</span><input type="search" data-gift-picker-search placeholder="Search by name…" autocomplete="off" dir="auto"></label><div class="nf-picker-list" role="group" aria-label="Available recipients"><button type="button" data-gift-recipient="" data-name="">No existing recipient</button>'+entities.map(x=>'<button type="button" data-gift-recipient="'+esc(x.id)+'" data-name="'+esc(keyNorm(x.name))+'" title="'+esc(x.name)+'"><bdi>'+esc(x.name)+'</bdi><span class="nf-picker-badge" title="Gift records this month">'+x.count+'</span></button>').join('')+'<p data-gift-no-results hidden>No matching recipient.</p></div><small>Badges show your gift records this month.</small></div></div>';
+}
+function bindRecipientPicker(root,entities){
+ const picker=root.querySelector('[data-gift-picker]');if(!picker)return;
+ const toggle=picker.querySelector('[data-gift-picker-toggle]'),popup=picker.querySelector('.nf-picker-popup'),search=picker.querySelector('[data-gift-picker-search]'),input=picker.querySelector('[name="entityId"]'),label=picker.querySelector('[data-gift-picker-label]');
+ const results=[...picker.querySelectorAll('[data-gift-recipient]')];
+ const close=(focus=false)=>{popup.hidden=true;toggle.setAttribute('aria-expanded','false');if(focus)toggle.focus();};
+ const open=()=>{popup.hidden=false;toggle.setAttribute('aria-expanded','true');search.focus();};
+ toggle.onclick=()=>popup.hidden?open():close();
+ search.oninput=()=>{const q=keyNorm(search.value.trim());for(const r of results)r.hidden=!!q&&!r.dataset.name.includes(q);picker.querySelector('[data-gift-no-results]').hidden=results.some(r=>!r.hidden);};
+ for(const r of results)r.onclick=()=>{input.value=r.dataset.giftRecipient;label.textContent=entities.find(x=>x.id===input.value)?.name||'Choose an entity';label.dir='auto';close(true);};
+ picker.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close(true);}else if(e.key==='ArrowDown'&&!popup.hidden){e.preventDefault();const visible=results.filter(r=>!r.hidden),i=visible.indexOf(document.activeElement);visible[Math.min(i+1,visible.length-1)]?.focus();}else if(e.key==='ArrowUp'&&!popup.hidden){e.preventDefault();const visible=results.filter(r=>!r.hidden),i=visible.indexOf(document.activeElement);if(i<=0)search.focus();else visible[i-1]?.focus();}};
+ picker.onfocusout=e=>{if(!picker.contains(e.relatedTarget))close();};
 }
 export const field=(label,body)=>`<label class="field"><span>${esc(label)}</span>${body}</label>`;
 export const submit=label=>`<button type="submit" class="button primary">${esc(label)}</button>`;
 export const panel=(title,body)=>`<section class="nf-card"><h2>${esc(title)}</h2>${body}</section>`;
 export const heading=(title,desc,kicker='NEX WELLNESS · OPERATIONS')=>`<header class="nf-head"><small>${esc(kicker)}</small><h1>${esc(title)}</h1><p>${esc(desc)}</p></header>`;
 export const table=(columns,rows)=>rows.length?`<div class="nf-scroll" tabindex="0" role="region" aria-label="${esc(columns[0])} list"><table class="nf-table"><thead><tr>${columns.map(x=>'<th>'+esc(x)+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(x=>'<td><bdi>'+esc(x)+'</bdi></td>').join('')+'</tr>').join('')}</tbody></table></div>`:'<p class="nf-muted">No records for this selection.</p>';
-export function mountField(root,{context,visits,kind}){
- let month=today().slice(0,7),area='',msg='',err=false;
+export function mountField(root,{context,visits,kind,issueGift}){
+ let month=today().slice(0,7),area='',msg='',err=false,draftId=crypto.randomUUID(),saving=false;
  function render(){
   const c=context(), all=visits(), active=roleOwner(c), status=`<p class="nf-feedback" role="${err?'alert':'status'}">${esc(msg)}</p>`;
   if(kind==='plan'){
@@ -113,22 +150,29 @@ export function mountField(root,{context,visits,kind}){
    const rows=monthlyPlan(c,all,month,area);
    root.innerHTML=`<div class="nf">${heading('Monthly field plan','See planned visits by territory, based on each entity’s visit frequency.')}${panel('Plan filters',`<div class="nf-grid">${field('Month',`<input data-field-month type="month" value="${month}">`)}${field('Area',`<select data-field-area>${options(areas,'All areas',area)}</select>`)}</div>`)}${panel('Scheduled coverage',`<p class="nf-muted">${rows.reduce((n,x)=>n+x.remaining,0)} visits remaining · ${rows.length} entities with a visit frequency</p>`+table(['Entity','Area','Representative','Preferred time','Planned','Logged','Remaining'],rows.map(x=>[x.name,x.area,c.reps?.find(r=>r.id===x.repId)?.name||'—',x.bestTime||'—',x.planned,x.done,x.remaining])))}</div>`;
   }else{
-   const giftRows=visibleGifts(readLocal(stockKey),c,month), linked=all.filter(v=>v.rep===active).slice().reverse().map(v=>({id:v.id,name:v.date+' · '+v.customerName}));
-   const entities=[...(c.customers||[]),...(c.entities||[])].filter(x=>!c.rep||(x.repId||x.rep)===c.rep);
-   root.innerHTML=`<div class="nf">${heading('My gift register','Track what you distributed and the internal cost. Recipients are not charged.')}${status}
+   const allGifts=readLocal(stockKey),giftRows=visibleGifts(allGifts,c,month), linked=all.filter(v=>v.rep===active).slice().reverse().map(v=>({id:v.id,name:v.date+' · '+v.customerName}));
+   const entities=giftRecipients(c,giftRows),products=(c.products||[]).filter(p=>p.active!==false),summary=giftSummary(giftRows);
+   const pending=cloudLive()&&c.role==='country'&&issueGift?allGifts.filter(x=>giftIsProduct(x)&&x.stockStatus==='pending'):[];
+   root.innerHTML=`<div class="nf">${heading('My gift register','External gifts are recorded at manual cost. NEX products are stock requests until GM confirms issue; recipients are never charged.')}${status}
    ${panel('Record a gift',`<form data-gift-form><div class="nf-grid">
-   ${field('Existing recipient (optional)',`<select name="entityId">${options(entities,'Choose an entity')}</select>`)}
+   ${'<div class="field"><span>Existing recipient (optional)</span>'+recipientPicker(entities)+'</div>'}
    ${field('Other recipient (optional)','<input name="recipient" maxlength="120" dir="auto">')}
    ${field('Link one of my visits (optional)',`<select name="visitId">${options(linked,'No linked visit')}</select>`)}
-   ${field('Gift name','<input required name="name" maxlength="120" dir="auto">')}
+   ${field('Gift source','<select name="giftKind"><option value="external">External / purchased gift</option><option value="product">NEX product from inventory</option></select>')}
+   <div data-external-field>${field('Gift name','<input required name="name" maxlength="120" dir="auto">')}</div>
+   <div data-product-field hidden>${field('NEX product',`<select name="productId" disabled>${options(products,'Choose a product')}</select>`)}<small>Actual FEFO inventory cost is recorded on issue in the GM finance ledger.</small></div>
    ${field('Date',`<input required name="date" type="date" value="${today()}" max="${today()}">`)}
    ${field('Quantity','<input required type="number" name="qty" min="1" max="9999" step="1">')}
-   ${field('Internal unit cost · JOD','<input required type="number" name="cost" min="0" max="9999999" step="0.001">')}
-   </div>${submit('Record gift')}</form>`)}
-   ${panel('Monthly statement',field('Month',`<input data-field-month type="month" value="${month}">`)+`<p class="nf-muted">${giftRows.reduce((n,x)=>n+x.qty,0)} gifts distributed · Internal total: <strong>${jod(giftRows.reduce((n,x)=>n+x.qty*x.cost,0))}</strong></p>`+table(['Date','Recipient','Gift','Qty','Unit cost','Internal cost','Linked visit'],giftRows.map(x=>[x.date,x.recipient,x.name,x.qty,jod(x.cost),jod(x.qty*x.cost),x.visitId?'Yes':'—'])))}</div>`;
+   <div data-external-field>${field('Internal unit cost · JOD','<input required type="number" name="cost" min="0" max="9999999" step="0.001">')}</div>
+   </div><p data-gift-stock-note class="nf-muted" hidden>Pending until GM confirms stock issue. Quantity is deducted only after a successful inventory transaction.</p>${submit('Record gift')}</form>`)}
+   ${cloudLive()&&c.role==='country'&&issueGift?panel('Pending product gifts · all territories',pending.length?`<p class="nf-muted">Confirm only when the gift leaves stock. Reserved and expired units are excluded.</p><div class="nf-list">${pending.map(g=>`<div class="nf-entry"><bdi>${esc(g.recipient)} · ${esc(g.name)} × ${g.qty}</bdi><small>${esc(g.date)} · ${esc(c.reps?.find(r=>r.id===g.repId)?.name||g.owner)}</small><button data-gift-issue="${esc(g.id)}" type="button" class="button primary">Confirm stock issue</button></div>`).join('')}</div>`:'<p class="nf-muted">No pending product gifts.</p>'):''}
+   ${panel('Monthly statement',field('Month',`<input data-field-month type="month" value="${month}">`)+`<p class="nf-muted">${summary.distributedUnits} gifts distributed · ${summary.pendingUnits} units pending · External gift internal total: <strong>${jod(summary.externalCostFils)}</strong></p>`+table(['Date','Recipient','Gift','Qty','Status','Unit cost','Internal cost','Linked visit'],giftRows.map(x=>[x.date,x.recipient,x.name,x.qty,giftState(x),giftIsProduct(x)?'Warehouse cost':jod(x.cost),giftIsProduct(x)?(x.stockStatus==='issued'?'GM finance ledger':'Not yet issued'):jod(x.qty*x.cost),x.visitId?'Yes':'—'])))}</div>`;
+   bindRecipientPicker(root,entities);
+
   }
  }
- root.onchange=e=>{if(e.target.hasAttribute('data-field-month')&&monthOK(e.target.value)){month=e.target.value;render();}if(e.target.hasAttribute('data-field-area')){area=e.target.value;render();}};
- root.onsubmit=async e=>{if(!e.target.matches('[data-gift-form]'))return;e.preventDefault();const submitter=e.submitter;if(submitter?.disabled)return;if(submitter)submitter.disabled=true;try{const g=makeGift(Object.fromEntries(new FormData(e.target)),context(),visits());if(cloudLive()){const id=cloudId();await putShared(stockKey,{...g,repId:g.owner,ownerUid:id.uid});}else writeLocal(stockKey,[...readLocal(stockKey),g]);month=g.date.slice(0,7);msg='Gift recorded.';err=false;render();}catch(x){const n=root.querySelector('.nf-feedback');n.textContent=x.message;n.setAttribute('role','alert');}finally{if(submitter)submitter.disabled=false;}};
+ root.onchange=e=>{if(e.target.hasAttribute('data-field-month')&&monthOK(e.target.value)){month=e.target.value;render();}if(e.target.hasAttribute('data-field-area')){area=e.target.value;render();}if(e.target.name==='giftKind'){const product=e.target.value==='product',f=e.target.form;for(const n of f.querySelectorAll('[data-external-field]')){n.hidden=product;const x=n.querySelector('input');x.disabled=product;x.required=!product;}const n=f.querySelector('[data-product-field]'),x=n.querySelector('select');n.hidden=!product;x.disabled=!product;x.required=product;f.querySelector('[data-gift-stock-note]').hidden=!product;f.querySelector('button[type=submit]').textContent=product?'Request product gift':'Record gift';}};
+ root.onclick=async e=>{const b=e.target.closest?.('[data-gift-issue]');if(!b||saving||!issueGift||!cloudLive()||cloudId()?.role!=='country')return;const g=readLocal(stockKey).find(x=>x.id===b.dataset.giftIssue);if(!g||g.stockStatus!=='pending')return;if(!confirm('Confirm warehouse issue: '+g.name+' × '+g.qty+'? Stock and actual cost will be posted exactly once.'))return;saving=true;b.disabled=true;try{await issueGift(g.id);await loadShared(stockKey);msg='Product gift issued in inventory.';err=false;render();}catch(x){const n=root.querySelector('.nf-feedback');n.textContent=x.message;n.setAttribute('role','alert');}finally{saving=false;b.disabled=false;}};
+ root.onsubmit=async e=>{if(!e.target.matches('[data-gift-form]'))return;e.preventDefault();const submitter=e.submitter;if(saving||submitter?.disabled)return;saving=true;if(submitter)submitter.disabled=true;try{const g=makeGift(Object.fromEntries(new FormData(e.target)),context(),visits(),{id:()=>draftId});if(cloudLive()){const id=cloudId();await putShared(stockKey,{...g,repId:g.owner,ownerUid:id.uid});}else writeLocal(stockKey,[...readLocal(stockKey),g]);draftId=crypto.randomUUID();month=g.date.slice(0,7);msg=giftIsProduct(g)?'Product gift requested. Stock is not deducted until GM confirms issue.':'Gift recorded.';err=false;render();}catch(x){const n=root.querySelector('.nf-feedback');n.textContent=x.message;n.setAttribute('role','alert');}finally{saving=false;if(submitter)submitter.disabled=false;}};
  loadForPage(root,kind==='plan'?['nex-wellness.field-visits.v1']:[stockKey,'nex-wellness.field-visits.v1'],render);
 }

@@ -1,4 +1,4 @@
-import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=2';
+import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=3';
 const id=()=>crypto.randomUUID();
 const fail=m=>{throw Error(m)};
 const gm=who=>{if(who?.role!=='country')fail('GM authorization required.');};
@@ -19,6 +19,23 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
  }
  async function stockCommand(cmd){
   const actor=who();gm(actor);const at=new Date().toISOString(),eventId=id();
+  if(cmd.type==='gift-issue'){
+   if(typeof cmd.giftId!=='string'||!cmd.giftId||cmd.giftId.includes('/'))fail('Select a pending product gift.');
+   const giftLedgerId='gift_'+cmd.giftId;
+   await cloud.transaction(async tx=>{
+    const gift=await tx.get('gifts',cmd.giftId);
+    if(!gift||gift.giftKind!=='product'||gift.stockStatus!=='pending')fail('This product gift is not pending issue.');
+    if(await tx.get('inventoryLedger',giftLedgerId)||await tx.get('financeLedger',giftLedgerId))fail('Gift already issued. Refresh the register.');
+    const {productId,qty}=gift,p=await tx.get('products',productId);
+    if(!p||p.active===false||!Number.isSafeInteger(qty)||qty<1||qty>9999)fail('The gift product or quantity is invalid.');
+    if(gift.visitId){const visit=await tx.get('visits',gift.visitId);if(!visit||visit.ownerUid!==gift.ownerUid||visit.repId!==gift.repId||visit.customerId!==gift.entityId)fail('The linked visit no longer matches this gift.');if(visit.deliveredSample?.productId===productId)fail('This product is already recorded as a sample on the linked visit.');}
+    const stock=await tx.get('inventoryPrivate',productId)??zeroStock(productId),r=issueSample(stock,qty,at,'gift');
+    tx.put('inventoryPrivate',productId,r.stock);tx.put('inventory',productId,summaryStock(r.stock,at));
+    tx.put('inventoryLedger',giftLedgerId,{productId,kind:'gift',units:-qty,at,ref:cmd.giftId,actorUid:actor.uid,allocations:r.allocations,costFils:r.costFils});
+    tx.put('financeLedger',giftLedgerId,{kind:'gift',at,actorUid:actor.uid,amountFils:r.costFils,giftId:cmd.giftId,note:'Product gift inventory issue'});
+    tx.put('gifts',cmd.giftId,{...gift,stockStatus:'issued',stockIssuedAt:at,stockIssuedBy:actor.uid});
+   });return read();
+  }
   if(cmd.type==='sample-issue'){
    if(!cmd.visitId)fail('Select a pending sample request.');
    const sampleId='sample_'+await safeId(cmd.visitId);

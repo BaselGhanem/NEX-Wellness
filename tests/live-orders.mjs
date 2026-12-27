@@ -81,3 +81,30 @@ test('drafts reject an inactive item or pharmacy, stale confirmed prices and too
  assert.throws(()=>run(cmd,{...data,products:[{...products[0],active:false},...products.slice(1)]}),/one line per product/);
  assert.throws(()=>run({...cmd,lines:products.map(p=>({productId:p.id,qty:1}))}),/maximum of five/);
 });
+
+test('GM product gift issue consumes only FEFO unexpired unreserved stock once, no sale or receivable',async()=>{
+ const h=harness(),d=h.db;
+ await d.stockCommand({type:'opening',productId:'a',lot:'Expired',expiry:'2001-01-01',qty:100,costFils:999});
+ await d.stockCommand({type:'receipt',productId:'a',lot:'First',expiry:'2098-01-01',qty:2,costFils:1000});
+ await d.stockCommand({type:'receipt',productId:'a',lot:'Second',expiry:'2099-01-01',qty:8,costFils:1600});
+ h.store.get('inventoryPrivate/a').reserved=5;
+ const product={id:'G1',giftKind:'product',productId:'a',stockStatus:'pending',qty:5,ownerUid:'rep',repId:'R',visitId:'',name:'Actual product',recipient:'Pharmacy'};
+ h.store.set('gifts/G1',product);
+ h.store.set('gifts/G2',{...product,id:'G2',qty:6});
+ h.store.set('gifts/G3',{...product,id:'G3',giftKind:'external'});
+ h.set('rep');await assert.rejects(d.stockCommand({type:'gift-issue',giftId:'G1'}),/GM/);
+ h.set('owner');await assert.rejects(d.stockCommand({type:'gift-issue',giftId:'G2'}),/unreserved/);
+ assert.equal(h.store.get('gifts/G2').stockStatus,'pending');
+ await assert.rejects(d.stockCommand({type:'gift-issue',giftId:'G3'}),/not pending/);
+ await d.stockCommand({type:'gift-issue',giftId:'G1'});
+ const s=h.store.get('inventoryPrivate/a');assert.equal(s.reserved,5);
+ assert.deepEqual(s.batches.map(b=>b.qty),[100,0,5]);
+ assert.equal(h.store.get('gifts/G1').stockStatus,'issued');
+ assert.equal(h.store.get('inventoryLedger/gift_G1').costFils,6800);
+ assert.equal(h.store.get('financeLedger/gift_G1').amountFils,6800);
+ assert.equal(h.store.get('inventoryLedger/gift_G1').units,-5);
+ assert.equal(h.store.get('gifts/G1').cost,undefined);
+ assert.equal([...h.store.keys()].filter(k=>k.startsWith('sales/')||k.startsWith('financeAccounts/')).length,0);
+ await assert.rejects(d.stockCommand({type:'gift-issue',giftId:'G1'}),/not pending/);
+ assert.deepEqual(h.store.get('inventoryPrivate/a').batches.map(b=>b.qty),[100,0,5]);
+});

@@ -73,10 +73,67 @@ service cloud.firestore {
      request.resource.data.sampleStockIssuedBy==request.auth.uid && request.resource.data.sampleStockIssuedAt is string &&
      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sampleStockStatus','sampleStockIssuedAt','sampleStockIssuedBy']));
   }
+  function approvedGiftOwner(d){
+   let a=get(userpath()).data;
+   return a.active==true && a.email==email() && a.get('uid',null)==request.auth.uid &&
+    ((a.role=='country' && d.repId=='CRM-GM') || (a.role=='supervisor' && d.repId=='CRM-SUPERVISOR') ||
+     (a.role in ['mr','rep2','rep3','rep4'] && a.repId==d.repId && get(slotPath(a.repId)).data.email==email()));
+  }
+  function giftOwner(d){
+   return verified() && d.ownerUid==request.auth.uid && d.owner==d.repId &&
+    ((owner() && d.repId=='CRM-GM') || approvedGiftOwner(d));
+  }
+  function existingGiftRecipient(d){
+   let e=get(/databases/$(db)/documents/entities/$(d.entityId)).data;
+   return e.get('active',true)==true && !e.keys().hasAny(['aliasOf']) &&
+    (d.repId in ['CRM-GM','CRM-SUPERVISOR'] || e.repId==d.repId);
+  }
+  function giftRecipient(d){return d.entityId=='' || existingGiftRecipient(d);}
+  function linkedGiftVisit(d){
+   let v=get(/databases/$(db)/documents/visits/$(d.visitId)).data;
+   return v.ownerUid==d.ownerUid && v.repId==d.repId && v.customerId==d.entityId &&
+    (d.get('giftKind','external')!='product' || v.get('deliveredSample',null)==null || v.deliveredSample.productId!=d.productId);
+  }
+  function giftVisit(d){return d.visitId=='' ? giftRecipient(d) : linkedGiftVisit(d);}
+  function giftBase(d,id){
+   return d.id==id && d.date is string && d.date.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') &&
+    d.name is string && d.name.size()>0 && d.name.size()<=120 &&
+    d.recipient is string && d.recipient.size()>0 && d.recipient.size()<=240 &&
+    d.qty is int && d.qty>=1 && d.qty<=9999 && d.visitId is string && d.entityId is string;
+  }
+  function externalGift(d){
+   return d.get('giftKind','external')=='external' &&
+    d.keys().hasOnly(['id','owner','ownerUid','repId','date','name','qty','recipient','visitId','entityId','cost','giftKind']) &&
+    d.cost is int && d.cost>=0 && d.cost<=9999999999;
+  }
+  function productGift(d){
+   return d.giftKind=='product' &&
+    d.keys().hasOnly(['id','owner','ownerUid','repId','date','name','qty','recipient','visitId','entityId','giftKind','productId','stockStatus']) &&
+    d.stockStatus=='pending' && d.productId is string &&
+    get(/databases/$(db)/documents/products/$(d.productId)).data.get('active',true)==true;
+  }
+  function giftIssued(id){
+   let d=request.resource.data;
+   let l=/databases/$(db)/documents/inventoryLedger/$('gift_'+id);
+   let f=/databases/$(db)/documents/financeLedger/$('gift_'+id);
+   let st=/databases/$(db)/documents/inventory/$(resource.data.productId);
+   return gm() && resource.data.get('giftKind','external')=='product' && resource.data.stockStatus=='pending' &&
+    d.stockStatus=='issued' && d.stockIssuedBy==request.auth.uid && d.stockIssuedAt is string &&
+    d.diff(resource.data).affectedKeys().hasOnly(['stockStatus','stockIssuedBy','stockIssuedAt']) &&
+    !exists(l) && !exists(f) && existsAfter(l) && existsAfter(f) &&
+    getAfter(l).data.kind=='gift' && getAfter(l).data.ref==id &&
+    getAfter(l).data.productId==resource.data.productId && getAfter(l).data.units==-resource.data.qty &&
+    getAfter(l).data.actorUid==request.auth.uid && getAfter(l).data.costFils is int && getAfter(l).data.costFils>=0 &&
+    getAfter(f).data.kind=='gift' && getAfter(f).data.giftId==id && getAfter(f).data.actorUid==request.auth.uid &&
+    getAfter(f).data.amountFils==getAfter(l).data.costFils &&
+    exists(st) && existsAfter(st) && getAfter(st).data.onHand==get(st).data.onHand-resource.data.qty &&
+    getAfter(st).data.reserved==get(st).data.reserved;
+  }
   match /gifts/{id}{
    allow read: if manage() || ownRep(resource.data);
-   allow create: if (manage() || ownRep(request.resource.data)) && request.resource.data.ownerUid == request.auth.uid;
-   allow update: if active() && resource.data.ownerUid == request.auth.uid && keep('ownerUid') && keep('repId') && (manage() || ownRep(resource.data));
+   allow create: if giftOwner(request.resource.data) && giftBase(request.resource.data,id) &&
+    (externalGift(request.resource.data) || productGift(request.resource.data)) && giftVisit(request.resource.data);
+   allow update: if giftIssued(id);
   }
   function validLeave(d,id){
    return d.keys().hasOnly(['id','employee','employeeUid','type','from','to','days','reason','status','requestedAt']) &&

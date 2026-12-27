@@ -39,12 +39,22 @@ export function validateReferences(b){
  for(const c of ['orderPrivate','financeAccounts'])for(const [id,r] of maps[c]){ref('orders',id,c);if(r.orderId!==id)fail('Order metadata ID mismatch.');for(const a of r.allocations||[])product(a.productId,'batch allocation');}
  for(const c of ['inventory','inventoryPrivate'])for(const [id,r] of maps[c]){product(id,c);if(r.productId!==id)fail('Stock ID mismatch.');ref(c==='inventory'?'inventoryPrivate':'inventory',id,c);}
  for(const [id,r] of maps.inventoryPrivate){const pub=maps.inventory.get(id);if(!Array.isArray(r.batches)||!Number.isSafeInteger(r.reserved)||r.reserved<0||r.batches.some(x=>!Number.isSafeInteger(x.qty)||x.qty<0)||pub.onHand!==r.batches.reduce((n,x)=>n+x.qty,0)||pub.reserved!==r.reserved||pub.available>pub.onHand-pub.reserved||pub.available<0)fail('Stock summary mismatch.');}
- for(const r of maps.inventoryLedger.values()){product(r.productId,'inventory ledger');if(r.kind==='sample')ref('visits',r.ref,'sample issue');else if(r.ref)ref('orders',r.ref,'stock movement');}
- for(const r of maps.financeLedger.values()){ref('orders',r.orderId,'finance ledger',true);ref('visits',r.visitId,'sample finance',true);}
+ for(const r of maps.inventoryLedger.values()){product(r.productId,'inventory ledger');if(r.kind==='sample')ref('visits',r.ref,'sample issue');else if(r.kind==='gift')ref('gifts',r.ref,'gift issue');else if(r.ref)ref('orders',r.ref,'stock movement');}
+ for(const r of maps.financeLedger.values()){ref('orders',r.orderId,'finance ledger',true);ref('visits',r.visitId,'sample finance',true);ref('gifts',r.giftId,'gift finance',true);}
  for(const r of maps.sales.values()){product(r.productId,'sale');if(r.customerId!=='ONLINE')entity(r.customerId,'sale');if(String(r.orderRef||'').startsWith('NW-'))ref('orders',r.orderRef,'posted sale');}
  for(const r of maps.forecasts.values()){if(r.productId)product(r.productId,'forecast');if(r.customerId&&r.customerId!=='ONLINE')entity(r.customerId,'forecast');}
  for(const r of maps.visits.values()){if(r.customerId)entity(r.customerId,'visit');if(r.deliveredSample?.productId)product(r.deliveredSample.productId,'visit sample');}
- for(const r of maps.gifts.values()){ref('visits',r.visitId,'gift visit',true);if(r.entityId)entity(r.entityId,'gift entity');}
+ for(const [id,r] of maps.gifts){
+  ref('visits',r.visitId,'gift visit',true);if(r.entityId&&!r.visitId)entity(r.entityId,'gift entity');
+  if(r.visitId&&maps.visits.get(r.visitId).customerId!==r.entityId)fail('Gift visit recipient mismatch.');
+  if(r.giftKind!=='product')continue;
+  product(r.productId,'gift product');
+  const key='gift_'+id,l=maps.inventoryLedger.get(key),f=maps.financeLedger.get(key);
+  if(r.stockStatus==='pending'){if(l||f)fail('Pending gift has an issue ledger.');}
+  else if(r.stockStatus==='issued'){
+   if(!l||!f||l.kind!=='gift'||l.ref!==id||l.productId!==r.productId||l.units!==-r.qty||f.kind!=='gift'||f.giftId!==id||!Number.isSafeInteger(l.costFils)||l.costFils<0||f.amountFils!==l.costFils)fail('Gift inventory or finance issue mismatch.');
+  }else fail('Unknown product gift status.');
+ }
  return b;
 }
 function val(x){
