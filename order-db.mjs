@@ -1,4 +1,4 @@
-import {createLiveOrderDB} from './live-order-db.mjs?v=2';
+import {createLiveOrderDB} from './live-order-db.mjs?v=3';
 import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=8';
 const NAME='nex-wellness-internal-orders';
 export function createOrderDB(data,onRemote,seedData=data){

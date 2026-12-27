@@ -110,3 +110,35 @@ test('five-SKU online order posts through reservation, dispatch and invoice with
  assert.equal(onlineSales.length,5);
  assert.ok(onlineSales.every(r=>r.repId==='ONLINE'&&r.source==='instagram'));
 });
+
+test('gift rules reject forged issues and wrong territory; atomic GM product gift issue posts one true cost',async()=>{
+ const {owner,rep,sup}=actors;
+ const p=products[0],r=participants.rep;
+ const stock0=(await owner.read()).stock.p1;
+ const base={id:'G-TEST',owner:r.rep,repId:r.rep,ownerUid:r.uid,date:'2026-12-27',name:p.name,qty:2,recipient:'QA pharmacy',entityId:'ph1',visitId:'',giftKind:'product',productId:p.id,stockStatus:'pending'};
+ const source=doc(dbs.rep,'gifts',base.id);
+ await assert.rejects(setDoc(source,{...base,stockStatus:'issued'}));
+ await assert.rejects(setDoc(source,{...base,cost:0}));
+ await assert.rejects(setDoc(source,{...base,repId:'NE-02',owner:'NE-02'}));
+ await assert.rejects(setDoc(source,{...base,productId:'missing'}));
+ await setDoc(source,base);
+ await assert.rejects(setDoc(source,{...base,stockStatus:'issued',stockIssuedBy:r.uid,stockIssuedAt:'now'}));
+ await assert.rejects(setDoc(doc(dbs.owner,'gifts',base.id),{...base,stockStatus:'issued',stockIssuedBy:participants.owner.uid,stockIssuedAt:'now'}));
+ await assert.rejects(rep.stockCommand({type:'gift-issue',giftId:base.id}));
+ await assert.rejects(sup.stockCommand({type:'gift-issue',giftId:base.id}));
+ const before=(await getDocsFromServer(collection(dbs.owner,'sales'))).size;
+ const result=await Promise.allSettled([owner.stockCommand({type:'gift-issue',giftId:base.id}),owner.stockCommand({type:'gift-issue',giftId:base.id})]);
+ assert.equal(result.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(result.filter(x=>x.status==='rejected').length,1);
+ assert.equal((await owner.read()).stock.p1.onHand,stock0.onHand-2);
+ assert.equal((await owner.read()).stock.p1.reserved,stock0.reserved);
+ assert.equal((await getDocsFromServer(collection(dbs.owner,'sales'))).size,before);
+ const actual=(await getDocFromServer(doc(dbs.owner,'financeLedger','gift_'+base.id))).data();
+ assert.equal(actual.kind,'gift');assert.equal(actual.amountFils,2400);
+ const g=(await getDocFromServer(source)).data();assert.equal(g.stockStatus,'issued');assert.ok(!('cost' in g));
+ await assert.rejects(getDocFromServer(doc(dbs.rep,'financeLedger','gift_'+base.id)));
+ const ext={id:'G-EXT',owner:r.rep,repId:r.rep,ownerUid:r.uid,date:'2026-12-27',name:'Cake',qty:1,recipient:'Custom',entityId:'',visitId:'',giftKind:'external',cost:2000};
+ await setDoc(doc(dbs.rep,'gifts',ext.id),ext);
+ await assert.rejects(owner.stockCommand({type:'gift-issue',giftId:ext.id}));
+ assert.equal((await owner.read()).stock.p1.onHand,stock0.onHand-2);
+});

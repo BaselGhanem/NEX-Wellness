@@ -1,4 +1,4 @@
-import {extraVisitFields,pharmacySales,cloudLive,readLocal,putShared,loadForPage} from './nex-field.mjs?v=1';
+import {extraVisitFields,pharmacySales,cloudLive,readLocal,putShared,loadForPage} from './nex-field.mjs?v=2';
 const STORAGE_KEY='nex-wellness.field-visits.v1';
 const REP_ROLES=new Set(['mr','rep2','rep3','rep4','rep']);
 const TEAM_ROLES=new Set(['supervisor','country','gm','commercial-supervisor','commercial_supervisor']);

@@ -1,6 +1,6 @@
 import {mountMigrationReview} from './nex-migration-review.mjs?v=1';
 import {mountBackup} from './nex-backup.mjs?v=3';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=4';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=5';
 import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=6';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
@@ -9,16 +9,16 @@ import {createNotifications} from './notifications.mjs?v=5';
 import {generateDataset} from './data.mjs?v=nex6';
 import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex4';
-import {createOrderDB} from './order-db.mjs?v=8';
+import {createOrderDB} from './order-db.mjs?v=9';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=13';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=14';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
-import {mountNexCrm,getVisits} from './nex-crm.mjs?v=5';
-import {mountField} from './nex-field.mjs?v=1';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2';
-import {mountPeople} from './nex-people.mjs?v=2';
+import {mountNexCrm,getVisits} from './nex-crm.mjs?v=6';
+import {mountField} from './nex-field.mjs?v=2';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=3';
+import {mountPeople} from './nex-people.mjs?v=3';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
 import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=3';
@@ -387,7 +387,7 @@ function render(){
   $('view').innerHTML='<div id="nx-performance-root"></div>';mountPerformance($('nx-performance-root'),{context:demoContext,visits:()=>getVisits(),kind:page});return;
  }
  if(page==='plan'||page==='gifts'){
-  $('view').innerHTML='<div id="nx-field-root"></div>';mountField($('nx-field-root'),{context:demoContext,visits:()=>getVisits(),kind:page});return;
+  $('view').innerHTML='<div id="nx-field-root"></div>';mountField($('nx-field-root'),{context:demoContext,visits:()=>getVisits(),kind:page,issueGift:live?async giftId=>orderDB.stockCommand({type:'gift-issue',giftId}):null});return;
  }
  if(page==='accounts'||page==='settings'){
   $('view').innerHTML='<div id="nx-foundation-root"></div>';

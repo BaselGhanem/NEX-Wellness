@@ -24,3 +24,18 @@ test('plan counts completed visits by owner and gift expenses never change sales
  assert.equal(visibleGifts(rows,{role:'country'},'2026-12').length,1);
  assert.throws(()=>makeGift({name:'Gift',date:'2026-12-19',qty:'2',cost:'1',visitId:'v1'},{role:'country'},[v],{at:'2026-12-19'}));
 });
+
+test('gift source distinguishes external from NEX stock; pending is not distributed or costed',async()=>{
+ const {giftSummary,giftRecipients,giftState}=await import('../nex-field.mjs');
+ const base={date:'2026-12-19',qty:'2',entityId:'ph'},opts={at:'2026-12-19',id:()=> 'G1'};
+ const stock=makeGift({...base,giftKind:'product',productId:'p1',cost:'99.999',name:'FORGED'},ctx,[],opts);
+ assert.equal(stock.name,p.name);assert.equal(stock.productId,p.id);assert.equal(stock.stockStatus,'pending');assert.ok(!('cost' in stock));
+ const ext=makeGift({...base,giftKind:'external',name:'Cake',cost:'3.500'},ctx,[],{...opts,id:()=> 'G2'});
+ assert.equal(ext.cost,3500);assert.ok(!('productId' in ext));
+ assert.deepEqual(giftSummary([stock,ext]),{distributedUnits:2,pendingUnits:2,externalCostFils:7000});
+ assert.deepEqual(giftSummary([{...stock,stockStatus:'issued'},ext]),{distributedUnits:4,pendingUnits:0,externalCostFils:7000});
+ assert.equal(giftState(stock),'Pending stock issue');
+ assert.equal(giftRecipients(ctx,[stock,ext])[0].count,2);
+ assert.throws(()=>makeGift({...base,giftKind:'product',productId:'bad'},ctx,[],opts),/active NEX product/);
+ assert.throws(()=>makeGift({...base,giftKind:'product',productId:'p1',visitId:'v'},ctx,[{id:'v',rep:'r1',customerId:'ph',customerName:c.name,deliveredSample:{productId:'p1',qty:2}}],opts),/already recorded/);
+});
