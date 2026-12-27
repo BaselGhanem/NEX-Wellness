@@ -43,6 +43,7 @@ and CSV templates. No examples are copied into the live database.
   Save only when the proposed data agrees with the company's approved source.
   Imports are create-only, grouped in bounded transactions; a repeat cannot overwrite
   existing master or target records, and conflicting sales IDs stop the import.
+- Link confirmed duplicate pharmacy names in Client aliases using their source IDs and canonical IDs, before posting history. Both records remain; only the canonical customer is counted. An alias with existing operations requires a separate historical migration.
 - Validate imported row counts, net value, units, bonus and monthly totals against the
   company's actual source. Reconcile differences before approval.
 

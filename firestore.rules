@@ -49,8 +49,10 @@ service cloud.firestore {
   }
   match /entities/{id}{
    allow read: if manage() || ownRep(resource.data);
-   allow create: if manage() || ownRep(request.resource.data);
-   allow update: if manage() || (ownRep(resource.data) && ownRep(request.resource.data) && keep('repId'));
+   allow create: if (manage() || ownRep(request.resource.data)) && !request.resource.data.keys().hasAny(['aliasOf','aliasDetails']);
+   allow update: if (manage() || (ownRep(resource.data) && ownRep(request.resource.data) && keep('repId'))) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aliasOf','aliasDetails']) && !resource.data.keys().hasAny(['aliasOf']) ||
+    (gm() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasDetails']) && request.resource.data.aliasDetails is list && request.resource.data.aliasDetails.size()<=30) ||
+    (gm() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasOf','active']) && request.resource.data.active==false && request.resource.data.aliasOf is string && request.resource.data.aliasOf!=id && exists(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)) && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.repId==resource.data.repId && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.type=='pharmacy' && resource.data.type=='pharmacy' && !get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.keys().hasAny(['aliasOf']));
   }
   match /products/{id}{allow read: if active(); allow create, update: if manage();}
   match /sales/{id}{allow read: if manage() || ownRep(resource.data); allow create: if gm();}

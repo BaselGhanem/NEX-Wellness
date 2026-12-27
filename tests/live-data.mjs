@@ -98,3 +98,12 @@ test('reserve representative prior to login and import customers without invente
  assert.equal(parseImport('id,name\nNE-01,Wrong Name','repSlots',d,c.sets.repSlots).errors.length,1);
  c.sets.users.push({role:'mr',repId:'NE-01',person:'Fixture A',email:'fixture@invalid.test',active:true});c.sets.repSlots[0].email='fixture@invalid.test';const bound=await loadLiveDataset(c);assert.equal(bound.reps.filter(r=>r.id==='NE-01').length,1);assert.equal(bound.reps.find(r=>r.id==='NE-01').name,'Fixture A');
 });
+test('link duplicate pharmacy names without deleting source or affecting coverage',async()=>{
+ const a={id:'a',name:'صيدلية النور',type:'pharmacy',repId:'NE-01',area:'Amman',notes:'First source'},b={id:'b',name:'النور',type:'pharmacy',repId:'NE-01',area:'Amman',notes:'Second source',phone:'0791234567'};
+ const c=stub(owner,{users:fixtures.users,repSlots:[],products:[],entities:[a,b],sales:[],orders:[],visits:[],forecasts:[],gifts:[],targets:[]});
+ c.transaction=async f=>{const writes=[];const out=await f({get:async(k,id)=>structuredClone(c.sets[k].find(r=>r.id===id)),put:(k,id,r)=>writes.push([k,id,r])});for(const [k,id,r] of writes)c.sets[k][c.sets[k].findIndex(x=>x.id===id)]=r;return out;};
+ const d=await loadLiveDataset(c);const p=parseImport('id,canonicalId\nb,a','entityAliases',d);assert.equal(p.errors.length,0);assert.equal(p.records.length,1);
+ c.sets.orders.push({customerId:'b'});await assert.rejects(()=>commitImport(c,p),/historical migration/);c.sets.orders=[];
+ assert.equal(await commitImport(c,p),1);assert.equal(c.sets.entities.length,2);assert.equal(c.sets.entities[1].aliasOf,'a');assert.equal(c.sets.entities[1].active,false);assert.equal(c.sets.entities[1].notes,'Second source');assert.equal(c.sets.entities[0].aliasDetails[0].phone,'0791234567');
+ const after=await loadLiveDataset(c);assert.equal(after.customers.length,1);assert.equal(after.allEntities.length,2);assert.equal(parseImport('id,canonicalId\nb,a','entityAliases',after).skip,1);assert.equal(await commitImport(c,p),0);
+});

@@ -163,3 +163,12 @@ test('pending roster permits GM import without creating access; atomically bind 
  await assertFails(getDoc(ref(identity,'entities','pending-ph')));await assertSucceeds(updateDoc(ref(identity,'users',e),{uid:'pending-uid'}));await assertSucceeds(getDoc(ref(identity,'entities','pending-ph')));
  await assertFails(updateDoc(slot,{email:'replacement@example.invalid'}));await assertFails(updateDoc(slot,{name:'Different Person'}));
 });
+test('master alias link retains both entities and cannot be made or reversed by reps',async()=>{
+ const a=ref(owner,'entities','alias-primary'),b=ref(owner,'entities','alias-secondary');
+ await assertSucceeds(setDoc(a,{id:'alias-primary',type:'pharmacy',repId:'NE-01',name:'Fixture'}));await assertSucceeds(setDoc(b,{id:'alias-secondary',type:'pharmacy',repId:'NE-01',name:'Fixture alt'}));
+ await assertFails(updateDoc(ref(rep,'entities','alias-secondary'),{aliasOf:'alias-primary',active:false}));await assertFails(updateDoc(ref(sup,'entities','alias-secondary'),{aliasOf:'alias-primary',active:false}));
+ await assertFails(updateDoc(b,{aliasOf:'ph2',active:false}));
+ const batch=writeBatch(owner);batch.update(a,{aliasDetails:[{id:'alias-secondary',name:'Fixture alt'}]});batch.update(b,{aliasOf:'alias-primary',active:false});await assertSucceeds(batch.commit());
+ await assertFails(updateDoc(ref(rep,'entities','alias-secondary'),{active:true}));await assertFails(updateDoc(ref(rep,'entities','alias-primary'),{aliasDetails:[]}));
+ await assertSucceeds(getDoc(b));await assertSucceeds(getDoc(a));
+});
