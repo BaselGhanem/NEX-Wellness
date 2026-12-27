@@ -1,5 +1,5 @@
 // Live master and history loading. No demo seed, no local cache.
-import {areaOptions,entityTypes,updateFoundation} from './nex-foundation.mjs?v=2';
+import {areaOptions,entityTypes,updateFoundation} from './nex-foundation.mjs?v=3';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const idOK=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(v);
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -32,7 +32,8 @@ export function projectLiveInputs(input){
  const roles=[...displayUsers.values()].map(profileOf);
  const peopleProfiles=users.filter(u=>u.uid).map(u=>({...profileOf(u),active:u.active!==false}));
  const products=rawProducts.map(doc).map(p=>({...p,price:Number(p.price),unit:p.unit||'commercial',category:p.category||'Products'}));
- const entities=rawEntities.map(doc).map(e=>({...e,repId:e.repId||e.rep,type:e.type||'pharmacy',segment:e.segment||'',area:e.area||'',governorate:e.governorate||''}));
+ const allEntities=rawEntities.map(doc).map(e=>({...e,repId:e.repId||e.rep,type:e.type||'pharmacy',segment:e.segment||'',area:e.area||'',governorate:e.governorate||''}));
+ const entities=allEntities.filter(e=>!e.aliasOf);
  const customers=entities.filter(e=>e.type==='pharmacy');
  // Online and historical salesperson records remain represented after a rep is archived.
  const rows=sales.map(doc).filter(s=>dateOK(s.date)&&Number.isFinite(Number(s.value))).map(s=>({...s,year:+s.date.slice(0,4),units:Number(s.units),bonus:Number(s.bonus||0),value:Number(s.value)}));
@@ -46,18 +47,25 @@ export function projectLiveInputs(input){
    return Number.isFinite(value)?[{...t,repId:t.repId||t.rep,month:m,year,value,productId:t.productId||null}]:[];
  });
  const asOf=today(), years=[...new Set([+asOf.slice(0,4),...rows.map(r=>r.year),...plan.map(t=>t.year)])].sort((a,b)=>b-a);
- return {products,reps,roles,peopleProfiles,customers,entities,rows,targets:plan,asOf,years,live:true};
+ return {products,reps,roles,peopleProfiles,customers,entities,allEntities,rows,targets:plan,asOf,years,live:true};
 }
 const pick=(rows,id)=>rows.find(x=>x.id===id);
+const nameKey=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[\p{P}\p{Z}]/gu,'');
+const pharmacyKey=v=>nameKey(v).replace(/^(صيدليه|صيدليات|pharmacy|صيدله|صيدبيه)/,'');
+const canLink=(a,b)=>a&&b&&a.id!==b.id&&a.type==='pharmacy'&&b.type==='pharmacy'&&a.repId===b.repId&&nameKey(a.area)===nameKey(b.area)&&pharmacyKey(a.name)===pharmacyKey(b.name)&&!b.aliasOf&&b.active!==false;
+const linkRefs=['sales','orders','visits','forecasts','gifts'];
+const isReferenced=(r,id)=>[r.customerId,r.entityId].includes(id);
+
 const canonical=v=>JSON.stringify(Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])));
 export const importFields={
  sales:['id','date','customerId','productId','repId','units','bonus','value','orderRef'],
  targets:['repId','month','sales','visits'],
  repSlots:['id','name'],
+ entityAliases:['id','canonicalId'],
  products:['id','name','category','unit','price'],
  entities:['id','type','name','repId','governorate','area','contact','phone','address','bestTime','frequency','interval','segment','notes','specialty','sourceSample','sourceStatus']
 };
-const optionalFields={sales:['bonus','orderRef'],targets:[],products:[],repSlots:[],entities:['governorate','contact','phone','address','bestTime','frequency','interval','segment','notes','specialty','sourceSample','sourceStatus']};
+const optionalFields={sales:['bonus','orderRef'],targets:[],products:[],repSlots:[],entityAliases:[],entities:['governorate','contact','phone','address','bestTime','frequency','interval','segment','notes','specialty','sourceSample','sourceStatus']};
 export function parseCsv(input,kind){
  const str=input.replace(/^\uFEFF/,'');let cells=[],row=[],cell='',quoted=false,closed=false;
  const finishCell=()=>{row.push(cell);cell='';closed=false};
@@ -107,6 +115,14 @@ export function parseImport(input,kind,dataset,existing=[]){
    check(idOK(x.id)&&required(x.name)&&required(x.category)&&required(x.unit),'Valid SKU, name, category and unit required');
    const price=money(x.price);check(price!==null&&price>0,'Positive trade price (JOD) required');
    row={id:x.id,name:x.name.trim(),category:x.category.trim(),unit:x.unit.trim(),price:price/1000,active:true};
+  } else if(kind==='entityAliases'){
+   check(idOK(x.id)&&idOK(x.canonicalId),'Valid alias and canonical IDs required');
+   const a=pick(dataset.allEntities||dataset.entities,x.id),b=pick(dataset.allEntities||dataset.entities,x.canonicalId);
+   check(canLink(a,b),'Alias must be the same pharmacy, representative and area');
+   check(!a.aliasOf||a.aliasOf===b.id,'Alias already linked elsewhere');
+   if(a.aliasOf===b.id){result.skip++;return;}
+   check(![...seen.values()].some(z=>z.id===x.canonicalId||z.canonicalId===x.id),'Alias chains are prohibited');
+   row={id:x.id,canonicalId:x.canonicalId};
   } else if(kind==='repSlots'){
    check(/^NE-0[1-4]$/.test(x.id)&&required(x.name),'Valid unused representative slot and name required');
    check(![...dataset.reps,...seen.values()].some(r=>r.id!==x.id&&r.name.trim().toLowerCase()===x.name.trim().toLowerCase()),'Representative is already registered under another slot');
@@ -132,7 +148,7 @@ export function parseImport(input,kind,dataset,existing=[]){
   }
   if(kind==='entities'){
    const norm=v=>String(v).normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f]/g,'').replace(/[أإآٱ]/g,'ا').replace(/[\p{P}\p{Z}]/gu,'');
-   check(![...old.values(),...seen.values()].some(o=>o.type===row.type&&norm(o.name)===norm(row.name)&&norm(o.governorate)===norm(row.governorate)&&norm(o.area)===norm(row.area)),'Entity name and area already registered with another ID');
+   check(![...old.values(),...seen.values()].some(o=>o.type===row.type&&(row.type==='pharmacy'?pharmacyKey(o.name)===pharmacyKey(row.name):norm(o.name)===norm(row.name))&&norm(o.governorate)===norm(row.governorate)&&norm(o.area)===norm(row.area)),'Entity name and area already registered with another ID');
   }
   seen.set(row.id,row);result.records.push(row);
  }catch(e){result.errors.push('Row '+(i+1)+': '+e.message);}});
@@ -140,6 +156,26 @@ export function parseImport(input,kind,dataset,existing=[]){
 }
 export async function commitImport(cloud,plan){
  check(importer(cloud.identity()?.role),'GM access required');check(plan&&importFields[plan.kind]&&!plan.errors.length,'Fix all errors before importing');
+ if(plan.kind==='entityAliases'){
+  check(typeof cloud.transaction==='function','Transactional cloud connection required');
+  // Linking is a non-destructive master-only migration. A referenced alias
+  // requires an explicit historical migration rather than silently changing IDs.
+  const refs=(await Promise.all(linkRefs.map(k=>cloud.list(k)))).flat();let saved=0;
+  for(const pair of plan.records){
+   check(!refs.some(r=>isReferenced(r,pair.id)),'Alias already has activity; explicit historical migration required: '+pair.id);
+   saved+=await cloud.transaction(async tx=>{
+    const a=await tx.get('entities',pair.id),b=await tx.get('entities',pair.canonicalId);
+    check(canLink(a,b),'Alias changed; run validation again');
+    if(a.aliasOf===b.id)return 0;check(!a.aliasOf,'Alias already linked elsewhere');
+    const aliasDetails=Array.isArray(b.aliasDetails)?b.aliasDetails:[];
+    check(aliasDetails.length<30,'Too many existing aliases; review manually');
+    const keepDetail={id:a.id,name:a.name,contact:a.contact||'',phone:a.phone||'',notes:a.notes||'',specialty:a.specialty||'',sourceSample:a.sourceSample||'',sourceStatus:a.sourceStatus||'',address:a.address||'',segment:a.segment||'',bestTime:a.bestTime||'',frequency:a.frequency??null,interval:a.interval||''};
+    tx.put('entities',b.id,{...b,aliasDetails:[...aliasDetails,keepDetail]});
+    tx.put('entities',a.id,{...a,aliasOf:b.id,active:false});return 1;
+   });
+  }return saved;
+ }
+
  const compare=(row,prior)=>{if(plan.kind==='sales'||plan.kind==='repSlots'){const cmp=Object.fromEntries(Object.keys(row).map(k=>[k,k==='active'?prior[k]!==false:prior[k]]));check(canonical(cmp)===canonical(row),'Conflicting duplicate '+row.id);}};
  let saved=0;
  // A bounded group uses one Firestore transaction. Every fresh read happens
@@ -166,7 +202,7 @@ const field=(label,html)=>'<label class="field"><span>'+esc(label)+'</span>'+htm
 export function mountLiveImport(root,{cloud=globalThis.NexCloud,onChanged=()=>{}}={}){
  if(!importer(cloud.identity()?.role)){root.textContent='GM access required';return;}
  let plan=null,revision=0,busy=false;
- root.innerHTML='<div class="nf"><header class="nf-head"><h1>Import approved company data</h1><p>Excel (.xlsx), CSV (UTF-8) or JSON · stable source IDs · dry run · no sample data written</p></header><section class="nf-card"><label>Data type <select id="nx-imp-kind"><option value="products">Product master</option><option value="repSlots">Representative directory (no login)</option><option value="entities">Client master</option><option value="sales">Historical sales</option><option value="targets">Monthly targets</option></select></label><p><small id="nx-imp-template"></small></p><div class="nf-tabs"><button type="button" class="button ghost" id="nx-imp-excel">Download empty Excel template</button><button type="button" class="button ghost" id="nx-imp-download">Download empty CSV template</button></div><input type="file" accept=".xlsx,.csv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json" id="nx-imp-file"><textarea id="nx-imp-text" rows="9" placeholder="Paste CSV or JSON rows here, or select an Excel file above"></textarea><div class="nf-tabs"><button class="button ghost" id="nx-imp-check">Dry run</button><button class="button primary" disabled id="nx-imp-save">Import validated records</button></div><pre id="nx-imp-status" role="status" aria-live="polite"></pre></section></div>';
+ root.innerHTML='<div class="nf"><header class="nf-head"><h1>Import approved company data</h1><p>Excel (.xlsx), CSV (UTF-8) or JSON · stable source IDs · dry run · no sample data written</p></header><section class="nf-card"><label>Data type <select id="nx-imp-kind"><option value="products">Product master</option><option value="repSlots">Representative directory (no login)</option><option value="entities">Client master</option><option value="entityAliases">Client aliases (link, do not delete)</option><option value="sales">Historical sales</option><option value="targets">Monthly targets</option></select></label><p><small id="nx-imp-template"></small></p><div class="nf-tabs"><button type="button" class="button ghost" id="nx-imp-excel">Download empty Excel template</button><button type="button" class="button ghost" id="nx-imp-download">Download empty CSV template</button></div><input type="file" accept=".xlsx,.csv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json" id="nx-imp-file"><textarea id="nx-imp-text" rows="9" placeholder="Paste CSV or JSON rows here, or select an Excel file above"></textarea><div class="nf-tabs"><button class="button ghost" id="nx-imp-check">Dry run</button><button class="button primary" disabled id="nx-imp-save">Import validated records</button></div><pre id="nx-imp-status" role="status" aria-live="polite"></pre></section></div>';
  const q=id=>root.querySelector('#nx-imp-'+id),status=q('status'),save=q('save');
  function reset(){revision++;plan=null;save.disabled=true;status.textContent='';q('template').textContent='Exact column names: '+importFields[q('kind').value].join(', ')+' · JOD · dates YYYY-MM-DD, months YYYY-MM · IDs and phones as Text. One worksheet, values only, up to 1000 rows. Existing master/target corrections are preserved.';}
  function lock(v){busy=v;for(const id of ['kind','file','text','check'])q(id).disabled=v;save.disabled=true;}
@@ -175,7 +211,7 @@ export function mountLiveImport(root,{cloud=globalThis.NexCloud,onChanged=()=>{}
  q('download').onclick=()=>{const k=q('kind').value;download(new Blob(['\uFEFF'+importFields[k].join(',')+'\r\n'],{type:'text/csv;charset=utf-8'}),'NEX-'+k+'-template.csv');};
  q('excel').onclick=async()=>{const k=q('kind').value;try{const {buildWorkbook}=await import('./xlsx.mjs?v=2');const cols=importFields[k].map(x=>({label:x,kind:['price','value','sales'].includes(x)?'money':['units','bonus','visits','frequency'].includes(x)?'int':'text',width:20}));download(await buildWorkbook({title:'NEX · '+k,subtitle:'Enter values under the exact headers. IDs, phone and dates as text.',columns:cols,rows:[],template:true}),'NEX-'+k+'-template.xlsx');}catch(e){status.textContent=e.message;}};
  q('file').onchange=async()=>{const f=q('file').files[0],k=q('kind').value;q('text').value='';reset();if(!f)return;const rev=revision;lock(true);try{check(f.size<=2e6,'File exceeds 2 MB');let value;if(/\.xlsx$/i.test(f.name)){const {readXlsxRows}=await import('./nex-excel-import.mjs?v=1');const x=await readXlsxRows(await f.arrayBuffer(),importFields[k]);check(importFields[k].filter(h=>!optionalFields[k].includes(h)).every(h=>x.headers.includes(h)),'Missing required Excel columns.');value=JSON.stringify(x.rows,null,2);}else{check(/\.(csv|json)$/i.test(f.name),'Choose XLSX, CSV or JSON.');value=await f.text();}if(rev!==revision)return;q('text').value=value;status.textContent='File read locally. Run Dry run to validate before saving.';}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);}};
- q('check').onclick=async()=>{if(busy)return;reset();const rev=revision,k=q('kind').value,input=q('text').value;lock(true);status.textContent='Validating against current cloud records…';try{const d=await loadLiveDataset(cloud),old=await cloud.list(k),p=parseImport(input,k,d,old);if(rev!==revision)return;plan=p;status.textContent=[p.records.length+' new, '+p.skip+' unchanged, '+p.preserved+' preserved (existing corrections), '+p.errors.length+' invalid',...p.errors].join('\n');}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);if(rev===revision&&plan)save.disabled=!!plan.errors.length||!plan.records.length;}};
+ q('check').onclick=async()=>{if(busy)return;reset();const rev=revision,k=q('kind').value,input=q('text').value;lock(true);status.textContent='Validating against current cloud records…';try{const d=await loadLiveDataset(cloud),old=k==='entityAliases'?[]:await cloud.list(k),p=parseImport(input,k,d,old);if(rev!==revision)return;plan=p;status.textContent=[p.records.length+' new, '+p.skip+' unchanged, '+p.preserved+' preserved (existing corrections), '+p.errors.length+' invalid',...p.errors].join('\n');}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);if(rev===revision&&plan)save.disabled=!!plan.errors.length||!plan.records.length;}};
  save.onclick=async()=>{if(busy||!plan)return;const p=plan;lock(true);status.textContent='Saving validated records…';try{const count=await commitImport(cloud,p);status.textContent=count+' records saved. Re-import is safe for identical IDs.';plan=null;await onChanged();}catch(e){plan=null;status.textContent='Import stopped: '+e.message+'; run dry validation again. Previously confirmed rows remain.';}finally{lock(false);}};
 }
 // Field-level updates keep unrelated concurrent corrections and reject a stale
@@ -204,7 +240,7 @@ export function mountLiveMaster(root,{cloud=globalThis.NexCloud,onChanged=()=>{}
    const productForm=admin?'<form data-live="product" class="nf-grid">'+field('SKU / ID','<input required name="id" maxlength="100">')+field('Product name','<input required name="name" maxlength="120">')+field('Category','<input required name="category">')+field('Commercial unit','<input required name="unit">')+field('Trade price (JOD)','<input required type="number" min="0.001" step="0.001" name="price">')+'<button class="button primary">Create product</button></form>':'';
    const entityForm=(admin||repId)?'<form data-live="entity" class="nf-grid">'+field('Type','<select required name="entityType">'+opts(Object.entries(entityTypes).map(([id,name])=>({id,name})))+'</select>')+field('Entity name','<input required name="name">')+field('Area','<select required name="area">'+opts(areaOptions.map(a=>({id:a.id,name:a.id})))+'</select>')+field('Representative',admin?'<select required name="repId">'+opts(rs)+'</select>':'<input readonly value="'+esc(repId)+'" name="repId">')+field('Contact','<input name="contact">')+field('Phone','<input name="phone">')+field('Address','<input name="address">')+field('Preferred visit time','<input type="time" name="bestTime">')+field('Frequency','<input type="number" min="1" max="99" name="frequency">')+field('Period','<select name="interval"><option value="">Not specified</option><option value="month">Monthly</option><option value="week">Weekly</option></select>')+'<button class="button primary">Add entity</button></form>':'';
    const products=data.products.map(p=>'<article class="nf-entry"><strong>'+esc(p.name)+' · '+esc(p.id)+'</strong><small>'+esc(p.category)+'</small>'+(admin?'<form class="nf-inline" data-live="price"><input type="hidden" name="id" value="'+esc(p.id)+'"><label>JOD <input required name="price" type="number" min="0.001" step="0.001" value="'+esc(p.price)+'"></label><button class="button ghost">Update price</button></form>':'<p>JOD '+esc(p.price)+'</p>')+'</article>').join('');
-   const entities=data.entities.filter(x=>[x.name,x.area,x.governorate,x.contact].join(' ').toLowerCase().includes(query.toLowerCase())).map(e=>'<article class="nf-entry"><strong>'+esc(e.name)+' · '+esc(e.type)+'</strong><small>'+esc(e.area)+' · '+esc(rs.find(r=>r.id===e.repId)?.name||e.repId)+'</small><p>'+[e.contact,e.phone].filter(Boolean).map(esc).join(' · ')+'</p>'+([e.specialty,e.sourceStatus,e.sourceSample,e.notes].filter(Boolean).map(x=>'<p dir="auto">'+esc(x)+'</p>').join(''))+(admin?'<form class="nf-inline" data-live="assign"><input type="hidden" name="id" value="'+esc(e.id)+'"><select required name="repId">'+opts(rs)+'</select><button class="button ghost">Reassign</button></form>':'')+'</article>').join('');
+   const entities=data.entities.filter(x=>[x.name,x.area,x.governorate,x.contact].join(' ').toLowerCase().includes(query.toLowerCase())).map(e=>'<article class="nf-entry"><strong>'+esc(e.name)+' · '+esc(e.type)+'</strong><small>'+esc(e.area)+' · '+esc(rs.find(r=>r.id===e.repId)?.name||e.repId)+'</small><p>'+[e.contact,e.phone].filter(Boolean).map(esc).join(' · ')+'</p>'+([e.specialty,e.sourceStatus,e.sourceSample,e.notes].filter(Boolean).map(x=>'<p dir="auto">'+esc(x)+'</p>').join(''))+((e.aliasDetails||[]).map(a=>'<details><summary>Source alias: '+esc(a.name)+'</summary>'+[a.contact,a.phone,a.address,a.specialty,a.sourceStatus,a.sourceSample,a.notes].filter(Boolean).map(v=>'<p dir="auto">'+esc(v)+'</p>').join('')+'</details>').join(''))+(admin?'<form class="nf-inline" data-live="assign"><input type="hidden" name="id" value="'+esc(e.id)+'"><select required name="repId">'+opts(rs)+'</select><button class="button ghost">Reassign</button></form>':'')+'</article>').join('');
    root.innerHTML='<div class="nf"><header class="nf-head"><h1>'+(settings?'Product master':'Client directory')+'</h1><p>Shared live data · no demo records</p></header><p role="status">'+esc(flash)+'</p>'+(settings?'<section class="nf-card"><h2>Products</h2>'+productForm+products+'</section>':'<section class="nf-card"><h2>Add entity</h2>'+entityForm+'</section><section class="nf-card"><label>Search <input id="nx-live-search" value="'+esc(query)+'"></label><div class="nf-list">'+entities+'</div></section>')+'</div>';
    const search=q('#nx-live-search');if(search)search.onchange=()=>{query=search.value;render()};
   }catch(e){root.textContent='Live data not loaded: '+e.message;}

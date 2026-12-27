@@ -1,6 +1,6 @@
 import {mountBackup} from './nex-backup.mjs?v=2';
 import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=3';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=4';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=5';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
@@ -20,7 +20,7 @@ import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2';
 import {mountPeople} from './nex-people.mjs?v=2';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
-import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=2';
+import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=3';
 
 const $=id=>document.getElementById(id);
 const kpiRoller=createKpiRoller($("view"));

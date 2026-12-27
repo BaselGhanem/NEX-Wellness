@@ -11,6 +11,7 @@ export const areaOptions=Object.entries(areas).flatMap(([governorate,list])=>lis
 const none=()=>({entities:[],assignments:{},prices:{},profiles:{},inactive:{},audit:[]});
 const text=(v,n)=>typeof v==='string'?v.trim().replace(/\s+/g,' ').slice(0,n):'';
 const key=v=>text(v,160).normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f\u0670]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/[\p{P}\p{Z}]/gu,'');
+const pharmacyKey=v=>key(v).replace(/ة/g,'ه').replace(/^(صيدليه|صيدليات|pharmacy|صيدله|صيدبيه)/,'');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function readFoundation(storage=globalThis.localStorage){
  try { const x=JSON.parse(storage.getItem(foundationKey));return x&&Array.isArray(x.entities)&&Array.isArray(x.audit)?{...none(),...x}:none(); } catch { return none(); }
@@ -35,7 +36,7 @@ export function updateFoundation(s,cmd,ctx,{id=()=>globalThis.crypto.randomUUID(
   if(!Object.hasOwn(entityTypes,k)||!area||name.length<3||(contact&&contact.length<2)||(phone&&(!/^\+?[0-9 ()-]{7,24}$/.test(phone)||phone.replace(/\D/g,'').length<7))||(bestTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(bestTime)))fail('Complete the entity, area, contact, mobile and preferred time.');
   if(!((frequency===null&&!interval)||(Number.isInteger(frequency)&&frequency>=1&&frequency<=99&&['week','month'].includes(interval))))fail('Enter the visit frequency and its period.');
   const rows=directoryRows(s,ctx.legacy);
-  if(rows.some(x=>x.type===k&&key(x.name)===key(name)&&key(x.area)===key(area.area)&&(!x.governorate||key(x.governorate)===key(area.governorate))))fail('An entity with the same type, name and area already exists.');
+  if(rows.some(x=>x.type===k&&(k==='pharmacy'?pharmacyKey(x.name)===pharmacyKey(name):key(x.name)===key(name))&&key(x.area)===key(area.area)&&(!x.governorate||key(x.governorate)===key(area.governorate))))fail('An entity with the same type, name and area already exists.');
   const row={id:'NX-ENTITY-'+id(),type:k,name,contact,phone,address,bestTime,frequency,interval,area:area.area,governorate:area.governorate,repId:rep,rep,segment:'',createdAt:at};
   next.entities.push(row);audit('Entity added',row.id,null,rep);
  } else if(cmd.type==='assign'){

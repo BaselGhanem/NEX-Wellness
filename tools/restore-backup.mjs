@@ -21,6 +21,7 @@ export function validateReferences(b){
   if(r.repId){ref('repSlots',r.repId,'user slot');if(maps.repSlots.get(r.repId).email!==id)fail('Representative slot mismatch.');}
  }
  for(const [id,r] of maps.repSlots){if(r.repId!==id)fail('Invalid slot ID.');if(r.email)ref('users',r.email,'representative slot');else if(r.id!==id||typeof r.name!=='string'||!r.name.trim())fail('Invalid pending representative slot.');}
+ for(const [id,r] of maps.entities)if(r.aliasOf){entity(r.aliasOf,'client alias');const c=maps.entities.get(r.aliasOf);if(r.aliasOf===id||c.aliasOf||c.repId!==r.repId||c.type!=='pharmacy'||r.type!=='pharmacy'||r.active!==false)fail('Invalid client alias link.');}
  for(const [id,r] of maps.orders){
   if(r.id!==id||!Array.isArray(r.lines)||!r.lines.length)fail('Invalid order data.');
   if(!r.source)entity(r.customerId,'order customer');
