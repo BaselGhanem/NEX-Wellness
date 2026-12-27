@@ -24,12 +24,14 @@ and CSV templates. No examples are copied into the live database.
 
 | Order | Data type | Required fields |
 |---|---|---|
+| 0 | Representative directory (no login) | id (NE-01 through NE-04), name |
 | 1 | Product master | id, name, category, unit, price |
-| 2 | Client master | id, type, name, repId, governorate, area, contact, phone, bestTime, frequency, interval |
+| 2 | Client master | id, type, name, repId, area |
 | 3 | Historical sales | id, date, customerId, productId, repId, units, value |
 | 4 | Monthly targets | repId, month, sales, visits |
 
-- Optional client address and segment, optional sales bonus and orderRef.
+- Optional client governorate, contact, phone, address, preferred time, frequency and period (both or neither), segment, notes, specialty, source sample and status. Unknown fields stay blank; any supplied values must pass validation. Optional sales bonus and orderRef.
+- A named reserved representative is a business directory record only. No account can sign in or access that territory until a GM atomically binds the slot to the exact approved Google email and the user completes verified Google sign-in. A bound slot cannot be reassigned.
 - Use fixed company SKU/customer/source-line IDs; enter IDs and phone numbers as **Text**
   in Excel so leading zeroes are preserved. Date uses YYYY-MM-DD, month YYYY-MM.
   Excel numeric date/time cells are supported in their corresponding columns.

@@ -1,6 +1,6 @@
 import {mountBackup} from './nex-backup.mjs?v=2';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=3';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=3';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=4';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
@@ -20,7 +20,7 @@ import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2';
 import {mountPeople} from './nex-people.mjs?v=2';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
-import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=1';
+import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=2';
 
 const $=id=>document.getElementById(id);
 const kpiRoller=createKpiRoller($("view"));
@@ -331,7 +331,7 @@ async function enter(id,remember=true){
  try{
   // Paint the welcome scene before the first local dataset calculation.
   await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
-  if(!data){if(live){liveInputs=await loadLiveInputs(cloud);data=projectLiveInputs(liveInputs);}else data=generateDataset(names);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);syncFoundationProfiles();mergeApprovedPharmacies();await initOrderStudio();if(live){const collections=['products','entities','sales','targets'];if(['country','supervisor'].includes(role))collections.push('users');for(const c of collections)liveSubscriptions.push(cloud.watch(c,rows=>scheduleLiveRefresh(c,rows),{onError:err=>{$('live-status').textContent=err.message}}));}}
+  if(!data){if(live){liveInputs=await loadLiveInputs(cloud);data=projectLiveInputs(liveInputs);}else data=generateDataset(names);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);syncFoundationProfiles();mergeApprovedPharmacies();await initOrderStudio();if(live){const collections=['products','entities','sales','targets'];if(['country','supervisor'].includes(role))collections.push('users','repSlots');for(const c of collections)liveSubscriptions.push(cloud.watch(c,rows=>scheduleLiveRefresh(c,rows),{onError:err=>{$('live-status').textContent=err.message}}));}}
   refresh({keepScroll:false});$('shell').hidden=false;window.scrollTo(0,0);if(remember)session.set(role);
   if(!reduced){
    await pauseFor(Math.max(0,minSceneMs-(performance.now()-shown)));
