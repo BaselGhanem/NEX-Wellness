@@ -75,7 +75,7 @@ let roleSeeds=teamRoles(names).map(r=>[r.id,r.label,r.description,r.person]);
 let selectedRole='country';
 const workspaces={
  mr:{title:'My Sales Dashboard',kicker:'MY TERRITORY',description:'Start with your own target, pharmacies and products.',rank:['item','area','customer'],quick:null,locked:['team','supervisor','rep'],tone:'territory'},
- supervisor:{title:'Commercial Supervisor',kicker:'COMMERCIAL TEAM',description:'Track performance, review orders and coach your four representatives.',rank:['rep','area','item','customer'],quick:'rep',locked:['supervisor'],tone:'team'},
+ supervisor:{title:'Commercial Supervisor',kicker:'COMMERCIAL TEAM',description:'Track performance, review orders and coach your team.',rank:['rep','area','item','customer'],quick:'rep',locked:['supervisor'],tone:'team'},
  country:{title:'GM Dashboard',kicker:'BUSINESS OVERVIEW',description:'Lead the commercial team and make final order and payment decisions.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
 };
 const canOpenOrders=()=>isRep(role)||['supervisor','country'].includes(role);

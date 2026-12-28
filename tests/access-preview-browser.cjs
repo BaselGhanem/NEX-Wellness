@@ -28,7 +28,7 @@ await open('accounts');await p.getByText('Assigned pharmacy',{exact:false}).firs
 const blocked=await p.evaluate(async()=>{try{await NexCloud.put('entities','fake',{});return false}catch(e){return /preview is read-only/i.test(e.message)}});assert(blocked);
 await open('orders');await p.getByRole('button',{name:'+ New order'}).waitFor();assert(await p.getByRole('button',{name:'+ New order'}).isDisabled());
 await p.locator('#nx-preview-exit').click();await p.locator('#nx-preview-strip').waitFor({state:'hidden'});await p.locator('[data-preview-user="sup@example.invalid"]').click();
-await p.locator('#nx-preview-strip').waitFor();assert.match(await p.locator('#nx-preview-strip').innerText(),/Supervisor fixture/);assert.equal(await p.locator('#sidebar-nav [data-page="orders"]').count(),0);
+await p.locator('#nx-preview-strip').waitFor();assert.match(await p.locator('#nx-preview-strip').innerText(),/Supervisor fixture/);await p.getByText('Track performance, review orders and coach your team.',{exact:true}).waitFor();assert.equal(await p.locator('#sidebar-nav [data-page="orders"]').count(),0);
 await open('stock');await p.getByText('Warehouse access · view only').waitFor();assert.equal(await p.getByText('Finance & returns').count(),0);
 await p.locator('#nx-preview-exit').click();await p.locator('#nx-preview-strip').waitFor({state:'hidden'});await p.locator('[data-preview-user="gm@example.invalid"]').click();
 await p.locator('#nx-preview-strip').waitFor();assert.match(await p.locator('#nx-preview-strip').innerText(),/General manager fixture/);
