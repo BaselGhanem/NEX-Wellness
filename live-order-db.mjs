@@ -1,4 +1,5 @@
-import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=3';
+import {canWriteScreen} from './nex-access.mjs?v=1';
+import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=4';
 const id=()=>crypto.randomUUID();
 const fail=m=>{throw Error(m)};
 const gm=who=>{if(who?.role!=='country')fail('GM authorization required.');};
@@ -18,8 +19,8 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
   unsubscribers=['orders','inventory'].map(c=>cloud.watch(c,onRemote,c==='orders'&&actor.rep?{ownerField:'repId',ownerValue:actor.rep}:{}));
  }
  async function stockCommand(cmd){
-  const actor=who();gm(actor);const at=new Date().toISOString(),eventId=id();
-  if(cmd.type==='gift-issue'){
+  const actor=who();if(['gift-issue','sample-issue'].includes(cmd.type))gm(actor);if(!canWriteScreen(actor,'stock')||!['country','supervisor'].includes(actor?.role))fail('Stock edit authorization required.');const at=new Date().toISOString();
+  if(cmd.type==='gift-issue'){gm(actor);
    if(typeof cmd.giftId!=='string'||!cmd.giftId||cmd.giftId.includes('/'))fail('Select a pending product gift.');
    const giftLedgerId='gift_'+cmd.giftId;
    await cloud.transaction(async tx=>{
@@ -36,7 +37,7 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
     tx.put('gifts',cmd.giftId,{...gift,stockStatus:'issued',stockIssuedAt:at,stockIssuedBy:actor.uid});
    });return read();
   }
-  if(cmd.type==='sample-issue'){
+  if(cmd.type==='sample-issue'){gm(actor);
    if(!cmd.visitId)fail('Select a pending sample request.');
    const sampleId='sample_'+await safeId(cmd.visitId);
    await cloud.transaction(async tx=>{
@@ -52,12 +53,16 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
     tx.put('visits',cmd.visitId,{...visit,sampleStockStatus:'issued',sampleStockIssuedAt:at,sampleStockIssuedBy:actor.uid});
    });return read();
   }
-  if(!data.products.some(p=>p.id===cmd.productId))fail('Select an active product.');
+  if(!data.products.some(p=>p.id===cmd.productId&&p.active!==false))fail('Select an active product.');
+  const effectiveDate=cmd.effectiveDate||ammanDate(at),note=String(cmd.reason||'').trim().slice(0,240)||({opening:'Opening inventory',receipt:'Receipt'}[cmd.type]||'');
+  if(cmd.type==='count'&&!note)fail('Enter an adjustment reason.');
+  const eventId='adj_'+await safeId(JSON.stringify([cmd.productId,cmd.type,String(cmd.lot||'').trim(),cmd.expiry,Number(cmd.qty),effectiveDate,note]));
   await cloud.transaction(async tx=>{
+   if(await tx.get('inventoryLedger',eventId))fail('This stock movement is already recorded. Review the ledger.');
    const old=await tx.get('inventoryPrivate',cmd.productId)??zeroStock(cmd.productId);
-   const r=stockChange(old,cmd,at),summary=summaryStock(r.stock,at);
-   tx.put('inventoryPrivate',cmd.productId,r.stock);tx.put('inventory',cmd.productId,summary);
-   tx.put('inventoryLedger',eventId,{productId:cmd.productId,kind:cmd.type,units:r.delta,lot:r.lot,expiry:r.expiry,costFils:r.costFils,at,actorUid:actor.uid,note:String(cmd.reason||'')});
+   const r=stockChange(old,{...cmd,effectiveDate},at),summary=summaryStock(r.stock,at);
+   const {id:ignored,...privateStock}=r.stock;tx.put('inventoryPrivate',cmd.productId,{...privateStock,lastAdjustmentId:eventId});tx.put('inventory',cmd.productId,summary);
+   tx.put('inventoryLedger',eventId,{productId:cmd.productId,kind:cmd.type,units:r.delta,lot:r.lot,expiry:r.expiry,costFils:r.costFils,at,actorUid:actor.uid,note,effectiveDate,batchId:r.batchId,beforeQty:r.beforeQty,afterQty:r.afterQty});
   });return read();
  }
  async function financeCommand(cmd){
@@ -135,5 +140,5 @@ const r=applyReservation(old,next,stocks,at);
   return {order:result,state:await read()};
  }
  start();
- return {read,mutate,stockCommand,financeCommand,close:()=>unsubscribers.forEach(fn=>typeof fn==='function'&&fn())};
+ return {read,mutate,stockCommand,financeCommand,resetScope:start,close:()=>unsubscribers.forEach(fn=>typeof fn==='function'&&fn())};
 }

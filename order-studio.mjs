@@ -1,5 +1,5 @@
-import {productionStages} from './live-orders.mjs?v=3';
-import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=3';
+import {productionStages} from './live-orders.mjs?v=4';
+import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=4';
 import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=8';
 import {isRep} from './team.mjs?v=2';
 import {catalog} from './brand.mjs?v=1';
@@ -196,7 +196,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
    if(title){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'nearest'})}
    return true;
   },
-  prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()},masterChanged(){if(host.querySelector('#nw-order-list')&&mode==='list'&&!busy)draw()}};
+  resetScope(){sessionRole='';mode='list';selected='';term='';form=null;problem='';info='';++refreshToken;},prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()},masterChanged(){if(host.querySelector('#nw-order-list')&&mode==='list'&&!busy)draw()}};
 }
 
 export function buildNexStock({data,host,read,stockCommand,financeCommand,orderCommand}){

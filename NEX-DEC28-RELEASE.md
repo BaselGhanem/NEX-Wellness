@@ -1,0 +1,14 @@
+# December 28 candidate: access, stock and historical reporting
+
+- Owner-only preparation, migration review, import and backup. GM keeps normal operational user administration. GM can configure supervisor screens: hidden, view only, or edit where that capability exists. Supervisor cannot change GM/owner rights. Firestore denies underlying writes and reads when no authorized screen needs the collection. Data shared by multiple allowed screens stays readable; this is not a claim of per-field redaction.
+- Owner can preview an individual active user's real role/territory/data access; identity remains owner. Preview is read-only, prevents cloud mutation at the transaction boundary, does not sign in as or notify the user. Unbound employee accounts have no personal HR records.
+- GM and permitted supervisor can enter dated opening inventory, receipts, and count adjustments using one SKU/lot per atomic operation. Quantity, expiry, cost, reason, before/after and actor are recorded; deterministic ledger guards prevent duplicate submission; reservation and negative stock protection remain. Existing private stock with non-empty batches but no lot registry requires an initial GM-led movement before supervisor adjustment; user-entered opening count must reflect actual inventory, not historical sales.
+- Owner adoption of confirmed historical archive records creates reporting sales only; does not deduct stock or create orders, invoices, or receivables. Source IDs and online-reference guards prevent duplicate posting. Adoption requires owner review of blocked/ambiguous source rows and explicit shipping basis.
+
+## Deployment sequence (not performed by this branch)
+1. Confirm current live rules/Pages release match the expected baseline and take production backup; do not overwrite unexpected changes. Review all active accounts, stock and existing order status.
+2. Deploy candidate rules, which keep established order workflows and tighten unauthorized paths. Deploy matching application immediately after rules; old cached GM archive/import screens may briefly show errors and will be hidden after refresh. Never deploy app with permissive old rules.
+3. Verify actual live entry and current role profiles, owner-only tools and read-only preview; perform non-writing checks first. No synthetic operational records on production. If actual stock requires initialization, GM/supervisor must enter confirmed physical count, lot, expiry and cost.
+4. Historical adoption is separate from the software rollout; use a reviewed manifest for source-backed reporting only, then verify counts and amounts; do not post blocked rows, infer missing prices, or change stock/finance during migration.
+
+Local Firestore emulator and browser tests use synthetic fixtures, not production. Owner preview is not a real login by the team member, and does not verify a first sign-in on their personal device.

@@ -1,17 +1,18 @@
-import {mountMigrationReview} from './nex-migration-review.mjs?v=1';
+import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=1';
+import {mountMigrationReview} from './nex-migration-review.mjs?v=3';
 import {mountBackup} from './nex-backup.mjs?v=3';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=5';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=6';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=6';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=7';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
-import {createNotifications} from './notifications.mjs?v=5';
+import {createNotifications} from './notifications.mjs?v=6';
 import {generateDataset} from './data.mjs?v=nex6';
 import {catalog,routine,store} from './brand.mjs?v=1';
-import {createAnalytics} from './analytics.mjs?v=nex4';
-import {createOrderDB} from './order-db.mjs?v=9';
+import {createAnalytics} from './analytics.mjs?v=nex5';
+import {createOrderDB} from './order-db.mjs?v=10';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=14';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=15';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
@@ -78,7 +79,28 @@ const workspaces={
  country:{title:'GM Dashboard',kicker:'BUSINESS OVERVIEW',description:'Lead the commercial team and make final order and payment decisions.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
 };
 const canOpenOrders=()=>isRep(role)||['supervisor','country'].includes(role);
-const canViewPage=id=>canOpenOrders()&&(!live?!['users','import','backup','migration'].includes(id):true)&&(id!=='online'||['supervisor','country'].includes(role))&&(!['users','import','migration'].includes(id)||role==='country')&&(id!=='backup'||(role==='country'&&cloud.identity()?.email==='baselghanem21@gmail.com'));
+const canViewPage=id=>canOpenOrders()&&(live?canReadScreen(cloud.identity(),id):(!['users','import','backup','migration'].includes(id)&&(id!=='online'||['supervisor','country'].includes(role))));
+const firstPage=()=>pages.find(([id])=>canViewPage(id))?.[0]||'no-access';
+const readOnlyView=()=>live&&(cloud.previewing()||!canWriteScreen(cloud.identity(),page));
+const mutators='form[data-live],form[data-live-op],form[data-people-form],form[data-online-form],form[data-nxcrm-entry],form[data-gift-form],form[data-sales-form],[data-gift-issue],form#nx-new-user,[data-ow="new"],[data-ow="edit"],[data-ow="save"],[data-ow="decide"],[data-nxcrm-toggle],[data-online-edit],[data-action="edit"],[data-action="toggle"],[data-action="delete"],[data-action="restore"],[data-bind],#nua-add';
+function enforceReadOnly(){
+ if(!readOnlyView())return;
+ // View-only supervision removes mutation controls; owner preview retains
+ // controls for an edit-capable target, disabled so the owner can inspect them.
+ const inspect=cloud.previewing()&&canWriteScreen(cloud.identity(),page);
+ $('view').querySelectorAll(mutators).forEach(x=>{
+  if(!inspect){x.hidden=true;return;}
+  x.querySelectorAll('input,button,select,textarea').forEach(y=>y.disabled=true);
+  if(x.matches('button,input,select,textarea'))x.disabled=true;
+ });
+}
+if(live){
+ const gate=e=>{if(readOnlyView()&&e.target.closest?.(mutators)){e.preventDefault();e.stopImmediatePropagation();}};
+ $('view').addEventListener('submit',gate,true);
+ $('view').addEventListener('click',gate,true);
+ new MutationObserver(enforceReadOnly).observe($('view'),{subtree:true,childList:true});
+}
+
 const workspace=()=>workspaces[isRep(role)?'mr':role]||workspaces.country;
 const buRole=()=>false;
 const rankLabels={item:'Products',area:'Areas',team:'Teams',rep:'Representatives',category:'Categories',customer:'Pharmacies',unit:'Business units'};
@@ -302,6 +324,8 @@ function navView(){
  const badge=0;
  const navButton=([id,title,short],mobile)=>`<button type="button" class="nav-link" data-page="${id}" ${page===id?'aria-current="page"':''}>${icon(id)}<span>${E(mobile?short:title)}</span>${id==='accounts'&&badge?`<b class="nx-nav-badge" aria-label="${badge} pending">${badge}</b>`:''}</button>`;
  const routes=pages.filter(([id])=>canViewPage(id));
+ const bar=$('nx-preview-strip');
+ if(bar){bar.hidden=!cloud.previewing();if(cloud.previewing())bar.querySelector('span').textContent='Owner preview · '+cloud.identity().person+' · '+(cloud.identity().role==='country'?'GM':cloud.identity().role==='supervisor'?'Commercial Supervisor':'Sales Representative')+' · Read only';}
  $('sidebar-nav').innerHTML=routes.map(x=>navButton(x,false)).join('');
  $('mobile-nav').innerHTML=routes.filter(([id])=>inboxPages.has(id)).map(x=>navButton(x,true)).join('')+
   `<button type="button" class="nav-link" id="nx-mobile-more" aria-haspopup="dialog" ${!inboxPages.has(page)?'aria-current="page"':''}>${icon('more')}<span>More</span></button>`;
@@ -332,7 +356,7 @@ async function enter(id,remember=true){
  try{
   // Paint the welcome scene before the first local dataset calculation.
   await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
-  if(!data){if(live){liveInputs=await loadLiveInputs(cloud);data=projectLiveInputs(liveInputs);}else data=generateDataset(names);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);syncFoundationProfiles();mergeApprovedPharmacies();await initOrderStudio();if(live){const collections=['products','entities','sales','targets'];if(['country','supervisor'].includes(role))collections.push('users','repSlots');for(const c of collections)liveSubscriptions.push(cloud.watch(c,rows=>scheduleLiveRefresh(c,rows),{onError:err=>{$('live-status').textContent=err.message}}));}}
+  if(!data){if(live){liveInputs=await loadLiveInputs(cloud);data=projectLiveInputs(liveInputs);}else data=generateDataset(names);baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);syncFoundationProfiles();mergeApprovedPharmacies();await initOrderStudio();if(live)subscribeWorkspace();}
   refresh({keepScroll:false});$('shell').hidden=false;window.scrollTo(0,0);if(remember)session.set(role);
   if(!reduced){
    await pauseFor(Math.max(0,minSceneMs-(performance.now()-shown)));
@@ -346,13 +370,35 @@ async function enter(id,remember=true){
   if(!$('shell').hidden){$('view').focus({preventScroll:true});if(!live)releaseNotes.open({automatic:true});}
  }
 }
+function subscribeWorkspace(){
+ const collections=['products','entities','sales','targets'];if(['country','supervisor'].includes(role))collections.push('users','repSlots');
+ const me=cloud.identity();
+ for(const c of collections)if(cloud.readAllowed(c))liveSubscriptions.push(cloud.watch(c,rows=>{if(cloud.identity()?.email===me.email)scheduleLiveRefresh(c,rows)},{onError:err=>{if(cloud.identity()?.email===me.email)$('live-status').textContent=err.message}}));
+}
+let switchingPreview=false;
+async function switchPreview(email){
+ if(!live||!cloud.actualOwner()||switchingPreview)return;
+ switchingPreview=true;$('shell').inert=true;
+ try{
+  clearTimeout(liveRefreshTimer);for(const unsubscribe of liveSubscriptions)unsubscribe?.();liveSubscriptions=[];liveRevision={};
+  notificationCenter?.resetActor?.();orderDB?.close?.();
+  if(email)await cloud.beginPreview(email);else cloud.endPreview();
+  const me=cloud.identity();
+  role=me.role;selectedRole=me.role;filters=initial();dashboardTab='overview';page=email?firstPage():'users';rank=workspace().rank[0];directorySearch='';directoryLimit=directoryPageSize;search='';movementPage=1;linePage=1;
+  liveInputs=await loadLiveInputs(cloud);Object.assign(data,projectLiveInputs(liveInputs));baseCustomers=data.customers.slice();basePrices=data.products.map(p=>p.price);
+  postedKey='';const state=await orderDB.read();orderStudio.resetScope?.();orderStudio.prime(state);reloadSales(state);updateNotifications(state);orderDB.resetScope?.();subscribeWorkspace();
+  refresh({keepScroll:false});window.scrollTo(0,0);
+ }catch(e){console.error(e);$('live-status').textContent='Preview could not be loaded. Returning to your own workspace.';if(cloud.previewing())cloud.endPreview();location.reload();}
+ finally{switchingPreview=false;$('shell').inert=false;}
+}
+if(live)$('nx-preview-exit')?.addEventListener('click',()=>switchPreview(null));
 let liveRefreshTimer;function scheduleLiveRefresh(collection,rows){
  if(!liveInputs||!cloud.identity()||!Array.isArray(rows))return;
  liveInputs.collections[collection]=rows;liveRevision[collection]=(liveRevision[collection]||0)+1;clearTimeout(liveRefreshTimer);liveRefreshTimer=setTimeout(()=>{try{applyLiveInputs();}catch(err){$('live-status').textContent='Unable to refresh cloud data: '+err.message;}},300);
 }
 function refresh({keepScroll=true}={}){
- const before=window.scrollY;
- if(!specialtyPages.has(page))result=analytics.query(role,filters);
+ if(live&&!canViewPage(page))page=firstPage();const before=window.scrollY;
+ if(page!=='no-access'&&!specialtyPages.has(page))result=analytics.query(role,filters);
  if(page==='customer')baseResult=filters.customer?analytics.query(role,{...filters,customer:''}):result;
  navView();render();
  if(keepScroll&&window.scrollY!==before)window.scrollTo(0,before);
@@ -364,6 +410,7 @@ function panel(title,sub,content,extra=''){return `<section class="panel"><div c
 function kpi(label,value,sub,variant=''){return `<div class="kpi ${variant}"><span>${E(label)}</span><strong data-kpi-key="${E(label)}">${E(value)}</strong><small>${E(sub)}</small></div>`}
 function empty(text){return `<div class="empty"><strong>Nothing to show yet</strong><p>${E(text)}</p><button class="button ghost" data-reset type="button">Clear filters</button></div>`}
 function render(){
+ if(page==='no-access'){$('view').innerHTML='<section class="panel"><h2>No screens assigned</h2><p>Your GM has not enabled any workspace screens for this account.</p></section>';return;}
  const previousKpis=kpiRoller.before(JSON.stringify([role,page,dashboardTab]),JSON.stringify([filters.year,filters.month,filters.period,filters.orderRef,...facets.map(key=>filters[key]||null)]));
  hideSalesTip();
  const [,baseTitle,,baseDesc]=pages.find(x=>x[0]===page),w=workspace();
@@ -371,7 +418,7 @@ function render(){
  $('shell').dataset.workspace=role;$('shell').dataset.page=page;document.title=`${title} | NEX Wellness Sales`;
  if(live&&page==='migration'){$('view').innerHTML='<div id="nx-migration-review"></div>';mountMigrationReview($('nx-migration-review'),{cloud});return;}
  if(live&&page==='backup'){$('view').innerHTML='<div id="nx-live-backup" class="nf"></div>';mountBackup($('nx-live-backup'),{cloud});return;}
- if(live&&page==='users'){ $('view').innerHTML='<div id="nx-live-users"></div>';mountUserAdmin($('nx-live-users'),{onChanged:refreshPharmacyWorkspace});return;}
+ if(live&&page==='users'){ $('view').innerHTML='<div id="nx-live-users"></div>';mountUserAdmin($('nx-live-users'),{onChanged:refreshPharmacyWorkspace,onPreview:email=>switchPreview(email)});return;}
  if(live&&page==='import'){$('view').innerHTML='<div id="nx-live-import"></div>';mountLiveImport($('nx-live-import'),{cloud,onChanged:refreshPharmacyWorkspace});return;}
  if(live&&['accounts','settings'].includes(page)){$('view').innerHTML='<div id="nx-live-master"></div>';mountLiveMaster($('nx-live-master'),{cloud,onChanged:refreshPharmacyWorkspace,settings:page==='settings'});return;}
  if(page==='orders'){orderStudio.render(role);return;}
@@ -591,7 +638,7 @@ function salesBreakdown(){
  ].map(([key,kicker,sub,body])=>`<section class="panel insight-panel insight-${key}"><header class="insight-header"><span>${kicker}</span><h2>Net sales by ${key}</h2><p>${sub}</p></header>${body}</section>`).join('');
 }
 function movements(rows=[]){
- return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Pharmacy</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th><th>Source</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(r.orderRef?'JOD '+r.value.toFixed(3):money(r.value))}</td><td>${r.orderRef?'<span class="nw-state nw-posted">'+E(r.orderRef)+'</span>':'Sales entry'}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
+ return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Customer</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th><th>Source</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(r.orderRef||r.sourceLabel?'JOD '+r.value.toFixed(3):money(r.value))}</td><td>${r.orderRef?'<span class="nw-state nw-posted">'+E(r.orderRef)+'</span>':E(r.sourceLabel||'Sales entry')}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
 }
 function exportButton(kind){return `<button type="button" class="button excel-export" data-export="${kind}" ${exporting?'disabled':''}><span aria-hidden="true">↧</span> ${exporting?'Preparing Excel…':'Export Excel'}</button>`}
 function movementPanel(title){
@@ -766,8 +813,8 @@ async function exportExcel(kind){
  if(kind==='movements'){
   const stats=snapshot.movementStats(month);count=stats.count;
   title='Sales Movements';
-  columns=[c('Date',15,'date'),c('Pharmacy',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money'),c('Source / order reference',25)];
-  rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value,r.orderRef||'Sales entry']})();
+  columns=[c('Date',15,'date'),c('Customer',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money'),c('Source / order reference',25)];
+  rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value,r.orderRef||r.sourceLabel||'Sales entry']})();
   total=['TOTAL',null,null,null,stats.units,stats.bonus,...(includeBonus?[stats.units>0?stats.bonus/stats.units:null]:[]),stats.net];
  }else{
   const list=matchingAccountRows(kind==='follow'?snapshot.followUp:snapshot.opportunities);

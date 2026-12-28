@@ -1,8 +1,9 @@
+import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection} from './nex-access.mjs?v=1';
 export const isLive=()=>new URLSearchParams(location.search).get('demo')!=='1'&&(new URLSearchParams(location.search).get('live')==='1'||!['localhost','127.0.0.1','::1'].includes(location.hostname));
-const OWNER='baselghanem21@gmail.com',roles=['mr','rep2','rep3','rep4','supervisor','country'];
+const roles=['mr','rep2','rep3','rep4','supervisor','country'];
 const scopedRep=new Set(['entities','sales','targets','forecasts','visits','gifts','orders']);
 const scopedHR=new Set(['leaves','payroll','leaveBalances']);
-let auth, db, sdk, user, profile, monitor, authMonitor, startup, generation=0;
+let auth, db, sdk, user, profile, preview=null, monitor, authMonitor, startup, generation=0;
 const emailOf=u=>(u?.email||'').trim().toLowerCase();
 const validateId=x=>typeof x==='string'&&x.length>0&&x.length<200&&!x.includes('/');
 const valid=(u,d)=>u?.emailVerified&&d?.active===true&&d.deleted!==true&&d.email===emailOf(u)&&roles.includes(d.role)&&typeof d.person==='string'&&(d.role==='country'||d.role==='supervisor'||typeof d.repId==='string'&&d.repId.length>0);
@@ -23,7 +24,22 @@ export async function initialize(){
  })().catch(e=>{startup=null;throw e});
  return startup;
 }
-export function identity(){return profile?Object.freeze({...profile}):null}
+export function identity(){const p=preview||profile;return p?Object.freeze({...p,permissions:p.permissions?Object.freeze({...p.permissions}):undefined}):null;}
+export const actualOwner=()=>profile?.email===OWNER&&profile.role==='country';
+export const previewing=()=>!!preview;
+// Owner’s real Google identity never changes. Preview is in memory, and writes
+// are blocked by the same cloud methods used by all modules.
+export async function beginPreview(email){
+ must();if(!actualOwner()||preview||email===OWNER)throw Error('Owner preview access required.');
+ const s=await sdk.getDocFromServer(ref('users',email)),d=s.exists()?s.data():null;
+ if(!d||d.email!==email||!d.active||d.deleted||!roles.includes(d.role))throw Error('Choose an active account.');
+ preview={email:d.email,uid:d.uid||'',role:d.role,rep:d.repId||'',repId:d.repId||'',person:d.person,permissions:d.role==='supervisor'?normalizedPermissions(d.permissions):undefined,preview:true};
+ return identity();
+}
+export function endPreview(){if(!actualOwner())throw Error('Owner preview access required.');preview=null;return identity();}
+export const readAllowed=c=>canReadCollection(identity(),c);
+function writable(c,record){if(preview)throw Error('Owner preview is read-only. Exit preview to change records.');if(!canWriteCollection(identity(),c,record))throw Error('Not authorized to edit this screen.');}
+
 async function resolveIdentity(u){
  if(!u||!u.emailVerified)throw Error('Your Google email has not been verified.');
  const token=await sdk.getIdTokenResult(u,true);
@@ -37,11 +53,11 @@ async function resolveIdentity(u){
   if(d.uid&&d.uid!==u.uid)throw Error('This verified email is already bound to a different account.');
   if(!d.uid){await sdk.updateDoc(sdk.doc(db,'users',email),{uid:u.uid});d={...d,uid:u.uid};}
  }
- return {email,uid:u.uid,role:d.role,rep:d.repId||'',repId:d.repId||'',person:d.person};
+ return {email,uid:u.uid,role:d.role,rep:d.repId||'',repId:d.repId||'',person:d.person,permissions:d.role==='supervisor'?normalizedPermissions(d.permissions):undefined};
 }
 function stopMonitors(){monitor?.();monitor=null;authMonitor?.();authMonitor=null;}
 async function activate(u,onRevoked){
- const g=++generation;stopMonitors();profile=null;user=null;
+ const g=++generation;stopMonitors();profile=null;preview=null;user=null;
  const p=await resolveIdentity(u);
  if(g!==generation||auth.currentUser?.uid!==u.uid)throw Error('The sign-in session changed. Please sign in again.');
  user=u;profile=p;
@@ -50,7 +66,7 @@ async function activate(u,onRevoked){
  authMonitor=sdk.onIdTokenChanged(auth,current=>{if(!current||current.uid!==p.uid||!current.emailVerified||emailOf(current)!==p.email)void revoke();},()=>void revoke());
  if(p.email!==OWNER)monitor=sdk.onSnapshot(sdk.doc(db,'users',p.email),s=>{
   if(s.metadata.fromCache)return;
-  const d=s.data();if(!valid(u,d)||d.uid!==u.uid||d.role!==p.role||d.repId!==p.repId)void revoke();
+  const d=s.data();if(!valid(u,d)||d.uid!==u.uid||d.role!==p.role||d.repId!==p.repId)void revoke();else if(p.role==='supervisor'&&JSON.stringify(normalizedPermissions(d.permissions))!==JSON.stringify(p.permissions)){profile={...p,permissions:normalizedPermissions(d.permissions)};onRevoked();}
  },()=>void revoke());
  return p;
 }
@@ -65,42 +81,49 @@ export async function signIn(onRevoked=()=>location.reload()){
  const credential=await sdk.signInWithPopup(auth,provider);
  try{return await activate(credential.user,onRevoked);}catch(e){await signOut();throw e;}
 }
-export async function signOut(){++generation;stopMonitors();profile=null;user=null;if(auth)await sdk.signOut(auth);}
+export async function signOut(){++generation;stopMonitors();profile=null;preview=null;user=null;if(auth)await sdk.signOut(auth);}
 function must(){if(!profile||auth?.currentUser?.uid!==profile.uid)throw Error('Sign in to NEX Live first.');}
 function ref(c,id){must();if(!validateId(c)||!validateId(id))throw Error('Invalid collection or record ID');return sdk.doc(db,c,id)}
 function queryFor(c,opts={}){
  must();if(!validateId(c))throw Error('Invalid collection name');
+ const me=identity();
  let field=opts.ownerField,value=opts.ownerValue;
- if(value===undefined){
-  if(scopedHR.has(c)&&profile.role!=='country'){field='employeeUid';value=profile.uid;}
-  else if(scopedRep.has(c)&&!['country','supervisor'].includes(profile.role)){field='repId';value=profile.repId;}
- }
+ if(scopedHR.has(c)&&me.role!=='country'){field='employeeUid';value=me.uid;}
+ else if(scopedRep.has(c)&&!['country','supervisor'].includes(me.role)){field='repId';value=me.repId;}
  const col=sdk.collection(db,c);
- const constraints=value===undefined?[]:[sdk.where(field||'repId','==',value)]; if(c==='payroll'&&profile.role!=='country')constraints.push(sdk.where('status','==','final')); return constraints.length?sdk.query(col,...constraints):col;
+ const constraints=value===undefined?[]:[sdk.where(field||'repId','==',value)]; if(c==='payroll'&&me.role!=='country')constraints.push(sdk.where('status','==','final')); return constraints.length?sdk.query(col,...constraints):col;
 }
+function visibleRecord(c,d,id){
+ if(!preview)return true; const me=identity();
+ if(c==='notifications')return false; // never read/mark another person's notification state
+ if(scopedHR.has(c)&&me.role!=='country')return !!me.uid&&d.employeeUid===me.uid&&(c!=='payroll'||d.status==='final');
+ if(scopedRep.has(c)&&!['country','supervisor'].includes(me.role))return d.repId===me.repId;
+ return true;
+}
+function scopedEmpty(c){const me=identity();return !readAllowed(c)||preview&&((c==='notifications')||(scopedHR.has(c)&&me.role!=='country'&&!me.uid));}
 const mapped=s=>({...s.data(),id:s.id});
-export async function list(c,opts){const snap=await sdk.getDocsFromServer(queryFor(c,opts));return snap.docs.map(mapped);}
+export async function list(c,opts){if(scopedEmpty(c))return [];const snap=await sdk.getDocsFromServer(queryFor(c,opts));return snap.docs.map(mapped).filter(d=>visibleRecord(c,d,d.id));}
 const backupCollections=new Set(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','orders','inventory','leaveBalances','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','audit','migrationReview']);
-export async function backupList(c){must();if(profile.email!==OWNER||profile.role!=='country'||!backupCollections.has(c))throw Error('Owner backup access required.');const snap=await sdk.getDocsFromServer(queryFor(c));return snap.docs.map(s=>({id:s.id,data:s.data()}));}
-export async function get(c,id){const s=await sdk.getDocFromServer(ref(c,id));return s.exists()?mapped(s):null;}
+export async function backupList(c){must();if(!actualOwner()||preview||!backupCollections.has(c))throw Error('Owner backup access required.');const snap=await sdk.getDocsFromServer(queryFor(c));return snap.docs.map(s=>({id:s.id,data:s.data()}));}
+export async function get(c,id){if(scopedEmpty(c))return null;const s=await sdk.getDocFromServer(ref(c,id));return s.exists()&&visibleRecord(c,s.data(),id)?mapped(s):null;}
 const clean=o=>JSON.parse(JSON.stringify(o));
 export async function create(c,id,record){return transaction(async tx=>{if(await tx.get(c,id))throw Error('Record already exists; no overwrite.');tx.put(c,id,record);return {...clean(record),id};});}
-export async function put(c,id,record){const r=clean(record);await sdk.setDoc(ref(c,id),r);return {...r,id};}
-export function watch(c,callback,opts={}){return sdk.onSnapshot(queryFor(c,opts),s=>{if(!s.metadata.fromCache)callback(s.docs.map(mapped));},err=>opts.onError?.(err));}
-export async function transaction(fn){must();return sdk.runTransaction(db,async t=>fn({get:async(c,id)=>{const s=await t.get(ref(c,id));return s.exists()?mapped(s):null;},put:(c,id,data)=>t.set(ref(c,id),clean(data)),create:(c,id,data)=>t.set(ref(c,id),clean(data))}));}
-export const cloud={isLive,initialize,resume,signIn,signOut,identity,list,backupList,get,put,create,watch,transaction};
+export async function put(c,id,record){writable(c,record);const r=clean(record);await sdk.setDoc(ref(c,id),r);return {...r,id};}
+export function watch(c,callback,opts={}){if(scopedEmpty(c)){return ()=>{};}return sdk.onSnapshot(queryFor(c,opts),s=>{if(!s.metadata.fromCache)callback(s.docs.map(mapped).filter(d=>visibleRecord(c,d,d.id)));},err=>opts.onError?.(err));}
+export async function transaction(fn){must();if(preview)throw Error('Owner preview is read-only.');return sdk.runTransaction(db,async t=>fn({get:async(c,id)=>{const s=await t.get(ref(c,id));return s.exists()?mapped(s):null;},put:(c,id,data)=>{writable(c,data);t.set(ref(c,id),clean(data));},create:(c,id,data)=>{writable(c,data);t.set(ref(c,id),clean(data));}}));}
+export const cloud={isLive,initialize,resume,signIn,signOut,identity,list,backupList,get,put,create,watch,transaction,actualOwner,previewing,beginPreview,endPreview,readAllowed};
 if(typeof globalThis!=='undefined')globalThis.NexCloud=cloud;
 // Account removal is a logical deletion: revoke access immediately but retain the
 // immutable email, UID and territory binding for historic documents and audit.
 const repFor={mr:'NE-01',rep2:'NE-02',rep3:'NE-03',rep4:'NE-04'};
 const roleNames={mr:'Sales Representative',rep2:'Sales Representative',rep3:'Sales Representative',rep4:'Sales Representative',supervisor:'Commercial Supervisor',country:'GM'};
 const isRepresentative=r=>Object.hasOwn(repFor,r);
-const ownerOnly=()=>identity()?.email===OWNER;
+const ownerOnly=()=>actualOwner()&&!preview;
 const canManageAccount=d=>d?.email!==OWNER&&d?.email!==identity()?.email&&(d?.role!=='country'||ownerOnly());
 const rolePermissions={
  mr:['Assigned territory only','Own orders: draft and submit','Own field visits, gifts and forecasts','Own approved HR records'],
  supervisor:['Commercial team and pharmacies','Review representative orders','Online orders and team targets','Own HR records; no payroll or finance decisions'],
- country:['Full commercial operations','Final approvals, stock and finance','People, payroll, user access and migration','Owner only: add/edit GM and export backup']
+ country:['Full commercial operations','Final approvals, stock and finance','People, payroll and user access','Owner only: add/edit GM, preparation, archive and backup']
 };
 const permissionsFor=role=>rolePermissions[isRepresentative(role)?'mr':role]||[];
 const makeRepId=()=> 'NE-R-'+crypto.randomUUID().replace(/-/g,'').slice(0,16).toUpperCase();
@@ -118,12 +141,12 @@ export async function saveUserAccess(record,{createOnly=false}={}) {
   if(slot?.email&&slot.email!==email)throw Error('This territory is already assigned. Choose a new territory.');
   if(slot&&!slot.email){if(!record.active||slot.name!==record.person)throw Error('Use the exact name of the reserved representative.');const {id,...data}=slot;tx.put('repSlots',repId,{...data,id:repId,email});}
   if(repId&&!slot){if(!record.active)throw Error('Activate before assigning a new territory.');tx.put('repSlots',repId,{email,repId});}
-  const safe={email,person:record.person,role:record.role,repId,active:record.active===true,deleted:record.deleted===true,...(old?.uid?{uid:old.uid}:{})};
+  const safe={email,person:record.person,role:record.role,repId,active:record.active===true,deleted:record.deleted===true,...(old?.uid?{uid:old.uid}:{}),...(record.role==='supervisor'?{permissions:normalizedPermissions(record.permissions??old?.permissions)}:{})};
   if(safe.deleted)safe.active=false;
   tx.put('users',email,safe);
  });
 }
-export function mountUserAdmin(root,{onChanged=()=>{}}={}){
+export function mountUserAdmin(root,{onChanged=()=>{},onPreview=()=>{}}={}){
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  if(identity()?.role!=='country'){root.textContent='Not authorized.';return;}
  let editor=null,showDeleted=false,busy=false,pendingMessage='';
@@ -134,9 +157,9 @@ export function mountUserAdmin(root,{onChanged=()=>{}}={}){
  const reserved=slots.filter(s=>!s.email&&s.name),locked=editor?.repId&&isRepresentative(editor.role),editing=!!editor?.email;
  const available=reserved.map(s=>'<option value="'+esc(s.repId)+'">'+esc(s.name)+' · '+esc(s.repId)+'</option>').join('');
  const roleOptions=(locked?[[editor.role,'Sales Representative (territory locked)']]:[['mr','Sales Representative'],['supervisor','Commercial Supervisor'],...(ownerOnly()?[['country','GM']]:[])]).map(([k,v])=>'<option value="'+k+'" '+(editor?.role===k?'selected':'')+'>'+esc(v)+'</option>').join('');
- root.innerHTML=style+'<section class="nx-crm nua"><div class="nua-head"><div><small>SECURITY / ACCESS DIRECTORY</small><h2>User management</h2><p class="nua-muted">Manage verified Google access and role permissions. Business history never leaves the system.</p></div><button class="button primary" id="nua-add">+ Add user</button></div><div class="nua-stats">'+[['Active',active.length+1],['Deactivated',inactive.length],['Pending email',reserved.length],['Deleted',deleted.length]].map(([k,v])=>'<div class="nua-stat"><b>'+v+'</b>'+k+'</div>').join('')+'</div><p role="status" id="nx-admin-feedback">'+esc(pendingMessage)+'</p><div class="nua-grid"><div class="nua-panel"><h3>Accounts</h3><label class="nua-search">Search<input id="nua-search" type="search" placeholder="Name or email"></label><label><input id="nua-archived" type="checkbox" '+(showDeleted?'checked':'')+'> Show deleted accounts</label><div class="nua-row"><div><strong>Workspace owner</strong><small>'+esc(OWNER)+'</small></div><span class="nua-pill nua-active">GM · Protected</span></div><div id="nua-list">'+all.filter(x=>showDeleted||!x.deleted).map(x=>'<div class="nua-row" data-search="'+esc((x.person+' '+x.email+' '+roleNames[x.role]).toLowerCase())+'"><div><strong>'+esc(x.person)+'</strong><small>'+esc(x.email)+' · '+esc(roleNames[x.role]||x.role)+(x.repId?' · '+esc(x.repId):'')+'</small></div><span class="nua-pill '+(x.deleted?'nua-deleted':x.active?'nua-active':'nua-inactive')+'">'+(x.deleted?'Deleted':x.active?'Active':'Deactivated')+'</span>'+(canManageAccount(x)?'<div class="nua-buttons">'+(x.deleted?'<button class="button ghost" data-action="restore" data-user="'+esc(x.email)+'">Restore</button>':'<button class="button ghost" data-action="edit" data-user="'+esc(x.email)+'">Edit / Permissions</button><button class="button ghost" data-action="toggle" data-user="'+esc(x.email)+'">'+(x.active?'Deactivate':'Activate')+'</button><button class="button ghost nua-danger" data-action="delete" data-user="'+esc(x.email)+'">Delete</button>')+'</div>':'<small>Protected</small>')+'</div>').join('')+reserved.map(s=>'<div class="nua-row" data-search="'+esc(s.name.toLowerCase())+'"><div><strong>'+esc(s.name)+'</strong><small>'+esc(s.repId)+' · Pending email</small></div><button class="button ghost" data-bind="'+esc(s.repId)+'">Assign email</button></div>').join('')+'</div></div><div class="nua-panel"><form class="nua-form" id="nx-new-user"><h3>'+(editing?'Edit account':'Add account')+'</h3><label>Google email<input type="email" name="email" required '+(editing?'readonly':'')+' value="'+esc(editor?.email||'')+'"></label><label>Full name<input name="person" required maxlength="120" value="'+esc(editor?.person||'')+'"></label><label>Role<select name="role" '+(locked?'disabled':'')+'>'+roleOptions+'</select></label><label id="nua-slot-row">Representative territory<select name="slot" '+(locked?'disabled':'')+'><option value="new">New territory</option>'+available+(locked?'<option selected value="'+esc(editor.repId)+'">'+esc(editor.repId)+' (existing)</option>':'')+'</select></label><div class="nua-perms"><strong>Effective permissions</strong><ul id="nua-perms"></ul><small class="nua-note">Permissions are enforced by the selected role in Firestore. Representative territory is kept with historical records.</small></div><button class="button primary">'+(editing?'Save changes':'Create user')+'</button><button class="button ghost" type="button" id="nua-clear">Clear</button></form><small class="nua-note">Delete revokes access and hides the user. Historical sales, orders, UID and territory remain intact. The owner cannot be deleted.</small></div></div></section>';
+ root.innerHTML=style+'<section class="nx-crm nua"><div class="nua-head"><div><small>SECURITY / ACCESS DIRECTORY</small><h2>User management</h2><p class="nua-muted">Manage verified Google access and role permissions. Business history never leaves the system.</p></div><button class="button primary" id="nua-add">+ Add user</button></div><div class="nua-stats">'+[['Active',active.length+1],['Deactivated',inactive.length],['Pending email',reserved.length],['Deleted',deleted.length]].map(([k,v])=>'<div class="nua-stat"><b>'+v+'</b>'+k+'</div>').join('')+'</div><p role="status" id="nx-admin-feedback">'+esc(pendingMessage)+'</p><div class="nua-grid"><div class="nua-panel"><h3>Accounts</h3><label class="nua-search">Search<input id="nua-search" type="search" placeholder="Name or email"></label><label><input id="nua-archived" type="checkbox" '+(showDeleted?'checked':'')+'> Show deleted accounts</label><div class="nua-row"><div><strong>Workspace owner</strong><small>'+esc(OWNER)+'</small></div><span class="nua-pill nua-active">GM · Protected</span></div><div id="nua-list">'+all.filter(x=>showDeleted||!x.deleted).map(x=>'<div class="nua-row" data-search="'+esc((x.person+' '+x.email+' '+roleNames[x.role]).toLowerCase())+'"><div><strong>'+esc(x.person)+'</strong><small>'+esc(x.email)+' · '+esc(roleNames[x.role]||x.role)+(x.repId?' · '+esc(x.repId):'')+'</small></div><span class="nua-pill '+(x.deleted?'nua-deleted':x.active?'nua-active':'nua-inactive')+'">'+(x.deleted?'Deleted':x.active?'Active':'Deactivated')+'</span>'+(canManageAccount(x)?'<div class="nua-buttons">'+(x.deleted?'<button class="button ghost" data-action="restore" data-user="'+esc(x.email)+'">Restore</button>':'<button class="button ghost" data-action="edit" data-user="'+esc(x.email)+'">Edit / Permissions</button><button class="button ghost" data-action="toggle" data-user="'+esc(x.email)+'">'+(x.active?'Deactivate':'Activate')+'</button><button class="button ghost nua-danger" data-action="delete" data-user="'+esc(x.email)+'">Delete</button>')+'</div>':'<small>Protected</small>')+(ownerOnly()&&x.active&&!x.deleted?'<button type="button" class="button ghost" data-preview-user="'+esc(x.email)+'">Preview access</button>':'')+'</div>').join('')+reserved.map(s=>'<div class="nua-row" data-search="'+esc(s.name.toLowerCase())+'"><div><strong>'+esc(s.name)+'</strong><small>'+esc(s.repId)+' · Pending email</small></div><button class="button ghost" data-bind="'+esc(s.repId)+'">Assign email</button></div>').join('')+'</div></div><div class="nua-panel"><form class="nua-form" id="nx-new-user"><h3>'+(editing?'Edit account':'Add account')+'</h3><label>Google email<input type="email" name="email" required '+(editing?'readonly':'')+' value="'+esc(editor?.email||'')+'"></label><label>Full name<input name="person" required maxlength="120" value="'+esc(editor?.person||'')+'"></label><label>Role<select name="role" '+(locked?'disabled':'')+'>'+roleOptions+'</select></label><label id="nua-slot-row">Representative territory<select name="slot" '+(locked?'disabled':'')+'><option value="new">New territory</option>'+available+(locked?'<option selected value="'+esc(editor.repId)+'">'+esc(editor.repId)+' (existing)</option>':'')+'</select></label><div class="nua-perms"><strong>Effective permissions</strong><ul id="nua-perms"></ul><small class="nua-note">Permissions are enforced by Firestore, not just navigation. Necessary shared data can also be read from an allowed related screen. Representative territory is kept with historical records.</small><div id="nua-per-screen"></div></div><button class="button primary">'+(editing?'Save changes':'Create user')+'</button><button class="button ghost" type="button" id="nua-clear">Clear</button></form><small class="nua-note">Delete revokes access and hides the user. Historical sales, orders, UID and territory remain intact. The owner cannot be deleted.</small></div></div></section>';
  const form=root.querySelector('form'),roleSelect=form.elements.role,slotSelect=form.elements.slot,person=form.elements.person;
- function sync(prefill){const r=roleSelect.value;root.querySelector('#nua-slot-row').hidden=!isRepresentative(r);root.querySelector('#nua-perms').innerHTML=permissionsFor(r).map(x=>'<li>'+esc(x)+'</li>').join('');if(prefill&&!locked){const s=reserved.find(x=>x.repId===slotSelect.value);if(s)person.value=s.name;}}
+ function sync(prefill){const r=roleSelect.value;const box=root.querySelector('#nua-per-screen');if(r==='supervisor'){const current=normalizedPermissions(editor?.permissions);box.innerHTML='<h4>Screen access</h4>'+Object.entries(supervisorScreens).map(([k,[label,max]])=>'<label>'+esc(label)+'<select name="perm-'+k+'">'+['hidden','view',...(max==='edit'?['edit']:[])].map(v=>'<option value="'+v+'" '+(current[k]===v?'selected':'')+'>'+({hidden:'Hidden',view:'View only',edit:'View and edit'}[v])+'</option>').join('')+'</select></label>').join('');}else box.innerHTML='';root.querySelector('#nua-slot-row').hidden=!isRepresentative(r);root.querySelector('#nua-perms').innerHTML=permissionsFor(r).map(x=>'<li>'+esc(x)+'</li>').join('');if(prefill&&!locked){const s=reserved.find(x=>x.repId===slotSelect.value);if(s)person.value=s.name;}}
  if(editor?.pendingSlot)slotSelect.value=editor.pendingSlot;
  sync(true);roleSelect.onchange=()=>sync(true);slotSelect.onchange=()=>sync(true);
  const fail=e=>{root.querySelector('#nx-admin-feedback').textContent=e.message;};
@@ -147,7 +170,9 @@ export function mountUserAdmin(root,{onChanged=()=>{}}={}){
  form.onsubmit=async e=>{e.preventDefault();const email=form.elements.email.value.trim().toLowerCase(),role=locked?editor.role:roleSelect.value,slot=slotSelect.value,person=form.elements.person.value.trim();let repId='';let actualRole=role;
  if(isRepresentative(role)){repId=locked?editor.repId:slot==='new'?makeRepId():slot;actualRole=locked?editor.role:Object.entries(repFor).find(([,v])=>v===slot)?.[0]||'mr';}
  const existing=editor?.email?editor:null;
- await commit({email,person,role:actualRole,repId,active:existing?existing.active:true,deleted:false},{createOnly:!existing},existing?'User updated.':'User added.');};
+ const permissions=actualRole==='supervisor'?Object.fromEntries(Object.keys(supervisorScreens).map(k=>[k,form.elements['perm-'+k]?.value])):undefined;
+ await commit({email,person,role:actualRole,repId,active:existing?existing.active:true,deleted:false,permissions},{createOnly:!existing},existing?'User updated.':'User added.');};
+ root.querySelectorAll('[data-preview-user]').forEach(b=>b.onclick=async()=>{try{await onPreview(b.dataset.previewUser)}catch(err){fail(err)}});
  root.querySelectorAll('[data-bind]').forEach(b=>b.onclick=()=>{const s=reserved.find(x=>x.repId===b.dataset.bind);editor={person:s.name,role:'mr',pendingSlot:s.repId};pendingMessage='';void render();});
  root.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{const d=all.find(x=>x.email===b.dataset.user);if(!d||!canManageAccount(d))return;const action=b.dataset.action;if(action==='edit'){editor=d;pendingMessage='';void render();return;}
  if(action==='delete'&&!confirm('Delete '+d.person+'? Access will be revoked; historical records and territory are preserved.'))return;

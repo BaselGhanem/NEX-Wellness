@@ -49,9 +49,9 @@ export function createNotifications({data,dialog,trigger,badge,summary,list,mark
  const cloud=globalThis.NexCloud;const isLive=!!cloud?.isLive?.();
  let role='',items=[],ledger=isLive?{}:getLedger(),liveRead=new Set(),stopWatch=null,initialized=false;
  const readKeys=()=>isLive?new Set(liveRead):new Set(Array.isArray(ledger[role])?ledger[role]:[]);
- function startReadSync(){if(!isLive||initialized)return;initialized=true;const me=cloud.identity();if(!me?.uid)return;const opts={ownerField:'employeeUid',ownerValue:me.uid,onError:()=>{summary.textContent='Unable to sync notification read status';}};stopWatch=cloud.watch('notifications',rows=>{liveRead=new Set(rows.map(x=>x.key).filter(Boolean));render()},opts);}
+ function startReadSync(){if(!isLive||initialized||cloud.previewing?.())return;initialized=true;const me=cloud.identity();if(!me?.uid)return;const opts={ownerField:'employeeUid',ownerValue:me.uid,onError:()=>{summary.textContent='Unable to sync notification read status';}};stopWatch=cloud.watch('notifications',rows=>{liveRead=new Set(rows.map(x=>x.key).filter(Boolean));render()},opts);}
  async function mark(itemsToRead){
-   if(isLive){const me=cloud.identity();if(!me?.uid)return;try{for(const item of itemsToRead.filter(i=>!liveRead.has(i.key))){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(me.uid+'|'+item.key));const id=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');await cloud.put('notifications',id,{employeeUid:me.uid,key:item.key,readAt:new Date().toISOString()});liveRead.add(item.key);}render();}catch(e){summary.textContent='Read status not saved: '+e.message;}return;}
+   if(isLive){if(cloud.previewing?.())return;const me=cloud.identity();if(!me?.uid)return;try{for(const item of itemsToRead.filter(i=>!liveRead.has(i.key))){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(me.uid+'|'+item.key));const id=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');await cloud.put('notifications',id,{employeeUid:me.uid,key:item.key,readAt:new Date().toISOString()});liveRead.add(item.key);}render();}catch(e){summary.textContent='Read status not saved: '+e.message;}return;}
    const union=new Set([...readKeys(),...itemsToRead.map(item=>item.key)]);
    ledger[role]=[...union].slice(-500);
    if(!isLive)try{localStorage.setItem(KEY,JSON.stringify(ledger))}catch{}
@@ -89,5 +89,5 @@ export function createNotifications({data,dialog,trigger,badge,summary,list,mark
   mark([item]);dialog.close();render();openOrder(item.id,role,item.section);
  });
  window.addEventListener('storage',e=>{if(!isLive&&(e.key===KEY||e.key===null)){ledger=getLedger();render()}});
- return {sync(state,nextRole){if(role!==nextRole&&dialog.open)dialog.close();role=nextRole;items=[...extraNotices(role),...orderNotifications(state,data,role)];startReadSync();render()},close(){stopWatch?.();}};
+ return {resetActor(){stopWatch?.();stopWatch=null;initialized=false;liveRead.clear();items=[];if(dialog.open)dialog.close();},sync(state,nextRole){if(role!==nextRole&&dialog.open)dialog.close();role=nextRole;items=[...extraNotices(role),...orderNotifications(state,data,role)];startReadSync();render()},close(){stopWatch?.();}};
 }
