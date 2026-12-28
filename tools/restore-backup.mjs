@@ -35,7 +35,15 @@ export function validateReferences(b){
   if(r.source){const key=refId(r.source+'|'+String(r.reference||'').toLowerCase());ref('onlineRefs',key,'online order');if(maps.onlineRefs.get(key).orderId!==id)fail('Online/order mismatch.');}
  }
  for(const [id,r] of maps.invoiceRefs){ref('orders',r.orderId,'invoice reference');if(maps.orders.get(r.orderId).status!=='posted')fail('Invoice does not reference posted order.');if(id!==refId(String(r.invoiceRef||'').toLowerCase()))fail('Invalid invoice reference ID.');}
- for(const [id,r] of maps.onlineRefs){ref('orders',r.orderId,'online reference');if(id!==refId(r.source+'|'+String(r.reference||'').toLowerCase()))fail('Invalid online reference ID.');}
+ for(const [id,r] of maps.onlineRefs){
+  if(id!==refId(r.source+'|'+String(r.reference||'').toLowerCase()))fail('Invalid online reference ID.');
+  if(r.historical===true){
+   const a=maps.migrationReview.get(r.sourceHeaderArchiveId);let evidence;
+   try{evidence=JSON.parse(a?.payload||'null')}catch{fail('Invalid historical online evidence.');}
+   if(!a||a.kind!=='online-order'||evidence?.id!==r.orderId||evidence?.order_reference_source!==r.reference||!r.reference||r.reference.toLowerCase()==='instagram'||!['instagram','website'].includes(r.source))fail('Invalid historical online reference.');
+   if(![...maps.sales.values()].some(x=>x.historical===true&&x.source==='historical-online'&&x.sourceHeaderArchiveId===a.id&&x.sourceOrderGroup===r.orderId))fail('Historical online reference has no adopted sales.');
+  }else ref('orders',r.orderId,'online reference');
+ }
  for(const c of ['orderPrivate','financeAccounts'])for(const [id,r] of maps[c]){ref('orders',id,c);if(r.orderId!==id)fail('Order metadata ID mismatch.');for(const a of r.allocations||[])product(a.productId,'batch allocation');}
  for(const c of ['inventory','inventoryPrivate'])for(const [id,r] of maps[c]){product(id,c);if(r.productId!==id)fail('Stock ID mismatch.');ref(c==='inventory'?'inventoryPrivate':'inventory',id,c);}
  for(const [id,r] of maps.inventoryPrivate){const pub=maps.inventory.get(id);if(!Array.isArray(r.batches)||!Number.isSafeInteger(r.reserved)||r.reserved<0||r.batches.some(x=>!Number.isSafeInteger(x.qty)||x.qty<0)||pub.onHand!==r.batches.reduce((n,x)=>n+x.qty,0)||pub.reserved!==r.reserved||pub.available>pub.onHand-pub.reserved||pub.available<0)fail('Stock summary mismatch.');}

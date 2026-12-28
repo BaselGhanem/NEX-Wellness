@@ -66,7 +66,7 @@ function serializeGroup(x,older) {
 }
 function shortRow(r,customer,product) {
   return {date:r.date,customer:customer.name,customerId:customer.id,product:product.name,productId:product.id,
-    area:customer.area,orderRef:r.orderRef||'',value:Number(r.value)||0,units:Number(r.units)||0,bonus:Number(r.bonus)||0};
+    area:customer.area,orderRef:r.orderRef||'',sourceLabel:r.historical===true?'Historical invoice · '+(r.source==='historical-online'?'online':'trade'):'',value:Number(r.value)||0,units:Number(r.units)||0,bonus:Number(r.bonus)||0};
 }
 function movementOrder(a,b){return b.date.localeCompare(a.date)||Number(Boolean(b.orderRef))-Number(Boolean(a.orderRef))||Math.abs(b.value)-Math.abs(a.value)||ordinal(a.customerId,b.customerId)||ordinal(a.productId,b.productId);}
 function targetFraction(window,month) {
@@ -78,7 +78,7 @@ function groupDesc(a,b){return b.net-a.net || b.previous-a.previous || ordinal(a
 export function createAnalytics(data) {
   const reps = new Map(data.reps.map(x => [x.id,x]));
   const items = new Map(data.products.map(x => [x.id,x]));
-  const buyers = new Map(data.customers.map(x => [x.id,x]));
+  const buyers = new Map([...(data.live?(data.entities||[]).filter(x=>!x.aliasOf):[]),...data.customers].map(x => [x.id,x]));
   const roles = new Map(data.roles.map(x => [x.id,x]));
   const years = new Set([...data.rows.map(x => Number(x.year)),...(data.years||[]),...(data.live?[Number(data.asOf.slice(0,4))]:[])]);
   if(!years.size) years.add(Number(data.asOf.slice(0,4)));
