@@ -9,7 +9,7 @@ const dateOK=v=>/^20\d{2}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&n
 const money=v=>typeof v==='string'||typeof v==='number'?/^[-]?\d{1,9}(\.\d{1,3})?$/.test(String(v))?Math.round(Number(v)*1000):null:null;
 const int=v=>typeof v==='number'||typeof v==='string'&&v.trim()!==''?Number.isSafeInteger(Number(v))?Number(v):null:null;
 const manager=role=>['supervisor','country'].includes(role);
-const importer=role=>role==='country';
+const importer=identity=>identity?.role==='country'&&identity?.email?.toLowerCase()==='baselghanem21@gmail.com';
 const repRole=role=>/^mr$|^rep[2-4]$/.test(role);
 const check=(ok,msg)=>{if(!ok)throw Error(msg);};
 const doc=x=>({...x,id:x.id||x.email});
@@ -155,7 +155,7 @@ export function parseImport(input,kind,dataset,existing=[]){
  return result;
 }
 export async function commitImport(cloud,plan){
- check(importer(cloud.identity()?.role),'GM access required');check(plan&&importFields[plan.kind]&&!plan.errors.length,'Fix all errors before importing');
+ check(importer(cloud.identity()),'Workspace owner access required');check(plan&&importFields[plan.kind]&&!plan.errors.length,'Fix all errors before importing');
  if(plan.kind==='entityAliases'){
   check(typeof cloud.transaction==='function','Transactional cloud connection required');
   // Linking is a non-destructive master-only migration. A referenced alias
@@ -200,7 +200,7 @@ export async function commitImport(cloud,plan){
 const opts=(rows,placeholder='Select')=>'<option value="">'+esc(placeholder)+'</option>'+rows.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('');
 const field=(label,html)=>'<label class="field"><span>'+esc(label)+'</span>'+html+'</label>';
 export function mountLiveImport(root,{cloud=globalThis.NexCloud,onChanged=()=>{}}={}){
- if(!importer(cloud.identity()?.role)){root.textContent='GM access required';return;}
+ if(!importer(cloud.identity())){root.textContent='Workspace owner access required';return;}
  let plan=null,revision=0,busy=false;
  root.innerHTML='<div class="nf"><header class="nf-head"><h1>Import approved company data</h1><p>Excel (.xlsx), CSV (UTF-8) or JSON · stable source IDs · dry run · no sample data written</p></header><section class="nf-card"><label>Data type <select id="nx-imp-kind"><option value="products">Product master</option><option value="repSlots">Representative directory (no login)</option><option value="entities">Client master</option><option value="entityAliases">Client aliases (link, do not delete)</option><option value="sales">Historical sales</option><option value="targets">Monthly targets</option></select></label><p><small id="nx-imp-template"></small></p><div class="nf-tabs"><button type="button" class="button ghost" id="nx-imp-excel">Download empty Excel template</button><button type="button" class="button ghost" id="nx-imp-download">Download empty CSV template</button></div><input type="file" accept=".xlsx,.csv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json" id="nx-imp-file"><textarea id="nx-imp-text" rows="9" placeholder="Paste CSV or JSON rows here, or select an Excel file above"></textarea><div class="nf-tabs"><button class="button ghost" id="nx-imp-check">Dry run</button><button class="button primary" disabled id="nx-imp-save">Import validated records</button></div><pre id="nx-imp-status" role="status" aria-live="polite"></pre></section></div>';
  const q=id=>root.querySelector('#nx-imp-'+id),status=q('status'),save=q('save');

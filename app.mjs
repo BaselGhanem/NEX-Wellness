@@ -1,14 +1,14 @@
-import {mountMigrationReview} from './nex-migration-review.mjs?v=1';
+import {mountMigrationReview} from './nex-migration-review.mjs?v=2';
 import {mountBackup} from './nex-backup.mjs?v=3';
 import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=5';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=6';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=7';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
 import {createNotifications} from './notifications.mjs?v=5';
 import {generateDataset} from './data.mjs?v=nex6';
 import {catalog,routine,store} from './brand.mjs?v=1';
-import {createAnalytics} from './analytics.mjs?v=nex4';
+import {createAnalytics} from './analytics.mjs?v=nex5';
 import {createOrderDB} from './order-db.mjs?v=9';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
 import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=14';
@@ -591,7 +591,7 @@ function salesBreakdown(){
  ].map(([key,kicker,sub,body])=>`<section class="panel insight-panel insight-${key}"><header class="insight-header"><span>${kicker}</span><h2>Net sales by ${key}</h2><p>${sub}</p></header>${body}</section>`).join('');
 }
 function movements(rows=[]){
- return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Pharmacy</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th><th>Source</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(r.orderRef?'JOD '+r.value.toFixed(3):money(r.value))}</td><td>${r.orderRef?'<span class="nw-state nw-posted">'+E(r.orderRef)+'</span>':'Sales entry'}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
+ return rows.length?`<div class="table-wrap movement-table" tabindex="0" role="region" aria-label="Sales movements table"><table><thead><tr><th>Date</th><th>Customer</th><th>Product</th><th>Area</th><th>Net units</th><th>Bonus</th>${buRole()?'<th>Bonus %</th>':''}<th>Net sales</th><th>Source</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${E(r.date)}</td><td>${arabicName(r.customer)}</td><td>${E(r.product)}</td><td>${E(r.area)}</td><td>${E(units(r.units))}</td><td>${E(units(r.bonus))}</td>${buRole()?`<td>${E(pct(r.units>0?r.bonus/r.units:null))}</td>`:''}<td>${E(r.orderRef||r.sourceLabel?'JOD '+r.value.toFixed(3):money(r.value))}</td><td>${r.orderRef?'<span class="nw-state nw-posted">'+E(r.orderRef)+'</span>':E(r.sourceLabel||'Sales entry')}</td></tr>`).join('')}</tbody></table></div>`:empty('Try another period or clear narrower filters.');
 }
 function exportButton(kind){return `<button type="button" class="button excel-export" data-export="${kind}" ${exporting?'disabled':''}><span aria-hidden="true">↧</span> ${exporting?'Preparing Excel…':'Export Excel'}</button>`}
 function movementPanel(title){
@@ -766,8 +766,8 @@ async function exportExcel(kind){
  if(kind==='movements'){
   const stats=snapshot.movementStats(month);count=stats.count;
   title='Sales Movements';
-  columns=[c('Date',15,'date'),c('Pharmacy',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money'),c('Source / order reference',25)];
-  rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value,r.orderRef||'Sales entry']})();
+  columns=[c('Date',15,'date'),c('Customer',32),c('Product',30),c('Area',25),c('Net units',14,'int'),c('Bonus',13,'int'),...(includeBonus?[c('Bonus %',13,'pct')]:[]),c('Net sales (JOD)',21,'money'),c('Source / order reference',25)];
+  rows=(function*(){for(const r of snapshot.movementRows(month))yield [r.date,r.customer,r.product,r.area,r.units,r.bonus,...(includeBonus?[r.units>0?r.bonus/r.units:null]:[]),r.value,r.orderRef||r.sourceLabel||'Sales entry']})();
   total=['TOTAL',null,null,null,stats.units,stats.bonus,...(includeBonus?[stats.units>0?stats.bonus/stats.units:null]:[]),stats.net];
  }else{
   const list=matchingAccountRows(kind==='follow'?snapshot.followUp:snapshot.opportunities);
