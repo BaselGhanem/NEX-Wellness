@@ -172,7 +172,7 @@ test('master alias link retains both entities and cannot be made or reversed by 
  await assertFails(updateDoc(ref(rep,'entities','alias-secondary'),{active:true}));await assertFails(updateDoc(ref(rep,'entities','alias-primary'),{aliasDetails:[]}));
  await assertSucceeds(getDoc(b));await assertSucceeds(getDoc(a));
 });
-test('historical source archive is immutable and GM only, with strict envelope',async()=>{
+test('historical source archive is immutable and owner only, with strict envelope',async()=>{
  const id='NX-ARCH-0123456789abcdef0123', row={id,kind:'trade-order',sourceFile:'fixture.xlsx',sourceSheet:'Orders',sourceRow:'9',payload:'{"units":"2"}'};
  await assertFails(setDoc(ref(rep,'migrationReview',id),row));
  await assertFails(setDoc(ref(sup,'migrationReview',id),row));

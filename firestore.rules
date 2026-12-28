@@ -10,6 +10,42 @@ service cloud.firestore {
   function gm(){return owner() || (approved() && get(userpath()).data.role == 'country');}
   function supervisor(){return approved() && get(userpath()).data.role == 'supervisor';}
   function manage(){return gm() || supervisor();}
+  function supMode(k,fallback){return get(userpath()).data.get('permissions',{}).get(k,fallback);}
+  function screenView(k,fallback){return supMode(k,fallback) in ['view','edit'];}
+  function supView(k,fallback){return supervisor() && screenView(k,fallback);}
+  function screenEdit(k){return supMode(k,'edit')=='edit';}
+  function supEdit(k){return supervisor() && screenEdit(k);}
+  function analyticsRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view')));}
+  function rosterRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('people','edit')));}
+  function productRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('catalog','view') || screenView('orders','edit') || screenView('settings','edit') || screenView('stock','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit')));}
+  function entityRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('forecast','view') || screenView('targets','edit')));}
+  function salesRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('forecast','view') || screenView('targets','edit') || screenView('plan','view')));}
+  function orderRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit')));}
+  function visitRead(){return gm() || (supervisor() && (screenView('visits','edit') || screenView('plan','view') || screenView('targets','edit') || screenView('gifts','edit') || screenView('follow','view')));}
+  function peopleAccess(){return gm() || rep() || supView('people','edit');}
+  function stockView(){return gm() || supView('stock','edit');}
+  function scopedStockUser(){let a=get(userpath()).data;return verified() && a.active==true && a.email==email() && a.uid==request.auth.uid && (a.role=='country' || (a.role=='supervisor' && a.get('permissions',{}).get('stock','edit')=='edit'));}
+  function stockEdit(){return owner() || scopedStockUser();}
+  function validPermissions(d){
+   let p=d.get('permissions',{});
+   return p is map && (d.role=='supervisor' || p.size()==0) && p.keys().hasOnly(['dashboard', 'opportunities', 'follow', 'customer', 'catalog', 'orders', 'accounts', 'settings', 'stock', 'visits', 'plan', 'gifts', 'online', 'forecast', 'targets', 'people']) &&
+   p.get('dashboard','view') in ['hidden', 'view'] &&
+   p.get('opportunities','view') in ['hidden', 'view'] &&
+   p.get('follow','view') in ['hidden', 'view'] &&
+   p.get('customer','view') in ['hidden', 'view'] &&
+   p.get('catalog','view') in ['hidden', 'view'] &&
+   p.get('orders','edit') in ['hidden', 'view', 'edit'] &&
+   p.get('accounts','edit') in ['hidden', 'view', 'edit'] &&
+   p.get('settings','edit') in ['hidden', 'view', 'edit'] &&
+   p.get('stock','edit') in ['hidden', 'view', 'edit'] &&
+   p.get('visits','edit') in ['hidden', 'view', 'edit'] &&
+   p.get('plan','view') in ['hidden', 'view'] &&
+   p.get('gifts','edit') in ['hidden', 'view', 'edit'] &&
+   p.get('online','edit') in ['hidden', 'view', 'edit'] &&
+   p.get('forecast','view') in ['hidden', 'view'] &&
+   p.get('targets','edit') in ['hidden', 'view', 'edit'] &&
+   p.get('people','edit') in ['hidden', 'view', 'edit'];
+  }
   function rep(){return approved() && get(userpath()).data.role in ['mr','rep2','rep3','rep4'];}
   function myRep(){return get(userpath()).data.repId;}
   function slotPath(id){return /databases/$(db)/documents/repSlots/$(id);}
@@ -21,15 +57,15 @@ service cloud.firestore {
   function keep(field){return request.resource.data[field] == resource.data[field];}
   function safeUser(id){
    let d=request.resource.data;
-   return id != 'baselghanem21@gmail.com' && d.keys().hasOnly(['email','person','role','repId','active','uid','deleted']) &&
-    d.email == id && (!('uid' in d) || d.uid is string) && d.person is string && d.person.size()>0 && d.person.size()<=120 && d.active is bool && d.get('deleted',false) is bool && (!d.get('deleted',false) || !d.active) &&
+   return id != 'baselghanem21@gmail.com' && d.keys().hasOnly(['email','person','role','repId','active','uid','deleted','permissions']) &&
+    d.email == id && (!('uid' in d) || d.uid is string) && d.person is string && d.person.size()>0 && d.person.size()<=120 && d.active is bool && validPermissions(d) && d.get('deleted',false) is bool && (!d.get('deleted',false) || !d.active) &&
     ((d.role=='mr' && (d.repId=='NE-01' || d.repId.matches('^NE-R-[A-F0-9]{16}$'))) || (d.role=='rep2' && d.repId=='NE-02') ||
      (d.role=='rep3' && d.repId=='NE-03') || (d.role=='rep4' && d.repId=='NE-04') ||
      (d.role in ['supervisor','country'] && d.repId==''));
   }
   match /users/{id}{
-   allow get: if verified() && (email()==id || manage());
-   allow list: if manage();
+   allow get: if verified() && (email()==id || rosterRead());
+   allow list: if rosterRead();
    allow create: if gm() && safeUser(id) && slotAfter(request.resource.data) && !('uid' in request.resource.data) && id!=email() && (owner() || request.resource.data.role!='country');
    allow update: if (gm() && safeUser(id) && id!=email() && slotAfter(request.resource.data) && (resource.data.repId=='' || (keep('repId') && keep('role'))) && request.resource.data.get('uid',null)==resource.data.get('uid',null) && (owner() || (resource.data.role!='country' && request.resource.data.role!='country'))) ||
     (verified() && email()==id && resource.data.active==true && resource.data.get('deleted',false)==false && slotAfter(resource.data) && !('uid' in resource.data) && request.resource.data.uid==request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']));
@@ -43,32 +79,38 @@ service cloud.firestore {
   function pendingSlot(d,id){return d.keys().hasOnly(['id','repId','name']) && d.id==id && d.repId==id && d.name is string && d.name.size()>0 && d.name.size()<=120;}
   function boundSlot(d,id){return d.repId==id && d.email is string && d.email.size()>0 && existsAfter(/databases/$(db)/documents/users/$(d.email)) && getAfter(/databases/$(db)/documents/users/$(d.email)).data.repId==id && getAfter(/databases/$(db)/documents/users/$(d.email)).data.active==true;}
   match /repSlots/{id}{
-   allow get, list: if manage();
+   allow get, list: if rosterRead();
    allow create: if gm() && repSlotId(id) && (pendingSlot(request.resource.data,id) || (request.resource.data.keys().hasOnly(['email','repId']) && boundSlot(request.resource.data,id)));
    allow update: if gm() && repSlotId(id) && pendingSlot(resource.data,id) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email']) && boundSlot(request.resource.data,id) && getAfter(/databases/$(db)/documents/users/$(request.resource.data.email)).data.person==resource.data.name;
   }
   match /entities/{id}{
-   allow read: if manage() || ownRep(resource.data);
-   allow create: if (manage() || ownRep(request.resource.data)) && !request.resource.data.keys().hasAny(['aliasOf','aliasDetails']);
-   allow update: if (manage() || (ownRep(resource.data) && ownRep(request.resource.data) && keep('repId'))) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aliasOf','aliasDetails']) && !resource.data.keys().hasAny(['aliasOf']) ||
-    (gm() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasDetails']) && request.resource.data.aliasDetails is list && request.resource.data.aliasDetails.size()<=30) ||
-    (gm() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasOf','active']) && request.resource.data.active==false && request.resource.data.aliasOf is string && request.resource.data.aliasOf!=id && exists(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)) && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.repId==resource.data.repId && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.type=='pharmacy' && resource.data.type=='pharmacy' && !get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.keys().hasAny(['aliasOf']));
+   allow read: if entityRead() || ownRep(resource.data);
+   allow create: if ((gm() || supEdit('accounts')) || ownRep(request.resource.data)) && !request.resource.data.keys().hasAny(['aliasOf','aliasDetails']);
+   allow update: if ((gm() || supEdit('accounts')) || (ownRep(resource.data) && ownRep(request.resource.data) && keep('repId'))) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aliasOf','aliasDetails']) && !resource.data.keys().hasAny(['aliasOf']) ||
+    (owner() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasDetails']) && request.resource.data.aliasDetails is list && request.resource.data.aliasDetails.size()<=30) ||
+    (owner() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasOf','active']) && request.resource.data.active==false && request.resource.data.aliasOf is string && request.resource.data.aliasOf!=id && exists(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)) && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.repId==resource.data.repId && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.type=='pharmacy' && resource.data.type=='pharmacy' && !get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.keys().hasAny(['aliasOf']));
   }
-  match /products/{id}{allow read: if active(); allow create, update: if manage();}
-  match /sales/{id}{allow read: if manage() || ownRep(resource.data); allow create: if gm();}
-  match /targets/{id}{allow read: if manage() || ownRep(resource.data); allow create, update: if manage();}
+  match /products/{id}{allow read: if productRead() || rep(); allow create, update: if gm() || supEdit('settings');}
+  function finalizedSale(d){
+   let path=/databases/$(db)/documents/orders/$(d.orderRef);
+   return !d.get('historical',false) && !d.keys().hasAny(['sourceArchiveId','historicalSource','sourceArchiveIds']) && d.orderRef is string && exists(path) && existsAfter(path) && getAfter(path).data.status=='posted' &&
+    getAfter(path).data.version==get(path).data.version+1 && d.repId==getAfter(path).data.repId &&
+    d.customerId==getAfter(path).data.customerId;
+  }
+  match /sales/{id}{allow read: if salesRead() || ownRep(resource.data); allow create: if owner() || (gm() && finalizedSale(request.resource.data));}
+  match /targets/{id}{allow read: if salesRead() || ownRep(resource.data); allow create, update: if gm() || supEdit('targets');}
   match /forecasts/{id}{
-   allow read: if manage() || ownRep(resource.data);
+   allow read: if gm() || supView('forecast','view') || ownRep(resource.data);
    allow create: if ownRep(request.resource.data);
    allow update: if ownRep(resource.data) && ownRep(request.resource.data);
   }
   match /visits/{id}{
-   allow read: if manage() || ownRep(resource.data);
-   allow create: if (manage() || ownRep(request.resource.data)) && request.resource.data.ownerUid == request.auth.uid &&
+   allow read: if visitRead() || ownRep(resource.data);
+   allow create: if (gm() || supEdit('visits') || ownRep(request.resource.data)) && request.resource.data.ownerUid == request.auth.uid &&
     !('sampleStockIssuedBy' in request.resource.data) && !('sampleStockIssuedAt' in request.resource.data) &&
     (request.resource.data.get('deliveredSample',null)!=null ? request.resource.data.sampleStockStatus=='pending' : !('sampleStockStatus' in request.resource.data));
    allow update: if (active() && resource.data.ownerUid==request.auth.uid && keep('ownerUid') && keep('repId') &&
-    (manage() || ownRep(resource.data)) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['sampleStockStatus','sampleStockIssuedAt','sampleStockIssuedBy','deliveredSample'])) ||
+    (gm() || supEdit('visits') || ownRep(resource.data)) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['sampleStockStatus','sampleStockIssuedAt','sampleStockIssuedBy','deliveredSample'])) ||
     (gm() && resource.data.sampleStockStatus=='pending' && request.resource.data.sampleStockStatus=='issued' &&
      request.resource.data.sampleStockIssuedBy==request.auth.uid && request.resource.data.sampleStockIssuedAt is string &&
      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sampleStockStatus','sampleStockIssuedAt','sampleStockIssuedBy']));
@@ -130,8 +172,8 @@ service cloud.firestore {
     getAfter(st).data.reserved==get(st).data.reserved;
   }
   match /gifts/{id}{
-   allow read: if manage() || ownRep(resource.data);
-   allow create: if giftOwner(request.resource.data) && giftBase(request.resource.data,id) &&
+   allow read: if gm() || supView('gifts','edit') || supView('visits','edit') || ownRep(resource.data);
+   allow create: if (gm() || rep() || supEdit('gifts')) && giftOwner(request.resource.data) && giftBase(request.resource.data,id) &&
     (externalGift(request.resource.data) || productGift(request.resource.data)) && giftVisit(request.resource.data);
    allow update: if giftIssued(id);
   }
@@ -144,12 +186,12 @@ service cloud.firestore {
     d.requestedAt is string && d.requestedAt.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$');
   }
   match /leaves/{id}{
-   allow read: if gm() || ownUser(resource.data);
-   allow create: if ownUser(request.resource.data) && request.resource.data.status=='pending' && validLeave(request.resource.data,id);
+   allow read: if gm() || (peopleAccess() && ownUser(resource.data));
+   allow create: if (gm() || rep() || supEdit('people')) && ownUser(request.resource.data) && request.resource.data.status=='pending' && validLeave(request.resource.data,id);
    allow update: if gm() && resource.data.status=='pending' && request.resource.data.status in ['approved','rejected'] && keep('employeeUid') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','note','decisionAt','decidedBy']);
   }
   match /payroll/{id}{
-   allow read: if gm() || (ownUser(resource.data) && resource.data.status=='final');
+   allow read: if gm() || (peopleAccess() && ownUser(resource.data) && resource.data.status=='final');
    allow create: if gm() && request.resource.data.status=='draft';
    allow update: if gm() && resource.data.status=='draft' && request.resource.data.status in ['draft','final'] && keep('employeeUid') && keep('month');
   }
@@ -220,7 +262,7 @@ service cloud.firestore {
    let a=orderAccount();
    return isOrderUser(a) && d.version==1 && d.createdBy==request.auth.uid && initialHistory(d,a.role) && (
     (d.status=='draft' && orderRep(a,d) && repDraft(id,d)) ||
-    (a.role=='supervisor' && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' && d.source in ['instagram','website'] && d.id==id && onlineDraftFields(d) && validLines(d.lines) && validTerms(d))
+    (a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' && d.source in ['instagram','website'] && d.id==id && onlineDraftFields(d) && validLines(d.lines) && validTerms(d))
    );
   }
   function orderEdit(id,d){
@@ -232,29 +274,95 @@ service cloud.firestore {
      (d.status=='draft' && repDraft(id,d) && updatedHistory(['Updated'],a.role)) ||
      (d.status=='supervisor' && sameCommercial() && ownPharmacy(d) && change.hasOnly(['status','version','updatedAt','history']) && updatedHistory(['Submitted'],a.role))
     )) ||
-    (a.role=='supervisor' && old.status=='supervisor' && d.status in ['draft','commercial','rejected'] && sameCommercial() && change.hasOnly(['status','version','updatedAt','history']) && supervisorTransition(d)) ||
-    (a.role=='supervisor' && old.status=='commercial' && old.repId=='ONLINE' && d.status=='commercial' && d.source==old.source && d.reference==old.reference && d.customerId==old.customerId && onlineDraftFields(d) && change.hasOnly(['lines','payment','chequeDate','note','recipient','version','updatedAt','history']) && validLines(d.lines) && validTerms(d) && updatedHistory(['Updated'],a.role)) ||
+    (a.role=='supervisor' && a.get('permissions',{}).get('orders','edit')=='edit' && old.status=='supervisor' && d.status in ['draft','commercial','rejected'] && sameCommercial() && change.hasOnly(['status','version','updatedAt','history']) && supervisorTransition(d)) ||
+    (a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && old.status=='commercial' && old.repId=='ONLINE' && d.status=='commercial' && d.source==old.source && d.reference==old.reference && d.customerId==old.customerId && onlineDraftFields(d) && change.hasOnly(['lines','payment','chequeDate','note','recipient','version','updatedAt','history']) && validLines(d.lines) && validTerms(d) && updatedHistory(['Updated'],a.role)) ||
     (a.role=='country' && ((old.status=='commercial' && d.status in ['approved','supervisor','rejected']) || (old.status=='approved' && d.status in ['delivered','rejected']) || (old.status=='delivered' && d.status=='posted') || (old.status=='posted' && d.status=='posted')) && sameCommercial() && d.get('source',null)==old.get('source',null) && d.get('reference',null)==old.get('reference',null) && updatedHistory(['Approved','Returned to previous stage','Rejected','Delivered','Invoice recorded','Return recorded'],a.role))
    );
   }
   match /orders/{id}{
-   allow read: if manage() || ownRep(resource.data);
+   allow read: if orderRead() || ownRep(resource.data);
    allow create: if verified() && orderCreate(id,request.resource.data);
    allow update: if verified() && orderEdit(id,request.resource.data);
   }
-  match /inventory/{id}{allow read: if active(); allow create,update: if gm() && request.resource.data.keys().hasOnly(['productId','onHand','reserved','available']) && request.resource.data.productId==id && request.resource.data.onHand is int && request.resource.data.reserved is int && request.resource.data.available is int && request.resource.data.onHand>=request.resource.data.reserved && request.resource.data.reserved>=0 && request.resource.data.available>=0 && request.resource.data.available<=request.resource.data.onHand-request.resource.data.reserved;}
-  match /leaveBalances/{id}{allow read: if gm() || ownUser(resource.data);allow create,update: if gm();}
+  function inventoryShape(d,id){
+   return d.keys().hasOnly(['productId','onHand','reserved','available']) && d.productId==id && d.onHand is int && d.reserved is int && d.available is int &&
+    d.onHand>=d.reserved && d.reserved>=0 && d.available>=0 && d.available<=d.onHand-d.reserved;
+  }
+  function privatePath(id){return /databases/$(db)/documents/inventoryPrivate/$(id);}
+  function publicPath(id){return /databases/$(db)/documents/inventory/$(id);}
+  function ledgerPath(event){return /databases/$(db)/documents/inventoryLedger/$(event);}
+  function prevPrivate(id){return exists(privatePath(id))?get(privatePath(id)).data:{'productId':id,'batches':[],'reserved':0,'updatedAt':''};}
+  function validBatch(b){
+   return b.keys().hasOnly(['id','lot','expiry','qty','costFils']) && b.id is string && b.id.size()<=200 && b.lot is string && b.lot.size()>0 && b.lot.size()<=120 &&
+    b.expiry is string && b.expiry.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && b.qty is int && b.qty>=0 && b.costFils is int && b.costFils>=0;
+  }
+  function parsedDate(d){let x=d.split('-');return timestamp.date(int(x[0]),int(x[1]),int(x[2]));}
+  function localDay(){return (request.time+duration.value(3,'h')).date();}
+  function lotKeysOK(e,old,next,oldHas){
+   let key=e.lot+'|'+e.expiry;
+   let before=old.get('lotKeys',null);
+   return next.lotKeys is list && next.lotKeys.size()==next.batches.size() &&
+    (before is list ?
+      (oldHas ? before.hasAny([key]) && next.lotKeys==before : !before.hasAny([key]) && next.lotKeys==before.concat([key])) :
+      (old.batches.size()==0 ? !oldHas && next.lotKeys==[key] :
+       gm() && next.lotKeys.hasAny([key]) && next.lotKeys.toSet().size()==next.lotKeys.size()));
+  }
+  function adjustedBatch(e,q){return {'id':e.batchId,'lot':e.lot,'expiry':e.expiry,'qty':q,'costFils':e.costFils};}
+  function validAdjustment(e,id,old,next){
+   let was=adjustedBatch(e,e.beforeQty);
+   let now=adjustedBatch(e,e.afterQty);
+   let oldHas=old.batches.hasAny([was]);
+   return e.keys().hasOnly(['productId','kind','units','lot','expiry','costFils','at','actorUid','note','effectiveDate','batchId','beforeQty','afterQty']) &&
+    e.productId==id && e.actorUid==request.auth.uid && e.kind in ['opening','receipt','count'] && e.units is int &&
+    e.note is string && e.note.size()>0 && e.note.size()<=240 && e.at is string && e.at==next.updatedAt &&
+    e.effectiveDate is string && e.effectiveDate.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && parsedDate(e.effectiveDate)<=localDay() &&
+    validBatch(now) && e.beforeQty is int && e.beforeQty>=0 && e.units==e.afterQty-e.beforeQty &&
+    (e.kind=='count'?oldHas:(e.units>0 && (e.kind!='opening'||!oldHas))) &&
+    (oldHas || e.beforeQty==0) && lotKeysOK(e,old,next,oldHas) && next.batches.hasAny([now]) &&
+    (oldHas?next.batches.size()==old.batches.size():next.batches.size()==old.batches.size()+1) &&
+    (oldHas?old.batches.removeAll([was]):old.batches)==next.batches.removeAll([now]);
+  }
+  // The immutable new ledger is the single full validator. Each stock document
+  // also requires that ledger in the same atomic write, avoiding 3x evaluation.
+  function adjustmentLink(id){
+   let next=getAfter(privatePath(id)).data;
+   let event=next.lastAdjustmentId;
+   let l=ledgerPath(event);
+   return event.matches('^adj_[0-9a-f]{64}$') && !exists(l) && existsAfter(l) && getAfter(l).data.productId==id && getAfter(l).data.actorUid==request.auth.uid;
+  }
+  function checkedAdjustment(event,e){
+   let id=e.productId;
+   let old=prevPrivate(id);
+   let next=getAfter(privatePath(id)).data;
+   let summary=getAfter(publicPath(id)).data;
+   let before=exists(publicPath(id))?get(publicPath(id)).data:{'onHand':0,'available':0,'reserved':0};
+   let sellableDelta=parsedDate(e.expiry)>=localDay()?e.units:0;
+   return stockEdit() && next.keys().hasOnly(['productId','batches','reserved','updatedAt','lastAdjustmentId','lotKeys']) &&
+    next.productId==id && next.reserved==old.get('reserved',0) && next.reserved is int && next.reserved>=0 &&
+    next.lastAdjustmentId==event && next.lastAdjustmentId!=old.get('lastAdjustmentId','') &&
+    next.batches is list && validAdjustment(e,id,old,next) &&
+    inventoryShape(summary,id) && summary.reserved==next.reserved &&
+    summary.onHand==before.onHand+e.units && before.reserved==next.reserved &&
+    before.available+sellableDelta>=0 && summary.available<=before.available+sellableDelta &&
+    (!old.get('updatedAt','').matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}T.*$') ||
+     parsedDate(old.updatedAt.split('T')[0])!=localDay() || summary.available==before.available+sellableDelta);
+  }
+  match /inventory/{id}{
+   allow read: if gm() || rep() || supView('orders','edit') || supView('online','edit') || supView('stock','edit');
+   allow create,update: if adjustmentLink(id) || (gm() && inventoryShape(request.resource.data,id));
+  }
+  match /leaveBalances/{id}{allow read: if gm() || (peopleAccess() && ownUser(resource.data));allow create,update: if gm();}
   match /orderPrivate/{id}{allow read,create,update: if gm();}
   match /invoiceRefs/{id}{allow read,create: if gm();}
-  match /onlineRefs/{id}{allow read,create: if manage();}
-  match /inventoryPrivate/{id}{allow read,create,update: if gm();}
-  match /inventoryLedger/{id}{allow read,create: if gm();}
+  match /onlineRefs/{id}{allow read: if gm() || supView('online','edit');allow create: if (gm() || supEdit('online')) && (!request.resource.data.get('historical',false) || owner());}
+  match /inventoryPrivate/{id}{allow read: if stockView();allow create,update: if adjustmentLink(id) || gm();}
+  match /inventoryLedger/{id}{allow read: if stockView();allow create: if (!id.matches('^adj_.*$') && gm()) || (id.matches('^adj_[0-9a-f]{64}$') && checkedAdjustment(id,request.resource.data));}
   match /financeLedger/{id}{allow read,create: if gm();}
   match /financeAccounts/{id}{allow read,create,update: if gm();}
-  // Source evidence is separate from every operational ledger. Only approved GM.
+  // Source evidence is separate from every operational ledger. Owner only.
   match /migrationReview/{id}{
-   allow read: if gm();
-   allow create: if gm() && id.matches('NX-ARCH-[0-9a-f]{20}') &&
+   allow read: if owner();
+   allow create: if owner() && id.matches('NX-ARCH-[0-9a-f]{20}') &&
     request.resource.data.keys().hasOnly(['id','kind','sourceFile','sourceSheet','sourceRow','payload']) &&
     request.resource.data.id==id &&
     request.resource.data.kind in ['trade-order','online-order','online-line','gift-sample','field-plan','field-plan-template','territory','stock-snapshot','rep-order-reference'] &&

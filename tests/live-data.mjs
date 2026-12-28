@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadLiveDataset,parseImport,commitImport} from '../nex-live-data.mjs';
 import {createAnalytics} from '../analytics.mjs';
-const owner={role:'country',person:'Owner',email:'owner@invalid.test'};
+const owner={role:'country',person:'Owner',email:'baselghanem21@gmail.com'};
 const fixtures={users:[{role:'mr',repId:'NE-01',person:'Rep',email:'rep@invalid.test',active:true}],products:[{id:'p',name:'Product',category:'Cat',unit:'u',price:5}],entities:[{id:'c',name:'Client',repId:'NE-01',type:'pharmacy',area:'Amman',governorate:'Amman'}],sales:[],targets:[]};
 const stub=(role=owner,sets=structuredClone(fixtures))=>({sets,identity:()=>role,list:async k=>sets[k],get:async(k,id)=>sets[k].find(r=>r.id===id),put:async(k,id,r)=>sets[k].push(r)});
 test('empty dataset has current year, no synthetic sales, no crash',async()=>{
@@ -46,7 +46,7 @@ test('CSV BOM, Arabic fields, quotes, escaped double quote, newline, template an
 test('GM-only bulk commit, no stale dry-run overwrite',async()=>{
  const me={role:'supervisor',email:'sup@invalid.test'};
  const plan={kind:'products',records:[{id:'new',name:'name',category:'cat',unit:'u',price:5,active:true}],errors:[]};
- await assert.rejects(()=>commitImport(stub(me),plan),/GM/);
+ await assert.rejects(()=>commitImport(stub(me),plan),/owner/);
  const c=stub();c.sets.products.push({...plan.records[0],price:7});
  assert.equal(await commitImport(c,plan),0);assert.equal(c.sets.products.at(-1).price,7);
 });

@@ -19,14 +19,15 @@ export function stockChange(stock,cmd,at){
  if(b&&cost!==b.costFils)bad('Existing batch cost must match. Use a distinct lot reference for a separate cost layer.');
  if(cmd.type==='opening'&&b)bad('Opening batch is already entered.');
  if(cmd.type==='count'&&!b)bad('Receive an existing lot before correcting its count.');
- const delta=cmd.type==='count'?qty-b.qty:qty;
+ const beforeQty=b?.qty||0,delta=cmd.type==='count'?qty-beforeQty:qty;
  if(!['opening','receipt','count'].includes(cmd.type))bad('Unknown warehouse movement.');
  if(cmd.type==='count'&&!clean(cmd.reason))bad('Enter a reason for stock count adjustment.');
+ const effectiveDate=cmd.effectiveDate||ammanDate(at);if(!day(effectiveDate)||effectiveDate>ammanDate(at))bad('Enter a valid movement date, no later than today.');
  if(b)b.qty+=delta;else x.batches.push({id:key,lot,expiry,qty,costFils:cost});
  const sellable=x.batches.filter(b=>b.expiry>=ammanDate(at)).reduce((n,b)=>n+b.qty,0);
  if(sellable<x.reserved)bad('Count would leave approved reservations unfulfilled.');
- x.updatedAt=at;
- return {stock:x,delta,lot,expiry,costFils:cost};
+ x.lotKeys=x.batches.map(a=>a.lot+'|'+a.expiry);x.updatedAt=at;
+ return {stock:x,delta,lot,expiry,costFils:cost,batchId:key,beforeQty,afterQty:beforeQty+delta,effectiveDate};
 }
 export function liveTransition(old,cmd,who,data,at,id){
  const role=who.role,rep=who.rep,gm=role==='country',supervisor=role==='supervisor',isRep=!!rep;

@@ -35,11 +35,12 @@ test('two managers may not approve leave beyond allowance; overlapping approval 
  const lock=await getDoc(ref(owner,'leaveBalances',uid+'__approvalLock'));assert.equal(lock.data().version,2);
 });
 
-test('bounded 40-record import commits and reruns idempotently as approved GM',async()=>{
- const {commitImport}=await import('../nex-live-data.mjs'),g=cloud(gm);
+test('bounded 40-record owner-only import commits and reruns idempotently',async()=>{
+ const {commitImport}=await import('../nex-live-data.mjs'),g=cloud(gm),o={...cloud(owner),identity:()=>({role:'country',email:'baselghanem21@gmail.com'})};
  const records=Array.from({length:41},(_,n)=>({id:'qa-'+n,name:'QA '+n,category:'test',unit:'unit',price:1,active:true}));
  const plan={kind:'products',records,errors:[]};
- assert.equal(await commitImport(g,plan),41);
- assert.equal(await commitImport(g,plan),0);
+ await assert.rejects(()=>commitImport(g,plan),/owner/);
+ assert.equal(await commitImport(o,plan),41);
+ assert.equal(await commitImport(o,plan),0);
  assert.equal((await getDocs(collection(owner,'products'))).size,41);
 });
