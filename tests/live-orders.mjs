@@ -16,7 +16,7 @@ test('production orders reserve only when approved, cost-based issue, one invoic
  await d.stockCommand({type:'opening',productId:'a',lot:'L1',expiry:'2099-01-01',qty:10,costFils:1200});
  h.set('rep');let o=(await d.mutate({type:'create',customerId:'p',lines:[{productId:'a',qty:4,bonus:1}]})).order;
  const step=async(type,more={})=>o=(await d.mutate({id:o.id,version:o.version,type,...more})).order;
- await step('submit');assert.equal((await d.read()).stock.a.reserved,0);await assert.rejects(step('approve'));
+ await step('submit');assert.deepEqual((await d.read()).stock,{});await assert.rejects(step('approve'));
  h.set('supervisor');await step('approve');assert.equal(o.status,'commercial');assert.equal((await d.read()).stock.a.onHand,10);await assert.rejects(d.stockCommand({}));
  h.set('owner');h.store.get('products/a').price=99;await assert.rejects(step('approve'),/price does not match/);h.store.get('products/a').price=2.5;h.store.get('entities/p').repId='Other';await assert.rejects(step('approve'),/assignment changed/);h.store.get('entities/p').repId='R';await step('approve');assert.equal(o.status,'approved');assert.equal((await d.read()).stock.a.reserved,5);await step('deliver');assert.equal((await d.read()).stock.a.onHand,5);assert.equal(o.status,'delivered');await assert.rejects(step('post'));await step('post',{invoiceRef:'INV-1'});assert.equal(o.status,'posted');assert.equal(h.store.get('financeAccounts/'+o.id).cogsFils,6000);assert.equal(h.store.get('sales/'+o.id+'_a').value,10);await assert.rejects(step('post',{invoiceRef:'INV-2'}));
  await d.financeCommand({type:'collect',orderId:o.id,amountFils:10000,method:'cash'});

@@ -3,7 +3,7 @@
 export const OWNER='baselghanem21@gmail.com';
 export const supervisorScreens=Object.freeze({
  dashboard:['Sales dashboard','view'],opportunities:['Sales opportunities','view'],follow:['Follow-up priorities','view'],customer:['Pharmacy profile','view'],
- catalog:['Product catalog','view'],orders:['Trade orders','edit'],accounts:['Client directory','edit'],settings:['Product master','edit'],stock:['Stock and batch ledger','edit'],
+ catalog:['Product catalog','view'],orders:['Trade orders','edit'],accounts:['Client directory','edit'],settings:['Product master','edit'],stock:['Stock and batch ledger','edit'],finance:['Finance and collections','edit'],
  visits:['Field visits','edit'],plan:['Monthly field plan','view'],gifts:['Gift register','edit'],online:['Online orders','edit'],forecast:['Sales forecast','view'],targets:['Targets and performance','edit'],people:['Own people records','edit']
 });
 export const ownerPages=new Set(['import','migration','backup']);
@@ -15,14 +15,14 @@ export const validMode=(screen,mode)=>Object.hasOwn(supervisorScreens,screen)&&[
 export const normalizedPermissions=raw=>Object.fromEntries(Object.keys(supervisorScreens).map(k=>[k,validMode(k,raw?.[k])?raw[k]:supervisorScreens[k][1]]));
 const analytics=['dashboard','opportunities','follow','customer'];
 const readDomains={
- users:['dashboard','opportunities','follow','customer','orders','accounts','visits','plan','gifts','online','forecast','targets','people'],
- repSlots:['dashboard','opportunities','follow','customer','orders','accounts','visits','plan','gifts','online','forecast','targets'],
- products:[...analytics,'catalog','orders','settings','stock','visits','plan','gifts','online','forecast','targets'],
- entities:[...analytics,'orders','accounts','visits','plan','gifts','forecast','targets'],
+ users:['dashboard','opportunities','follow','customer','orders','accounts','visits','plan','gifts','online','forecast','targets','people','finance'],
+ repSlots:['dashboard','opportunities','follow','customer','orders','accounts','visits','plan','gifts','online','forecast','targets','finance'],
+ products:[...analytics,'catalog','orders','settings','stock','visits','plan','gifts','online','forecast','targets','finance'],
+ entities:[...analytics,'orders','accounts','visits','plan','gifts','forecast','targets','finance'],
  sales:[...analytics,'forecast','targets','plan'],targets:[...analytics,'targets','forecast','plan'],
- orders:[...analytics,'orders','online','forecast','targets'],inventory:['orders','online','stock'],
+ orders:[...analytics,'orders','online','forecast','targets','finance'],inventory:['orders','online','stock'],
  visits:['visits','plan','targets','gifts','follow'],gifts:['gifts','visits'],forecasts:['forecast'],
- leaves:['people'],payroll:['people'],leaveBalances:['people'],inventoryPrivate:['stock'],inventoryLedger:['stock'],onlineRefs:['online'],audit:[],
+ leaves:['people'],payroll:['people'],leaveBalances:['people'],inventoryPrivate:['stock'],inventoryLedger:['stock'],onlineRefs:['online'],financeAccounts:['finance'],financeLedger:['finance'],financeDocuments:['finance'],financeDocumentFiles:['finance'],audit:[],
  notifications:[...analytics,'orders','online','accounts','stock','visits']
 };
 export function screenMode(actor,screen){
@@ -30,7 +30,7 @@ export function screenMode(actor,screen){
  if(screen==='users')return actor.role==='country'?'edit':'hidden';
  if(actor.role==='country')return 'edit';
  if(actor.role==='supervisor')return normalizedPermissions(actor.permissions)[screen]||'hidden';
- if(repRoles.has(actor.role))return screen==='accounts'&&!repEntityEditing(actor)?'view':['online'].includes(screen)?'hidden':'edit';
+ if(repRoles.has(actor.role))return screen==='accounts'&&!repEntityEditing(actor)?'view':['online','stock','finance'].includes(screen)?'hidden':'edit';
  return 'hidden';
 }
 export const canReadScreen=(a,s)=>screenMode(a,s)!=='hidden';
@@ -40,14 +40,15 @@ export function canReadCollection(actor,c){
  if(c==='migrationReview')return actor.email===OWNER;
  if(actor.role==='country')return true;
  if(actor.role==='supervisor')return !!readDomains[c]?.some(s=>canReadScreen(actor,s));
- if(repRoles.has(actor.role))return ['products','entities','sales','targets','forecasts','visits','gifts','orders','inventory','leaves','payroll','leaveBalances','notifications'].includes(c);
+ if(repRoles.has(actor.role))return ['products','entities','sales','targets','forecasts','visits','gifts','orders','leaves','payroll','leaveBalances','notifications'].includes(c);
  return false;
 }
-const writes={products:'settings',entities:'accounts',targets:'targets',orders:'orders',onlineRefs:'online',visits:'visits',gifts:'gifts',leaves:'people',inventory:'stock',inventoryPrivate:'stock',inventoryLedger:'stock'};
+const writes={products:'settings',entities:'accounts',targets:'targets',orders:'orders',onlineRefs:'online',visits:'visits',gifts:'gifts',leaves:'people',inventory:'stock',inventoryPrivate:'stock',inventoryLedger:'stock',financeAccounts:'finance',financeLedger:'finance',financeDocuments:'finance',financeDocumentFiles:'finance'};
 export function canWriteCollection(actor,c,record){
  if(!actor)return false;
  if(actor.role==='country')return c!=='migrationReview'||actor.email===OWNER;
  if(repRoles.has(actor.role)&&c==='entities')return repEntityEditing(actor)&&repEntityTypes.has(record?.type)&&record.repId===(actor.repId||actor.rep);
+ if(repRoles.has(actor.role)&&['inventory','inventoryPrivate','inventoryLedger','financeAccounts','financeLedger','financeDocuments','financeDocumentFiles'].includes(c))return false;
  if(actor.role!=='supervisor')return true; // representative scope remains Firestore enforced
  if(c==='orders'&&record?.source)return canWriteScreen(actor,'online');
  if(c==='notifications')return canReadCollection(actor,c);

@@ -51,7 +51,7 @@ function dimensionMatcher(values, criteria) {
   }
   return absent;
 }
-function baseGroup(id,label) { return {id,label,net:0,previous:0,target:0,units:0,bonus:0,count:0}; }
+function baseGroup(id,label) { return {id,label,net:0,previous:0,target:0,targetUnits:0,units:0,bonus:0,count:0}; }
 function take(map,id,label) {
   let g=map.get(id);
   if(!g) { g=baseGroup(id,label); map.set(id,g); }
@@ -158,11 +158,12 @@ export function createAnalytics(data) {
         if(!scopeItems.has(row.productId)||!scopeReps.has(row.repId)||row.date < from||row.date > to)continue;
         const p=items.get(row.productId), c=buyers.get(row.customerId), r=reps.get(row.repId);
         if(!p||!c||!r)continue;
-        const vals=[p.unit,p.category,p.id,r.team,r.supervisor,r.id,c.area,c.governorate,c.segment,c.id];
+        const area=row.area||c.area,governorate=row.governorate||c.governorate;
+        const vals=[p.unit,p.category,p.id,r.team,r.supervisor,r.id,area,governorate,c.segment,c.id];
         const miss=dimensionMatcher(vals,criteria);
         if(current && miss!==MULTIPLE){
           // Count movements for all applicable cascading values; ignore that facet's own selection.
-          const labels=[classify(p.unit),p.category,p.name,r.team,r.supervisor,r.name,c.area,c.governorate,c.segment,c.name];
+          const labels=[classify(p.unit),p.category,p.name,r.team,r.supervisor,r.name,area,governorate,c.segment,c.name];
           if(miss===NONE) for(let d=0;d<DIMENSIONS.length;d++)markFacet(DIMENSIONS[d],vals[d],labels[d],1);
           else markFacet(DIMENSIONS[miss],vals[miss],labels[miss],1);
         }
@@ -174,7 +175,7 @@ export function createAnalytics(data) {
         addMotion(take(groups.unit,p.unit,classify(p.unit)),row,current,val);
         addMotion(take(groups.item,p.id,p.name),row,current,val);
         addMotion(take(groups.category,p.category,p.category),row,current,val);
-        addMotion(take(groups.area,c.area,c.area),row,current,val);
+        addMotion(take(groups.area,area,area),row,current,val);
         addMotion(take(groups.team,r.team,r.team),row,current,val);
         addMotion(take(groups.rep,r.id,r.name),row,current,val);
         addMotion(take(groups.customer,c.id,c.name),row,current,val);
@@ -188,12 +189,27 @@ export function createAnalytics(data) {
     // Monthly targets are scenario plans: account/area views allocate a rep plan evenly
     // across that rep's assigned accounts. A partial month uses elapsed days.
     const repTarget = makeMap();
+    const detailedMonths=new Set((data.targets||[]).filter(t=>data.live&&t.productId&&t.area).map(t=>JSON.stringify([t.repId,Number(t.year),Number(t.month)])));
     for(const t of data.targets || []){
       const m = Number(t.month), fraction = targetFraction(window,m);
       if(!fraction||Number(t.year)!==window.year||!scopeReps.has(t.repId))continue;
+      // Detailed live plans are exact rep / area / SKU facts; never allocate them
+      // to account tiers or customers, or double-count legacy monthly budgets.
+      if(data.live&&t.productId&&t.area){
+        const p=items.get(t.productId),r=reps.get(t.repId);
+        if(!p||!r||!scopeItems.has(p.id)||dimensionMatcher([p.unit,p.category,p.id],productFilters)!==NONE)continue;
+        if(criteria[DM.team]&&r.team!==criteria[DM.team]||criteria[DM.supervisor]&&r.supervisor!==criteria[DM.supervisor]||criteria[DM.rep]&&r.id!==criteria[DM.rep]||criteria[DM.area]&&t.area!==criteria[DM.area]||criteria[DM.governorate]&&t.governorate!==criteria[DM.governorate]||criteria[DM.segment]||criteria[DM.customer])continue;
+        const target=fils(t.value)*fraction,targetUnits=(Number(t.targetUnits)||0)*fraction;
+        const apply=g=>{g.target+=target;g.targetUnits+=targetUnits;};
+        apply(summary);apply(take(groups.unit,p.unit,classify(p.unit)));apply(take(groups.item,p.id,p.name));apply(take(groups.category,p.category,p.category));apply(take(groups.team,r.team,r.team));apply(take(groups.rep,r.id,r.name));apply(take(groups.area,t.area,t.area));
+        if(window.period==='MTD')for(const bucket of trends){bucket.target+=target/trends.length;bucket.targetUnits+=targetUnits/trends.length;}
+        else if(trends[m-1])apply(trends[m-1]);
+        continue;
+      }
       // Real monthly representative plans have no product allocation. Never invent a
       // product-level target, or distribute it to pharmacies without approval.
       if(data.live&&!t.productId){
+        if(detailedMonths.has(JSON.stringify([t.repId,Number(t.year),Number(t.month)])))continue;
         const r=reps.get(t.repId);
         if(!r||productFilters.some(Boolean)||criteria[DM.area]||criteria[DM.governorate]||criteria[DM.segment]||criteria[DM.customer])continue;
         if(criteria[DM.team]&&r.team!==criteria[DM.team]||criteria[DM.supervisor]&&r.supervisor!==criteria[DM.supervisor]||criteria[DM.rep]&&r.id!==criteria[DM.rep])continue;
@@ -257,14 +273,14 @@ export function createAnalytics(data) {
     opportunities.sort(priority);followUp.sort(priority);
 
     const outputGroups=Object.fromEntries(GROUPS.map(k=>[k,[...groups[k].values()].sort(groupDesc)
-      .filter(x=>x.count||x.previous||x.target)
+      .filter(x=>x.count||x.previous||x.target||x.targetUnits)
       .map(x=>serializeGroup(x,window.older))]));
     const facetValues=Object.fromEntries(DIMENSIONS.map(k=>[k,[...facets[k].values()].sort((a,b)=>ordinal(a.label,b.label))]));
     function metricRecord(){
       return {net:asMoney(summary.net),previous:window.older?asMoney(summary.previous):null,target:asMoney(summary.target),
         achievement:ratio(summary.net,summary.target),growth:window.older?netGrowth(summary.net,summary.previous):null,
         active:active.length,eligible:eligibleNet.length,coverage:ratio(active.length,eligibleNet.length),
-        units:summary.units,bonus:summary.bonus,bonusRate:ratio(summary.bonus,summary.units),transactions:summary.count};
+        units:summary.units,targetUnits:summary.targetUnits,unitAchievement:ratio(summary.units,summary.targetUnits),bonus:summary.bonus,bonusRate:ratio(summary.bonus,summary.units),transactions:summary.count};
     }
     function movementStats(month=0){
       const g=month===0?summary:movementTotals[month];

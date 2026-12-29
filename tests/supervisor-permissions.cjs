@@ -33,12 +33,14 @@ test('GM configures supervisor screens; owner tools and GM identity stay protect
  await assertSucceeds(getDoc(path(sup,'products','sku'))); // product read still needed by orders/catalog
  await assertFails(updateDoc(path(sup,'products','sku'),{price:2}));
  await assertFails(getDocs(collection(sup,'gifts')));
+ await assertSucceeds(getDocs(collection(sup,'financeLedger')));
+ await assertSucceeds(updateDoc(s,{permissions:{orders:'view',settings:'hidden',stock:'view',gifts:'hidden',visits:'hidden',finance:'hidden'}}));
  await assertFails(getDocs(collection(sup,'financeLedger')));
  await assertSucceeds(getDocs(collection(sup,'inventoryPrivate')));
  await assertFails(setDoc(path(sup,'inventoryPrivate','sku'),{productId:'sku',reserved:0,batches:[]}));
- const off=Object.fromEntries(['dashboard','opportunities','follow','customer','catalog','orders','accounts','settings','stock','visits','plan','gifts','online','forecast','targets','people'].map(k=>[k,'hidden']));
+ const off=Object.fromEntries(['dashboard','opportunities','follow','customer','catalog','orders','accounts','settings','stock','visits','plan','gifts','online','forecast','targets','people','finance'].map(k=>[k,'hidden']));
  await assertSucceeds(updateDoc(s,{permissions:off}));
- for(const c of ['users','repSlots','entities','products','sales','targets','orders','visits','gifts','inventoryPrivate','inventoryLedger','inventory'])await assertFails(getDocs(collection(sup,c)));
+ for(const c of ['users','repSlots','entities','products','sales','targets','orders','visits','gifts','inventoryPrivate','inventoryLedger','inventory','financeLedger','financeAccounts','financeDocuments','financeDocumentFiles'])await assertFails(getDocs(collection(sup,c)));
  await assertSucceeds(getDoc(path(sup,'users',actors.sup.email))); // can still observe self revocation
  await assertSucceeds(updateDoc(s,{permissions:{stock:'edit'}}));
 });

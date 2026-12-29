@@ -4,6 +4,7 @@ import {readFile,stat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {verifyEvidence} from '../nex-finance.mjs';
 import {COLLECTIONS,validateBackup} from '../nex-backup.mjs';
 const PROD='nex-wellness-48243', AUTH=new Set(['users','repSlots']);
 const fail=m=>{throw Error(m)};
@@ -61,6 +62,8 @@ export function validateReferences(b){
  for(const c of ['inventory','inventoryPrivate'])for(const [id,r] of maps[c]){product(id,c);if(r.productId!==id)fail('Stock ID mismatch.');ref(c==='inventory'?'inventoryPrivate':'inventory',id,c);}
  for(const [id,r] of maps.inventoryPrivate){const pub=maps.inventory.get(id);if(!Array.isArray(r.batches)||!Number.isSafeInteger(r.reserved)||r.reserved<0||r.batches.some(x=>!Number.isSafeInteger(x.qty)||x.qty<0)||pub.onHand!==r.batches.reduce((n,x)=>n+x.qty,0)||pub.reserved!==r.reserved||pub.available>pub.onHand-pub.reserved||pub.available<0)fail('Stock summary mismatch.');}
  for(const r of maps.inventoryLedger.values()){product(r.productId,'inventory ledger');if(r.kind==='sample')ref('visits',r.ref,'sample issue');else if(r.kind==='gift')ref('gifts',r.ref,'gift issue');else if(r.ref)ref('orders',r.ref,'stock movement');}
+ for(const [id,r] of maps.financeDocuments){ref('financeAccounts',r.orderId,'finance document');ref('financeDocumentFiles',id,'finance file');if(r.id!==id||!['invoice','voucher'].includes(r.kind)||r.kind==='invoice'&&r.movementId)fail('Invalid finance document.');if(r.kind==='voucher'){ref('financeLedger',r.movementId,'voucher movement');const m=maps.financeLedger.get(r.movementId);if(m.orderId!==r.orderId||!['collect','clear-cheque','bounce-cheque','refund'].includes(m.kind))fail('Voucher movement mismatch.');}}
+ for(const [id,r] of maps.financeDocumentFiles){if(r.id!==id)fail('Finance payload ID mismatch.');ref('financeDocuments',id,'finance file metadata');}
  for(const r of maps.financeLedger.values()){ref('orders',r.orderId,'finance ledger',true);ref('visits',r.visitId,'sample finance',true);ref('gifts',r.giftId,'gift finance',true);}
  for(const r of maps.sales.values()){product(r.productId,'sale');if(r.customerId!=='ONLINE')entity(r.customerId,'sale');if(String(r.orderRef||'').startsWith('NW-'))ref('orders',r.orderRef,'posted sale');}
  for(const r of maps.forecasts.values()){if(r.productId)product(r.productId,'forecast');if(r.customerId&&r.customerId!=='ONLINE')entity(r.customerId,'forecast');}
@@ -113,7 +116,7 @@ export function options(argv,env=process.env){
  return {...o,emulator:em};
 }
 export async function run({backup,adapter,apply=false,emulator=false,confirmHash}){
- const b=validateReferences(await validateBackup(backup));if(apply&&b.manifest.collections.length!==COLLECTIONS.length)fail('Legacy backup does not contain the archive. Export a current full backup or use an approved isolated recovery plan.');if(apply&&confirmHash!==b.sha256)fail('Confirmation hash does not match backup.');
+ const b=validateReferences(await validateBackup(backup));for(const doc of b.records.financeDocuments||[]){const file=b.records.financeDocumentFiles.find(f=>f.id===doc.id);await verifyEvidence(file?.data,doc.data);}if(apply&&b.manifest.collections.length!==COLLECTIONS.length)fail('Legacy backup does not contain the full archive and finance documents. Export a current full backup or use an approved isolated recovery plan.');if(apply&&confirmHash!==b.sha256)fail('Confirmation hash does not match backup.');
  let report=[],missing=[];
  for(const c of b.manifest.collections){const old=new Map(b.records[c].map(r=>[r.id,r.data])),current=new Map((await adapter.list(c)).map(r=>[r.id,r.data]));let sameCount=0,missingCount=0,conflicts=0,extras=0;
   for(const [id,data] of old){if(!current.has(id)){missingCount++;missing.push({collection:c,id,data});}else if(same(data,current.get(id)))sameCount++;else conflicts++;}

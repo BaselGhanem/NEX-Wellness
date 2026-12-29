@@ -1,24 +1,26 @@
-import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=2';
+import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=3';
 import {mountMigrationReview} from './nex-migration-review.mjs?v=4';
-import {mountBackup} from './nex-backup.mjs?v=3';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=8';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=10';
+import {mountBackup} from './nex-backup.mjs?v=4';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=9';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=11';
 const live=isLive();
+import {mountLiveOperations} from './live-operations.mjs?v=6';
+import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=1';
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
 import {createNotifications} from './notifications.mjs?v=6';
 import {generateDataset} from './data.mjs?v=nex9';
 import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=3';
-import {createAnalytics} from './analytics.mjs?v=nex5';
-import {createOrderDB} from './order-db.mjs?v=11';
+import {createAnalytics} from './analytics.mjs?v=nex6';
+import {createOrderDB} from './order-db.mjs?v=12';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=19';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=20';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
-import {mountNexCrm,getVisits} from './nex-crm.mjs?v=6';
+import {mountNexCrm,getVisits} from './nex-crm.mjs?v=7';
 import {mountField} from './nex-field.mjs?v=2';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=3';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=4';
 import {mountPeople} from './nex-people.mjs?v=4';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
@@ -46,6 +48,7 @@ const icons={
  customer:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
  accounts:'M3 21V5h18v16z M8 9h8 M12 6v6 M7 16h3m4 0h3',
  visits:'M12 21s6-4 6-10a6 6 0 0 0-12 0c0 6 6 10 6 10z M12 8v6m-3-3h6',
+ finance:'M4 5h16v14H4z M8 10h8m-8 4h5',
  stock:'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10 M7 5l10 4',
  more:'M5 6h14 M5 12h14 M5 18h14',
  filter:'M3 5h18l-7 8v6l-4 2v-8z', arrow:'M4 12h15m-6-6 6 6-6 6'
@@ -61,6 +64,7 @@ const pages=[
  ['accounts','Client Directory','Clients','Add and assign pharmacies, doctors, warehouses and health centers.'],
  ['settings','Workspace Settings','Settings','Manage product prices and demo profiles.'],
  ['stock','Stock','Stock','Warehouse availability across the NEX product line.'],
+ ['finance','Finance and Collections','Finance','Invoice balances, COD, receivables and supporting documents.'],
  ['visits','Field Visits','Visits','Log pharmacy visits and track commercial follow-up.'],
  ['plan','Monthly Field Plan','Field Plan','Plan visits by territory and frequency.'],
  ['gifts','Gift Register','Gifts','Track your gifts and their monthly internal cost.'],
@@ -79,7 +83,7 @@ const workspaces={
  country:{title:'GM Dashboard',kicker:'BUSINESS OVERVIEW',description:'Lead the commercial team and make final order and payment decisions.',rank:['unit','team','rep','area','item','customer','category'],quick:'unit',locked:[],tone:'national'}
 };
 const canOpenOrders=()=>isRep(role)||['supervisor','country'].includes(role);
-const canViewPage=id=>canOpenOrders()&&(live?canReadScreen(cloud.identity(),id):(!['users','import','backup','migration'].includes(id)&&(id!=='online'||['supervisor','country'].includes(role))));
+const canViewPage=id=>canOpenOrders()&&(live?canReadScreen(cloud.identity(),id):(!['users','import','backup','migration','finance'].includes(id)&&(id!=='online'||['supervisor','country'].includes(role))));
 const firstPage=()=>pages.find(([id])=>canViewPage(id))?.[0]||'no-access';
 const readOnlyView=()=>live&&(cloud.previewing()||!canWriteScreen(cloud.identity(),page));
 const mutators='form[data-live],form[data-live-op],form[data-people-form],form[data-online-form],form[data-nxcrm-entry],form[data-gift-form],form[data-sales-form],[data-gift-issue],form#nx-new-user,[data-ow="new"],[data-ow="edit"],[data-ow="save"],[data-ow="decide"],[data-nxcrm-toggle],[data-online-edit],[data-action="edit"],[data-action="toggle"],[data-action="delete"],[data-action="restore"],[data-bind],#nua-add';
@@ -118,8 +122,8 @@ function roleRoute(id){
 function roleMetrics(secondary=false){
  const k=result.kpis, reps=result.groups.rep||[], teams=result.groups.team||[], items=result.groups.item||[];
  const below=rows=>rows.filter(x=>x.target>0&&x.net<x.target).length;
- const sale=kpi(isRep(role)?'My net sales':'Net sales',money(k.net),k.previous==null?'No previous-year dataset':`${signed(k.growth)} vs matched period`,k.growth==null?'':k.growth<0?'red':'green');
- const plan=kpi('Target achievement',pct(k.achievement),`Target ${money(k.target)}`,k.achievement==null?'':k.achievement<1?'red':'green');
+ const sale=kpi(isRep(role)?'My net sales':'Net sales',money(k.net),!k.transactions?'No recorded sales lines':k.previous==null?'No previous-year dataset':`${signed(k.growth)} vs matched period`,k.growth==null?'':k.growth<0?'red':'green');
+ const plan=kpi('Target achievement',pct(k.achievement),k.target>0?`Target ${money(k.target)}`:'No matched value target configured',k.achievement==null?'':k.achievement<1?'red':'green');
  const coverage=kpi('Coverage',pct(k.coverage),`${units(k.active)} of ${units(k.eligible)} eligible pharmacies`,k.coverage==null?'':k.coverage<.5?'red':'green');
  const customers=kpi(isRep(role)?'My active pharmacies':'Active pharmacies',units(k.active),`${units(k.transactions)} sales and return lines`);
  let extra;
@@ -162,7 +166,7 @@ let filters=initial(), filterDraft=null, search='', order='net', ascending=false
 let dashboardTab='overview',quickOpen=false,directorySearch='',directoryLimit=directoryPageSize;
 let movementPage=1,movementMonth=0,exporting=false;
 let orderDB, orderStudio, stockStudio, notificationCenter, orderState, postedKey='',baseCustomers=[],basePrices=[];
-const specialtyPages=new Set(['orders','accounts','visits','stock','catalog','settings','plan','gifts','online','forecast','targets','people','users','import','backup','migration']);
+const specialtyPages=new Set(['orders','accounts','visits','stock','finance','catalog','settings','plan','gifts','online','forecast','targets','people','users','import','backup','migration']);
 const inboxPages=new Set(['dashboard','orders','accounts','stock','visits']);
 const demoContext=()=>({role,rep:roleEntry()?.repId,person:roleEntry()?.person,customers:data.customers,reps:data.reps,supervisorName:data.roles.find(x=>x.id==='supervisor')?.person,gmName:data.roles.find(x=>x.id==='country')?.person,demoExamples:!live,live,cloud,products:data.products,orders:orderState||{orders:[]},profiles:data.roles,salesRows:data.rows,postedRows:orderRows(orderState||{orders:[]}),entities:currentEntities().filter(x=>x.type!=='pharmacy')});
 function legacyEntities(){const ids=new Set(baseCustomers.map(x=>x.id));return [...baseCustomers,...approvedPharmacies().filter(x=>!ids.has(x.id))];}
@@ -430,6 +434,7 @@ function render(){
  if(live&&['accounts','settings'].includes(page)){$('view').innerHTML='<div id="nx-live-master"></div>';mountLiveMaster($('nx-live-master'),{cloud,onChanged:refreshPharmacyWorkspace,settings:page==='settings'});return;}
  if(page==='orders'){orderStudio.render(role);return;}
  if(page==='stock'){stockStudio.render(orderState);return;}
+ if(live&&page==='finance'){$('view').innerHTML='<div id="nx-finance-root"></div>';mountLiveOperations($('nx-finance-root'),{data,stockCommand:cmd=>orderDB.stockCommand(cmd),financeCommand:cmd=>orderDB.financeCommand(cmd),orderCommand:cmd=>orderDB.mutate(cmd,role),reload:async()=>{},initial:'finance',standalone:true});return;}
  if(page==='visits'){$('view').innerHTML='<div id="nx-crm-root"></div>';mountNexCrm($('nx-crm-root'),{getContext:demoContext});return;}
  if(page==='people'){
   $('view').innerHTML='<div id="nx-people-root"></div>';mountPeople($('nx-people-root'),{context:()=>({...demoContext(),profiles:live?(data.peopleProfiles||data.roles):data.roles})});return;
@@ -508,24 +513,24 @@ const dashboardTabs=[['overview','Overview'],['charts','Charts'],['analysis','Ro
 function rolePriority(){
  const rep=isRep(role),supervisor=role==='supervisor',gm=role==='country';
  if((!rep&&!supervisor&&!gm)||!canOpenOrders())return '';
+ const orderAllowed=canViewPage('orders'),visitAllowed=rep&&canViewPage('visits');
+ if(!orderAllowed&&!visitAllowed&&!supervisor)return '';
  const stage=supervisor?'supervisor':'commercial';
- const pending=(orderState?.orders||[]).filter(o=>o.status===stage&&orderVisible(role,o,data)).length;
+ const pending=orderAllowed?(orderState?.orders||[]).filter(o=>o.status===stage&&orderVisible(role,o,data)).length:0;
  const title=rep?'Field desk':supervisor?'Team review':'Decision desk';
- const line=rep?'Start an order or record your next visit.':supervisor?'Review incoming orders and see how your team is tracking.':'Review final approvals and keep the sales picture in view.';
- const action=rep?'New order':supervisor?'Review team orders':'Open final approvals';
- const secondary=rep?'<button class="button nx-role-secondary" data-page="visits" type="button">Field visits</button>':supervisor?'<button class="button nx-role-secondary" data-role-team type="button">Team performance</button>':'';
+ const line=rep?(orderAllowed&&visitAllowed?'Start an order or record your next visit.':orderAllowed?'Open your order workspace.':'Record your next visit.'):supervisor?(orderAllowed?'Review incoming orders and see how your team is tracking.':'See how your team is tracking.'):'Review final approvals and keep the sales picture in view.';
+ const action=rep?(live&&(cloud.previewing()||!canWriteScreen(cloud.identity(),'orders'))?'View orders':'New order'):supervisor?'Review team orders':'Open final approvals';
+ const secondary=visitAllowed?'<button class="button nx-role-secondary" data-page="visits" type="button">Field visits</button>':supervisor?'<button class="button nx-role-secondary" data-role-team type="button">Team performance</button>':'';
  return `<section class="nx-role-priority" aria-label="${title}"><div class="nx-role-copy"><span class="eyebrow">${title}</span><p>${line}</p></div>
  ${gm?`<div class="nx-role-net"><span>Net sales · ${E(result.periodLabel||filters.period)}</span><strong>${E(money(result.kpis.net))}</strong></div>`:''}
- <div class="nx-role-actions"><button class="button nx-role-primary" type="button" data-role-orders>${icon('orders')}${action}${rep?'':`<b aria-label="${pending} pending">${pending}</b>`}</button>${secondary}</div></section>`;
+ <div class="nx-role-actions">${orderAllowed?`<button class="button nx-role-primary" type="button" data-role-orders>${icon('orders')}${action}${rep?'':`<b aria-label="${pending} pending">${pending}</b>`}</button>`:''}${secondary}</div></section>`;
 }
 function dashboard(){
  const tabs=`<nav class="dashboard-tabs" aria-label="Dashboard sections">${dashboardTabs.map(([id,title])=>`<button type="button" data-tab="${id}" aria-pressed="${dashboardTab===id}">${title}</button>`).join('')}</nav>`;
  if(dashboardTab==='charts')return tabs+chartCollection();
  if(dashboardTab==='analysis')return tabs+roleMetrics(true)+roleAnalysis()+additionalRanking();
  if(dashboardTab==='movements')return tabs+movementPanel('Sales movements');
- const trendPanel=panel('Net sales trend',result.kpis.previous==null?'Net sales over the selected period. No prior-year data available.':'Compared with the matching prior-year period.',trend(result.trend));
- return tabs+roleMetrics()+`<div class="dash-grid overview-grid territory-overview">${trendPanel}${actionCard()}</div>
- <div class="dash-grid territory-rank-grid" aria-label="Sales breakdown">${salesBreakdown()}</div>`;
+ return tabs+renderExecutiveDashboard({result,products:data.products,filters,role,live,permitted:canViewPage,kpi,metrics:roleMetrics,trend,coverage:coverageChart,plan:planChart});
 }
 function actionCard(){
  const below=result.groups.team.filter(x=>x.target>0&&x.net<x.target).length;
@@ -951,8 +956,8 @@ document.addEventListener('click',e=>{
   return;
  }
  if(d.movementPage!==undefined){setMovementPage(Number(d.movementPage));return}
- if(d.roleOrders!==undefined&&page==='dashboard'&&canOpenOrders()){
-  goto('orders');orderStudio.openPriority(role);return;
+ if(d.roleOrders!==undefined&&page==='dashboard'){
+  if(!canViewPage('orders'))return;goto('orders');if(page==='orders'&&(!isRep(role)||!readOnlyView()))orderStudio.openPriority(role);return;
  }
  if(d.roleTeam!==undefined&&page==='dashboard'&&role==='supervisor'){
   dashboardTab='analysis';render();$('view').querySelector('[data-tab="analysis"]')?.focus();return;

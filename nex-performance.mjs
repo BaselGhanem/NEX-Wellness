@@ -1,3 +1,4 @@
+import {canWriteScreen} from './nex-access.mjs?v=3';
 import {onlineSources,orderTotal,stockRows} from './order-model.mjs?v=8';
 import {esc,today,jod,management,options,readLocal,writeLocal,cloudLive,putShared,loadForPage,positiveInt,fils,monthOK,field,submit,panel,heading,table} from './nex-field.mjs?v=2';
 const FORECAST='nex-wellness.forecast.v1',TARGETS='nex-wellness.targets.v1';
@@ -11,11 +12,47 @@ export function recordForecast(rows,x,c){
 export function recordTarget(rows,x,c){
  const sales=fils(x.sales),visits=positiveInt(x.visits,0,99999);
  if(!management(c)||!(c.reps||[]).some(r=>r.id===x.rep)||!monthOK(x.month)||sales===null||visits===null)throw Error('Choose a representative, month, sales target and visit target.');
- return upsert(rows,{rep:x.rep,month:x.month,sales,visits},['rep','month']);
+ return [...rows.filter(t=>t.productId||(t.rep||t.repId)!==x.rep||t.month!==x.month),{rep:x.rep,month:x.month,sales,visits}];
+}
+export const isDetailedTarget=t=>Boolean(t?.productId&&t.area);
+const repOf=t=>t.repId||t.rep;
+const areaKey=(governorate,area)=>JSON.stringify([governorate||'',area||'']);
+export function targetAreas(c,rep){
+ const clients=[...(c.customers||[]),...(c.entities||[])];
+ return [...new Map(clients.filter(e=>e.active!==false&&!e.aliasOf&&(e.repId||e.rep)===rep&&e.area).map(e=>[areaKey(e.governorate,e.area),{id:areaKey(e.governorate,e.area),name:[e.governorate,e.area].filter(Boolean).join(' / '),area:e.area,governorate:e.governorate||''}])).values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
+export function recordDetailedTarget(rows,x,c){
+ const rep=(c.reps||[]).find(r=>r.id===x.rep&&r.active!==false&&r.id!=='ONLINE'),product=(c.products||[]).find(p=>p.id===x.productId&&p.active!==false),area=targetAreas(c,x.rep).find(a=>a.id===x.areaKey),sales=fils(x.sales),targetUnits=positiveInt(x.targetUnits,0,999999);
+ if(!management(c)||!rep||!product||!area||!monthOK(x.month)||sales===null||targetUnits===null)throw Error('Choose an active representative, assigned area, SKU, month and valid unit/value targets.');
+ const row={rep:rep.id,repId:rep.id,month:x.month,productId:product.id,area:area.area,governorate:area.governorate,targetUnits,sales};
+ row.id=['detail',rep.id,x.month,product.id,encodeURIComponent(area.id)].join('__');
+ if(row.id.length>=200||row.id.includes('/'))throw Error('The area or SKU key is too long for a target record.');
+ const same=t=>isDetailedTarget(t)&&repOf(t)===row.rep&&t.month===row.month&&t.productId===row.productId&&areaKey(t.governorate,t.area)===area.id;
+ if(rows.some(t=>t.id===row.id&&!same(t)))throw Error('The target key conflicts with an existing record.');
+ const existing=rows.find(same);
+ if(existing?.id)row.id=existing.id;
+ return [...rows.filter(t=>!same(t)),row];
+}
+function commercialSales(c){return c.live?(c.salesRows||[]):[...(c.salesRows||[]),...(c.postedRows||[])];}
+export function detailMetrics(c,targets,month){
+ const visible=targets.filter(t=>isDetailedTarget(t)&&t.month===month&&(management(c)||repOf(t)===c.rep));
+ const map=new Map(),buyers=new Map([...(c.customers||[]),...(c.entities||[])].map(e=>[e.id,e]));
+ for(const s of commercialSales(c)){
+  if(!s.date?.startsWith(month))continue;
+  const e=buyers.get(s.customerId),area=s.area||e?.area,gov=s.governorate||e?.governorate||'';
+  if(!area)continue;
+  const k=JSON.stringify([s.repId,s.productId,areaKey(gov,area)]),v=map.get(k)||{units:0,sales:0};
+  v.units+=Number(s.units)||0;v.sales+=Math.round((Number(s.value)||0)*1000);map.set(k,v);
+ }
+ return visible.map(t=>({...t,rep:repOf(t),name:c.reps?.find(r=>r.id===repOf(t))?.name||repOf(t),product:c.products?.find(p=>p.id===t.productId)?.name||t.productId,...{actualUnits:map.get(JSON.stringify([repOf(t),t.productId,areaKey(t.governorate,t.area)]))?.units||0,actualSales:map.get(JSON.stringify([repOf(t),t.productId,areaKey(t.governorate,t.area)]))?.sales||0}}));
 }
 export function repMetrics(c,visits,forecasts,targets,month){
- const reps=(c.reps||[]).filter(r=>management(c)||c.rep===r.id), by=new Map(reps.map(r=>[r.id,{rep:r.id,name:r.name,sales:0,visits:0,forecast:0,target:targets.find(t=>t.rep===r.id&&t.month===month)}]));
- for(const row of [...(c.salesRows||[]),...(c.postedRows||[])]){const x=by.get(row.repId);if(x&&row.date?.startsWith(month))x.sales+=Math.round(row.value*1000);}
+ const reps=(c.reps||[]).filter(r=>management(c)||c.rep===r.id), by=new Map(reps.map(r=>{
+  const own=targets.filter(t=>repOf(t)===r.id&&t.month===month),detailed=own.filter(isDetailedTarget),legacy=own.find(t=>!isDetailedTarget(t));
+  const target=detailed.length?{sales:detailed.reduce((n,t)=>n+Number(t.sales||0),0),targetUnits:detailed.reduce((n,t)=>n+Number(t.targetUnits||0),0),visits:legacy?.visits}:legacy;
+  return [r.id,{rep:r.id,name:r.name,sales:0,units:0,visits:0,forecast:0,target,legacy,detailed:detailed.length>0}];
+ }));
+ for(const row of commercialSales(c)){const x=by.get(row.repId);if(x&&row.date?.startsWith(month)){x.sales+=Math.round(row.value*1000);x.units+=Number(row.units)||0;}}
  for(const row of visits){const x=by.get(row.rep);if(x&&!row.sample&&row.date?.startsWith(month))x.visits++;}
  for(const row of forecasts){const x=by.get(row.rep);if(x&&row.month===month)x.forecast+=row.qty;}
  return [...by.values()];
@@ -23,9 +60,9 @@ export function repMetrics(c,visits,forecasts,targets,month){
 const select=(name,rows,placeholder,selected='')=>`<select required name="${name}">${options(rows,placeholder,selected)}</select>`;
 const ratio=(a,b)=>b>0?(100*a/b).toFixed(1)+'%':'—';
 export function mountPerformance(root,{context,visits,kind}){
- let month=today().slice(0,7),flash='';
+ let month=today().slice(0,7),flash='',selectedRep='',selectedArea='',selectedProduct='',targetEdit=false;
  function render(){
-  const c=context(), forecasts=readLocal(FORECAST),targets=readLocal(TARGETS),team=management(c), rows=repMetrics(c,visits(),forecasts,targets,month);
+  const c=context(), forecasts=readLocal(FORECAST),targets=readLocal(TARGETS),team=management(c), canEdit=team&&(!cloudLive()||(!globalThis.NexCloud.previewing?.()&&canWriteScreen(globalThis.NexCloud.identity(),'targets'))), rows=repMetrics(c,visits(),forecasts,targets,month);
   const period=field('Reporting month',`<input data-sales-month type="month" value="${month}">`);
   let body='';
   if(kind==='forecast'){
@@ -35,14 +72,36 @@ export function mountPerformance(root,{context,visits,kind}){
    root.innerHTML=`<div class="nf">${heading('Sales forecast','Forecast entered by representative, month, pharmacy and product. Actual sales are not changed.')}<p class="nf-feedback" role="status">${esc(flash)}</p>${body}</div>`;
   } else {
    const online=(c.orders?.orders||[]).filter(o=>o.source&&o.status==='posted'&&o.postedDate?.startsWith(month));
-   body=(team?panel('Set monthly targets',`<form data-sales-form="target"><div class="nf-grid">${field('Month',`<input type="month" name="month" required value="${month}">`)}${field('Representative',select('rep',c.reps,'Choose representative'))}${field('Net sales target · JOD','<input name="sales" type="number" min="0" max="9999999" step="0.001" required>')}${field('Visit target','<input name="visits" type="number" min="0" max="99999" step="1" required>')}</div>${submit('Save targets')}</form>`):'')+panel('Monthly performance',period+
-   table(['Representative','Actual net sales','Sales target','Sales attainment','Logged visits','Visit target','Visit attainment','Forecast units'],rows.map(x=>[x.name,jod(x.sales),x.target?jod(x.target.sales):'—',ratio(x.sales,x.target?.sales),x.visits,x.target?.visits??'—',ratio(x.visits,x.target?.visits),x.forecast])));
+   const detail=detailMetrics(c,targets,month), reps=c.reps.filter(r=>r.active!==false&&r.id!=='ONLINE'),products=c.products.filter(p=>p.active!==false),areas=targetAreas(c,selectedRep);
+   const edit=targetEdit?detail.find(t=>t.rep===selectedRep&&t.productId===selectedProduct&&areaKey(t.governorate,t.area)===selectedArea):null;
+   const repChoices=reps.map(r=>({id:r.id,name:r.name}));
+   body=panel('Reporting period',period)
+    +(canEdit?panel('SKU / area sales targets',`<p class="nf-muted">Choose the representative, assigned area and product. Enter the net units target and net sales value independently, in JOD. This creates or updates one exact month/rep/area/SKU record.</p><form data-sales-form="detail"><div class="nf-grid">${field('Month',`<input type="month" name="month" required value="${month}">`)}${field('Medical representative',select('rep',repChoices,'Choose representative',selectedRep))}${field('Assigned area',select('areaKey',areas,'Choose assigned area',selectedArea))}${field('SKU',select('productId',products,'Choose product',selectedProduct))}${field('Sales target · net units',`<input name="targetUnits" type="number" min="0" max="999999" step="1" required value="${esc(edit?.targetUnits??'')}">`)}${field('Sales target · JOD',`<input name="sales" type="number" min="0" max="9999999" step="0.001" required value="${edit?edit.sales/1000:''}">`)}</div>${submit('Save SKU target')}</form>`):'')
+    +panel('Detailed sales performance',`<p class="nf-muted">Only assigned targets shown. Actuals use invoiced net units and net value; bonus is excluded from unit attainment. Area is taken from the sale when recorded, otherwise today's client directory.</p>`+
+     table(['Representative','Governorate / area','SKU','Actual units','Unit target','Unit attainment','Actual net JOD','Value target','Value attainment'],detail.map(t=>[t.name,[t.governorate,t.area].filter(Boolean).join(' / '),t.product,t.actualUnits,t.targetUnits,ratio(t.actualUnits,t.targetUnits),jod(t.actualSales),jod(t.sales),ratio(t.actualSales,t.sales)]))+
+     (canEdit&&detail.length?`<div class="nf-tabs">${detail.map((t,i)=>`<button class="button ghost" type="button" data-target-edit="${i}">Edit ${esc(t.name)} · ${esc(t.area)} · ${esc(t.product)}</button>`).join('')}</div>`:''))
+    +(canEdit?panel('Monthly visit target / legacy sales budget',`<form data-sales-form="target"><div class="nf-grid">${field('Month',`<input type="month" name="month" required value="${month}">`)}${field('Representative',select('rep',repChoices,'Choose representative'))}${field('Legacy monthly sales budget · JOD','<input name="sales" type="number" min="0" max="9999999" step="0.001" required>')}${field('Visit target','<input name="visits" type="number" min="0" max="99999" step="1" required>')}</div>${submit('Save targets')}</form>`):'')
+    +panel('Monthly performance',`<p class="nf-muted">Detailed SKU targets determine the sales plan when entered for that representative and month. The previous representative-level budget is preserved and displayed separately, not added again. Visit target stays independent.</p>`+
+     table(['Representative','Actual net units','Unit target','Unit attainment','Actual net sales','Sales target','Sales attainment','Legacy budget','Logged visits','Visit target','Visit attainment','Forecast units'],rows.map(x=>[x.name,x.units,x.target?.targetUnits??'—',ratio(x.units,x.target?.targetUnits),jod(x.sales),x.target?jod(x.target.sales):'—',ratio(x.sales,x.target?.sales),x.legacy?jod(x.legacy.sales):'—',x.visits,x.target?.visits??'—',ratio(x.visits,x.target?.visits),x.forecast])));
    if(team)body+=panel('Posted online sales by source',table(['Source','Orders','Value'],Object.entries(onlineSources).map(([id,name])=>{const f=online.filter(o=>o.source===id);return [name,f.length,jod(f.reduce((n,o)=>n+orderTotal(o),0))];})));
-   root.innerHTML=`<div class="nf">${heading('Targets and performance','Track sales value and visits separately. Forecast is shown in units, not as booked sales.')}<p class="nf-feedback" role="status">${esc(flash)}</p>${body}</div>`;
+   root.innerHTML=`<div class="nf">${heading('Targets and performance','Track sales units and value by SKU, area and representative. Forecast and visits stay separate.')}<p class="nf-feedback" role="status">${esc(flash)}</p>${body}</div>`;
   }
  }
- root.onchange=e=>{if(e.target.hasAttribute('data-sales-month')&&monthOK(e.target.value)){month=e.target.value;render();}};
- root.onsubmit=async e=>{const mode=e.target.dataset.salesForm;if(!mode)return;e.preventDefault();const x=Object.fromEntries(new FormData(e.target)),c=context(),btn=e.submitter;if(btn?.disabled)return;if(btn)btn.disabled=true;try{const key=mode==='forecast'?FORECAST:TARGETS;const rows=mode==='forecast'?recordForecast(readLocal(key),x,c):recordTarget(readLocal(key),x,c);if(cloudLive()){const r=rows.at(-1);const id=[r.rep,r.month,...(mode==='forecast'?[r.customerId,r.productId]:[])].join('__');await putShared(key,{...r,id,repId:r.rep});}else writeLocal(key,rows);month=x.month;flash=mode==='forecast'?'Forecast saved.':'Targets saved.';render();}catch(err){const s=root.querySelector('.nf-feedback');s.textContent=err.message;s.setAttribute('role','alert');}finally{if(btn)btn.disabled=false;}};
+ root.onchange=e=>{
+  if(e.target.hasAttribute('data-sales-month')&&monthOK(e.target.value)){month=e.target.value;targetEdit=false;render();return;}
+  const f=e.target.closest('[data-sales-form=detail]');if(!f)return;
+  if(e.target.name==='rep'){selectedRep=e.target.value;selectedArea='';targetEdit=false;f.elements.areaKey.innerHTML=options(targetAreas(context(),selectedRep),'Choose assigned area');}
+  if(e.target.name==='areaKey')selectedArea=e.target.value;
+  if(e.target.name==='productId')selectedProduct=e.target.value;
+ };
+ root.onclick=e=>{const b=e.target.closest('[data-target-edit]');if(!b)return;const c=context();if(!management(c)||cloudLive()&&(!canWriteScreen(globalThis.NexCloud.identity(),'targets')||globalThis.NexCloud.previewing?.()))return;const t=detailMetrics(c,readLocal(TARGETS),month)[Number(b.dataset.targetEdit)];if(!t)return;selectedRep=t.rep;selectedArea=areaKey(t.governorate,t.area);selectedProduct=t.productId;targetEdit=true;render();root.querySelector('[data-sales-form=detail]')?.scrollIntoView({block:'nearest'});};
+ root.onsubmit=async e=>{const mode=e.target.dataset.salesForm;if(!mode)return;e.preventDefault();const x=Object.fromEntries(new FormData(e.target)),c=context(),btn=e.submitter;if(btn?.disabled)return;if(btn)btn.disabled=true;try{
+ const key=mode==='forecast'?FORECAST:TARGETS;
+ if(mode!=='forecast'&&cloudLive()&&(!canWriteScreen(globalThis.NexCloud.identity(),'targets')||globalThis.NexCloud.previewing?.()))throw Error('You have viewing access only.');
+ const rows=mode==='forecast'?recordForecast(readLocal(key),x,c):mode==='detail'?recordDetailedTarget(readLocal(key),x,c):recordTarget(readLocal(key),x,c);
+ if(cloudLive()){const r=rows.at(-1);const id=r.id||[r.rep,r.month,...(mode==='forecast'?[r.customerId,r.productId]:[])].join('__');await putShared(key,{...r,id,repId:r.rep});}else writeLocal(key,rows);
+ month=x.month;targetEdit=false;flash=mode==='forecast'?'Forecast saved.':mode==='detail'?'SKU target saved.':'Targets saved.';render();
+ }catch(err){const s=root.querySelector('.nf-feedback');s.textContent=err.message;s.setAttribute('role','alert');}finally{if(btn)btn.disabled=false;}};
  loadForPage(root,[FORECAST,TARGETS,'nex-wellness.field-visits.v1'],render);
 }
 export function mountOnline(root,{context,save}){

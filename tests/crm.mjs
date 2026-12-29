@@ -37,3 +37,6 @@ assert.equal(visibleVisits(getVisits(storage),supervisor,{type:'doctor',rep:'CRM
 assert.equal(visibleVisits(getVisits(storage),mr,{type:'doctor'}).length,0);
 assert.deepEqual(new Set(demoVisitSamples({...mr,demoExamples:true,reps:[{id:'NE-01'}]},now).map(x=>x.type)),new Set(['pharmacy','hospital','doctor','center']));
 assert.equal(visibleVisits(logs,mr,{type:'pharmacy'}).length,1);
+const adhoc=add({...entry,customerId:'__other__',siteName:'صيدلية جديدة',siteArea:'عمان'});
+assert.match(adhoc.customerId,/^visit-custom-/);assert.equal(adhoc.customerName,'صيدلية جديدة');assert.equal(adhoc.rep,'NE-01');assert.equal(customers.length,2);
+assert.throws(()=>add({...entry,customerId:'__other__',siteName:'X',siteArea:'عمان'}),/Enter the name/);
