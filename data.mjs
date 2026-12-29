@@ -1,5 +1,5 @@
 import {consolidateTeam} from './team.mjs?v=3';
-import { catalog } from './brand.mjs?v=2';
+import { catalog } from './brand.mjs?v=3';
 
 /** Independent sample data. Only the public item identities are real. */
 // Synthetic names: combinations generated locally, not a directory of businesses.

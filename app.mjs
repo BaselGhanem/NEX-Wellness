@@ -7,12 +7,12 @@ const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
 import {createNotifications} from './notifications.mjs?v=6';
-import {generateDataset} from './data.mjs?v=nex8';
-import {catalog,routine,store} from './brand.mjs?v=2';
+import {generateDataset} from './data.mjs?v=nex9';
+import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=3';
 import {createAnalytics} from './analytics.mjs?v=nex5';
 import {createOrderDB} from './order-db.mjs?v=11';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=17';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=18';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
@@ -457,7 +457,7 @@ function render(){
 
 }
 function catalogPage(){
- if(live){const cards=data.products.filter(p=>p.active!==false).map(p=>{const b=catalog.find(x=>x.id===p.id);return `<article class="nex-product-card" style="--product:${E(b?.accent||'#A34438')}">${b?`<figure><img src="${E(b.card)}" alt="${E(p.name)}" loading="lazy"></figure>`:''}<div><span class="eyebrow">${E(p.category)} · ${E(p.id)}</span><h2>${E(p.name)}</h2><div class="product-meta"><span>Approved trade price</span><strong>${Number.isFinite(p.price)?'JOD '+p.price.toFixed(3):'Not configured'}</strong></div></div></article>`}).join('');return `<header class="title-row nex-catalog-intro"><div><span class="eyebrow title-kicker">LIVE PRODUCT MASTER</span><h1>Products</h1><p>Approved company records only. Public catalog reference prices are not used for orders.</p></div></header>${cards?`<section class="nex-catalog-grid">${cards}</section>`:empty('The manager has not added any approved products yet.')}`;}
+ if(live){const cards=data.products.filter(p=>p.active!==false).map(p=>{const b=catalogForProduct(p.id);return `<article class="nex-product-card" style="--product:${E(b?.accent||'#A34438')};--product-paper:${E(b?.surface||'#FCFAF9')}">${b?`<figure><img src="${E(b.card)}" alt="${E(p.name)}" loading="lazy"></figure>`:''}<div><span class="eyebrow">${E(p.category)} · ${E(p.id)}</span><h2>${E(p.name)}</h2><div class="product-meta"><span>Approved trade price</span><strong>${Number.isFinite(p.price)?'JOD '+p.price.toFixed(3):'Not configured'}</strong></div></div></article>`}).join('');return `<header class="title-row nex-catalog-intro"><div><span class="eyebrow title-kicker">LIVE PRODUCT MASTER</span><h1>Products</h1><p>Approved company records only. Public catalog reference prices are not used for orders.</p></div></header>${cards?`<section class="nex-catalog-grid">${cards}</section>`:empty('The manager has not added any approved products yet.')}`;}
  const links=catalog.map((p,i)=>`<article class="nex-product-card" style="--product:${E(p.accent)};--product-paper:${E(p.surface)}">
   <figure><img src="${E(p.card)}" alt="${E(p.short)}" loading="lazy" referrerpolicy="no-referrer"><span>${String(i+1).padStart(2,'0')} / 05</span></figure>
   <div><span class="eyebrow">${E(p.category)} · ${E(p.brand)}</span><h2>${E(p.short)}</h2><p>${E(p.name)}</p>

@@ -13,3 +13,10 @@ export const catalog=Object.freeze([
  product('foam','Snail & Hyaluron Cleanser Foam','Snail & Hyaluron Cleanser','Cleansers','Snail & Hyaluron','routine',20.99,'#AE846E','#F9F5F3','Foaming cleanser','snail-hyaluron-cleanser-foam','DcpCnLAhCIBsREiE46kLXudwaBe6zTVjuLdSURO4','iPQlEGZtKYNF3PsHiKhgLRZaciHMiGcyqWBqGP5g')
 ]);
 export const routine=Object.freeze([['foam','Cleanse'],['eye','Treat'],['firm','Firm'],['glow','Brighten'],['cream','Hydrate']]);
+
+// The authenticated product master keeps its own immutable commercial IDs.
+const liveCatalogIds=Object.freeze({'NX-CEZM':'eye','NX-CFS':'firm','NX-HMC':'cream','NX-SHF':'foam','NX-VCBS':'glow'});
+export function catalogForProduct(id){
+ const key=Object.hasOwn(liveCatalogIds,id)?liveCatalogIds[id]:id;
+ return catalog.find(p=>p.id===key);
+}
