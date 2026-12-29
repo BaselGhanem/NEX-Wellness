@@ -1,8 +1,8 @@
-import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2';
+import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=2';
 import {mountMigrationReview} from './nex-migration-review.mjs?v=4';
 import {mountBackup} from './nex-backup.mjs?v=3';
 import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=8';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=9';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=10';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
@@ -12,7 +12,7 @@ import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=3';
 import {createAnalytics} from './analytics.mjs?v=nex5';
 import {createOrderDB} from './order-db.mjs?v=11';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=18';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=19';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
@@ -226,6 +226,13 @@ async function initOrderStudio(){
  },{...data,customers:baseCustomers,products:data.products.map((p,i)=>({...p,price:basePrices[i]}))});
  orderStudio=buildOrderStudio({
   data,host:$('view'),read:()=>orderDB.read(),
+  canAddPharmacy:()=>live&&!cloud.previewing()&&repEntityEditing(cloud.identity()),
+  async addPharmacy(form){
+   const fresh=await loadLiveInputs(cloud),dataset=projectLiveInputs(fresh);
+   const row=await createOrderPharmacy(cloud,form,dataset);
+   if(!liveInputs.collections.entities.some(x=>x.id===row.id))liveInputs.collections.entities.push(row);
+   applyLiveInputs();return row;
+  },
   async save(command){const update=await orderDB.mutate(command,role);reloadSales(update.state);updateNotifications(update.state);return update},
   showSale(o){
    if(!canOpenOrders())return;
