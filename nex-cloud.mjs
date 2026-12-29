@@ -1,4 +1,4 @@
-import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=2';
+import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=3';
 export const isLive=()=>new URLSearchParams(location.search).get('demo')!=='1'&&(new URLSearchParams(location.search).get('live')==='1'||!['localhost','127.0.0.1','::1'].includes(location.hostname));
 const roles=['mr','rep2','rep3','rep4','supervisor','country'];
 const scopedRep=new Set(['entities','sales','targets','forecasts','visits','gifts','orders']);
@@ -104,7 +104,7 @@ function visibleRecord(c,d,id){
 function scopedEmpty(c){const me=identity();return !readAllowed(c)||preview&&((c==='notifications')||(scopedHR.has(c)&&me.role!=='country'&&!(me.employeeUid||me.uid)));}
 const mapped=s=>({...s.data(),id:s.id});
 export async function list(c,opts){if(scopedEmpty(c))return [];const snap=await sdk.getDocsFromServer(queryFor(c,opts));return snap.docs.map(mapped).filter(d=>visibleRecord(c,d,d.id));}
-const backupCollections=new Set(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','orders','inventory','leaveBalances','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','audit','migrationReview']);
+const backupCollections=new Set(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','orders','inventory','leaveBalances','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','financeDocuments','financeDocumentFiles','audit','migrationReview']);
 export async function backupList(c){must();if(!actualOwner()||preview||!backupCollections.has(c))throw Error('Owner backup access required.');const snap=await sdk.getDocsFromServer(queryFor(c));return snap.docs.map(s=>({id:s.id,data:s.data()}));}
 export async function get(c,id){if(scopedEmpty(c))return null;const s=await sdk.getDocFromServer(ref(c,id));return s.exists()&&visibleRecord(c,s.data(),id)?mapped(s):null;}
 const clean=o=>JSON.parse(JSON.stringify(o));

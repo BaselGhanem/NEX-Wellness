@@ -1,5 +1,6 @@
-import {canWriteScreen} from './nex-access.mjs?v=2';
-import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=4';
+import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=1';
+import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=3';
+import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=5';
 const id=()=>crypto.randomUUID();
 const fail=m=>{throw Error(m)};
 const gm=who=>{if(who?.role!=='country')fail('GM authorization required.');};
@@ -10,13 +11,14 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
  let unsubscribers=[];
  async function read(){
   const actor=who();if(!actor)fail('Sign in first.');
-  const [orders,stock]=await Promise.all([cloud.list('orders',actor.rep?{ownerField:'repId',ownerValue:actor.rep}:{}),cloud.list('inventory',{})]);
+  const [orders,stock]=await Promise.all([cloud.list('orders',actor.rep?{ownerField:'repId',ownerValue:actor.rep}:{}),canReadCollection(actor,'inventory')?cloud.list('inventory',{}):Promise.resolve([])]);
   return {live:true,orders,stock:Object.fromEntries(stock.map(x=>[x.productId,x]))};
  }
  function start(){
-  const actor=who();if(!actor)return;
+  const actor=who();
   for(const fn of unsubscribers)if(typeof fn==='function')fn();
-  unsubscribers=['orders','inventory'].map(c=>cloud.watch(c,onRemote,c==='orders'&&actor.rep?{ownerField:'repId',ownerValue:actor.rep}:{}));
+  unsubscribers=[];if(!actor)return;
+  unsubscribers=['orders','inventory'].filter(c=>canReadCollection(actor,c)).map(c=>cloud.watch(c,onRemote,c==='orders'&&actor.rep?{ownerField:'repId',ownerValue:actor.rep}:{}));
  }
  async function stockCommand(cmd){
   const actor=who();if(['gift-issue','sample-issue'].includes(cmd.type))gm(actor);if(!canWriteScreen(actor,'stock')||!['country','supervisor'].includes(actor?.role))fail('Stock edit authorization required.');const at=new Date().toISOString();
@@ -66,15 +68,46 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
   });return read();
  }
  async function financeCommand(cmd){
-  const actor=who();gm(actor);const at=new Date().toISOString(),eventId=id();
+  const actor=who();if(!['country','supervisor'].includes(actor?.role)||!canWriteScreen(actor,'finance'))fail('Finance edit authorization required.');if(cloud.previewing?.())fail('Owner preview is read-only.');const at=new Date().toISOString(),eventId=id();
+  if(cmd.type==='attach'){
+   const documentId=await evidenceId(cmd.orderId,cmd.kind,cmd.movementId||'',cmd.file?.sha256||'');
+   const record=evidenceRecords({...cmd,movementId:cmd.movementId||''},at,actor.uid,documentId);
+   await verifyEvidence(record.file,record.meta);
+   return cloud.transaction(async tx=>{
+    const account=await tx.get('financeAccounts',cmd.orderId);if(!account)fail('Invoice not found.');
+    if(cmd.kind==='voucher'){const movement=await tx.get('financeLedger',cmd.movementId);if(!movement||movement.orderId!==cmd.orderId||!voucherMovements.has(movement.kind))fail('Select a recorded movement for this same invoice.');}
+    if(await tx.get('financeDocuments',documentId)||await tx.get('financeDocumentFiles',documentId))fail('This file is already attached to this invoice or movement.');
+    tx.put('financeDocuments',documentId,record.meta);tx.put('financeDocumentFiles',documentId,record.file);
+   });
+  }
+  if(cmd.type==='classify')return cloud.transaction(async tx=>{
+   const account=await tx.get('financeAccounts',cmd.orderId);if(!account)fail('Invoice not found.');
+   const next=classifyInvoice(account,cmd,at,actor.uid);
+   tx.put('financeAccounts',cmd.orderId,{...next,lastFinanceEventId:eventId});tx.put('financeLedger',eventId,{kind:'classification',at,actorUid:actor.uid,orderId:cmd.orderId,amountFils:0,reference:next.settlementReference,previous:settlementKind(account),settlementType:next.settlementType,dueDate:next.dueDate,note:'Settlement classification only; no payment posted'});
+  });
+  const effectiveDate=cmd.effectiveDate||financeDay(at);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)||!Number.isFinite(Date.parse(effectiveDate))||new Date(effectiveDate+'T00:00:00Z').toISOString().slice(0,10)!==effectiveDate||effectiveDate>financeDay(at))fail('Enter a valid effective date no later than today.');
   if(cmd.type==='expense'){
    if(!Number.isSafeInteger(Number(cmd.amountFils))||Number(cmd.amountFils)<=0||!String(cmd.note||'').trim())fail('Enter a positive amount in fils and expense description.');
    await cloud.transaction(async tx=>{tx.put('financeLedger',eventId,{kind:'expense',at,actorUid:actor.uid,amountFils:Number(cmd.amountFils),note:String(cmd.note).slice(0,240)});});
-  }else await cloud.transaction(async tx=>{
+  }else{
+   const reference=String(cmd.reference||'').trim().slice(0,120),key=reference.normalize('NFKC').toLowerCase();
+   // Legacy payments may predate receiptKeys on the account. Consult their
+   // immutable movement ledger, then the account transaction prevents races.
+   if(cmd.type==='collect'&&key&&cloud.list){
+    const prior=await cloud.list('financeLedger',{ownerField:'orderId',ownerValue:cmd.orderId});
+    if(prior.some(r=>r.orderId===cmd.orderId&&r.kind==='collect'&&String(r.reference||'').trim().normalize('NFKC').toLowerCase()===key))fail('This receipt reference was already recorded for this invoice.');
+   }
+   await cloud.transaction(async tx=>{
    const account=await tx.get('financeAccounts',cmd.orderId);if(!account)fail('Invoice not found.');
-   const next=accountMovement(account,cmd,at);
-   tx.put('financeAccounts',cmd.orderId,next);tx.put('financeLedger',eventId,{kind:cmd.type,at,actorUid:actor.uid,orderId:cmd.orderId,amountFils:Number(cmd.amountFils),method:cmd.method||'',note:String(cmd.note||'').slice(0,240),reference:String(cmd.reference||''),chequeDate:cmd.chequeDate||''});
-  });
+   if(cmd.method==='courier'&&(cmd.type!=='collect'||settlementKind(account)!=='cod'||!reference))fail('Courier remittance is only available for classified COD invoices and requires a settlement reference.');
+   if(['collect','refund'].includes(cmd.type)&&cmd.effectiveDate&&!reference)fail('Enter a receipt, payment voucher or transaction reference.');
+   const next=accountMovement(account,{...cmd,reference},at);
+   const method=['clear-cheque','bounce-cheque'].includes(cmd.type)?'cheque':cmd.method||'';
+   const beforeCheque=(account.cheques||[]).find(c=>c.key===key)||null,afterCheque=(next.cheques||[]).find(c=>c.key===key)||null;
+   tx.put('financeAccounts',cmd.orderId,{...next,lastFinanceEventId:eventId});tx.put('financeLedger',eventId,{kind:cmd.type,at,effectiveDate,actorUid:actor.uid,orderId:cmd.orderId,amountFils:Number(cmd.amountFils),method,note:String(cmd.note||'').slice(0,240),reference,receiptKey:key,chequeDate:cmd.chequeDate||'',beforeCheque,afterCheque});
+   });
+  }
  }
  async function mutate(cmd){
   const actor=who();if(!actor)fail('Sign in first.');

@@ -1,5 +1,5 @@
-import {productionStages} from './live-orders.mjs?v=4';
-import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=5';
+import {productionStages} from './live-orders.mjs?v=5';
+import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=6';
 import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=8';
 import {isRep} from './team.mjs?v=2';
 import {areaOptions} from './nex-foundation.mjs?v=3';
@@ -86,7 +86,8 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  }
  function formView(){
   const c=getCustomer(form.customerId);
-  const inventory=new Map(stockRows(state,data,{excludeId:form.id}).map(x=>[x.id,x.available]));
+  const privateStock=state?.live&&isRep(sessionRole);
+  const inventory=privateStock?new Map():new Map(stockRows(state,data,{excludeId:form.id}).map(x=>[x.id,x.available]));
   return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Choose a pharmacy, confirm payment terms and add products.</p></div>${button('cancel','Cancel')}</div>
    <label class="nw-field"><span>Pharmacy</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Search pharmacy name or area" value="${esc(form.lookup)}"></label>
    ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${esc(c.id)} · ${esc(c?.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
@@ -95,14 +96,14 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
      <label class="nw-field"><span>Payment method</span><select id="nw-payment"><option value="cash" ${form.payment==='cash'?'selected':''}>Cash</option><option value="cheque" ${form.payment==='cheque'?'selected':''}>Cheque</option></select></label>
      <label class="nw-field" id="nw-cheque-field" ${form.payment==='cheque'?'':'hidden'}><span>Cheque date</span><input type="date" id="nw-cheque-date" value="${esc(form.chequeDate)}" ${form.payment==='cheque'?'required':''}></label>
    </div></fieldset>
-   <h3 class="nw-entry-title">Products & availability</h3><p class="nw-entry-note">Bonus units are free and count toward stock. ${state?.live?'Availability is provisional until GM approval reserves the order.':'Stock is reserved when the order is submitted.'}</p>
-   <div class="nw-products">${orderProducts().map(p=>{const brand=catalogForProduct(p.id), name=state?.live?p.name:brand?.short||p.name, available=inventory.get(p.id)||0;return `<div class="nw-product" data-nw-product="${esc(p.id)}">${brand?.card?`<img alt="" src="${esc(brand.card)}">`:'<span aria-hidden="true">SKU</span>'}<span><strong>${esc(name)}${p.active===false?' · Inactive — remove from draft':''}</strong><small>${money(unitPrice(p))} / paid unit</small><small class="nw-stock-caption" data-available="${available}">${available} available</small></span><label><span>Paid units</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} paid units" data-nw-qty="${esc(p.id)}" value="${esc(form.qty[p.id]||'')}" placeholder="0"></label><label><span>Bonus</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} bonus units" data-nw-bonus="${esc(p.id)}" value="${esc(form.bonus[p.id]||'')}" placeholder="0"></label></div>`}).join('')}</div>
+   <h3 class="nw-entry-title">${privateStock?'Products':'Products & availability'}</h3><p class="nw-entry-note">${privateStock?'Enter paid and bonus quantities. Warehouse availability is reviewed by management before final approval.':state?.live?'Bonus units are free and count toward stock. Availability is provisional until GM approval reserves the order.':'Bonus units are free and count toward stock. Stock is reserved when the order is submitted.'}</p>
+   <div class="nw-products">${orderProducts().map(p=>{const brand=catalogForProduct(p.id), name=state?.live?p.name:brand?.short||p.name, available=inventory.get(p.id)||0;return `<div class="nw-product" data-nw-product="${esc(p.id)}">${brand?.card?`<img alt="" src="${esc(brand.card)}">`:'<span aria-hidden="true">SKU</span>'}<span><strong>${esc(name)}${p.active===false?' · Inactive — remove from draft':''}</strong><small>${money(unitPrice(p))} / paid unit</small>${privateStock?'':`<small class="nw-stock-caption" data-available="${available}">${available} available</small>`}</span><label><span>Paid units</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} paid units" data-nw-qty="${esc(p.id)}" value="${esc(form.qty[p.id]||'')}" placeholder="0"></label><label><span>Bonus</span><input type="number" min="0" max="999" step="1" inputmode="numeric" aria-label="${esc(name)} bonus units" data-nw-bonus="${esc(p.id)}" value="${esc(form.bonus[p.id]||'')}" placeholder="0"></label></div>`}).join('')}</div>
    <label class="nw-field"><span>Order note (optional)</span><textarea id="nw-order-note" rows="2" maxlength="240" placeholder="Example: replenishment for a winter skincare display">${esc(form.note)}</textarea></label>
    <div class="nw-form-foot"><div><span class="eyebrow">NET TRADE VALUE</span><strong id="nw-total" aria-live="polite">${totals()}</strong></div>${button('save','Save draft','primary')}</div>
   </section>`;
  }
  function checkInputs(){
-  if(mode!=='form'||!form)return;
+  if(mode!=='form'||!form||(state?.live&&isRep(sessionRole)))return;
   const live=new Map(stockRows(state,data,{excludeId:form.id}).map(x=>[x.id,x.available]));
   for(const el of host.querySelectorAll('[data-nw-product]')){
    const id=el.dataset.nwProduct, caption=el.querySelector('[data-available]'), available=live.get(id)||0;
@@ -223,7 +224,7 @@ export function buildNexStock({data,host,read,stockCommand,financeCommand,orderC
  return {render(state){
   const token=++revision;
   host.innerHTML=stockView(state);
-  if(state?.live&&stockCommand)mountLiveOperations(host,{data,stockCommand,financeCommand,orderCommand,reload:async()=>{const s=await read();if(token===revision&&host.querySelector('.nw-stock')){const shell=host.querySelector('.nw-stock');shell.outerHTML=stockView(s);}}});
+  if(state?.live&&stockCommand)mountLiveOperations(host,{data,stockCommand,financeCommand,orderCommand,initial:'warehouse',standalone:true,reload:async()=>{const s=await read();if(token===revision&&host.querySelector('.nw-stock')){const shell=host.querySelector('.nw-stock');shell.outerHTML=stockView(s);}}});
   if(state||!read)return;
   Promise.resolve().then(read).then(s=>{
    if(token===revision&&host.querySelector('.nw-stock'))host.innerHTML=stockView(s);

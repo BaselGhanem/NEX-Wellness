@@ -16,11 +16,11 @@ service cloud.firestore {
   function screenEdit(k){return supMode(k,'edit')=='edit';}
   function supEdit(k){return supervisor() && screenEdit(k);}
   function analyticsRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view')));}
-  function rosterRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('people','edit')));}
-  function productRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('catalog','view') || screenView('orders','edit') || screenView('settings','edit') || screenView('stock','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit')));}
-  function entityRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('forecast','view') || screenView('targets','edit')));}
+  function rosterRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('people','edit') || screenView('finance','edit')));}
+  function productRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('catalog','view') || screenView('orders','edit') || screenView('settings','edit') || screenView('stock','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('finance','edit')));}
+  function entityRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('finance','edit')));}
   function salesRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('forecast','view') || screenView('targets','edit') || screenView('plan','view')));}
-  function orderRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit')));}
+  function orderRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('finance','edit')));}
   function visitRead(){return gm() || (supervisor() && (screenView('visits','edit') || screenView('plan','view') || screenView('targets','edit') || screenView('gifts','edit') || screenView('follow','view')));}
   function peopleAccess(){return gm() || rep() || supView('people','edit');}
   function stockView(){return gm() || supView('stock','edit');}
@@ -28,7 +28,7 @@ service cloud.firestore {
   function stockEdit(){return owner() || scopedStockUser();}
   function validPermissions(d){
    let p=d.get('permissions',{});
-   return p is map && (d.role=='supervisor' || p.size()==0) && p.keys().hasOnly(['dashboard', 'opportunities', 'follow', 'customer', 'catalog', 'orders', 'accounts', 'settings', 'stock', 'visits', 'plan', 'gifts', 'online', 'forecast', 'targets', 'people']) &&
+   return p is map && (d.role=='supervisor' || p.size()==0) && p.keys().hasOnly(['dashboard', 'opportunities', 'follow', 'customer', 'catalog', 'orders', 'accounts', 'settings', 'stock', 'visits', 'plan', 'gifts', 'online', 'forecast', 'targets', 'people', 'finance']) &&
    p.get('dashboard','view') in ['hidden', 'view'] &&
    p.get('opportunities','view') in ['hidden', 'view'] &&
    p.get('follow','view') in ['hidden', 'view'] &&
@@ -44,7 +44,8 @@ service cloud.firestore {
    p.get('online','edit') in ['hidden', 'view', 'edit'] &&
    p.get('forecast','view') in ['hidden', 'view'] &&
    p.get('targets','edit') in ['hidden', 'view', 'edit'] &&
-   p.get('people','edit') in ['hidden', 'view', 'edit'];
+   p.get('people','edit') in ['hidden', 'view', 'edit'] &&
+   p.get('finance','edit') in ['hidden','view','edit'];
   }
   function rep(){return approved() && get(userpath()).data.role in ['mr','rep2','rep3','rep4'];}
   function myRep(){return get(userpath()).data.repId;}
@@ -425,7 +426,7 @@ service cloud.firestore {
      parsedDate(old.updatedAt.split('T')[0])!=localDay() || summary.available==before.available+sellableDelta);
   }
   match /inventory/{id}{
-   allow read: if gm() || rep() || supView('orders','edit') || supView('online','edit') || supView('stock','edit');
+   allow read: if gm() || supView('orders','edit') || supView('online','edit') || supView('stock','edit');
    allow create,update: if adjustmentLink(id) || (gm() && inventoryShape(request.resource.data,id));
   }
   match /leaveBalances/{id}{allow read: if gm() || (peopleAccess() && ownUser(resource.data));allow create,update: if gm();}
@@ -434,8 +435,124 @@ service cloud.firestore {
   match /onlineRefs/{id}{allow read: if gm() || supView('online','edit');allow create: if (gm() || supEdit('online')) && (!request.resource.data.get('historical',false) || owner());}
   match /inventoryPrivate/{id}{allow read: if stockView();allow create,update: if adjustmentLink(id) || gm();}
   match /inventoryLedger/{id}{allow read: if stockView();allow create: if (!id.matches('^adj_.*$') && gm()) || (id.matches('^adj_[0-9a-f]{64}$') && checkedAdjustment(id,request.resource.data));}
-  match /financeLedger/{id}{allow read,create: if gm();}
-  match /financeAccounts/{id}{allow read,create,update: if gm();}
+  // Finance is an independent GM-controlled screen. Supervisor edits must have
+  // a matching immutable event in the same atomic transaction; no invoice or
+  // stock creation, financial-history rewrite, or approval privilege is added.
+  function financeView(){return gm() || supView('finance','edit');}
+  function financeEdit(){return gm() || supEdit('finance');}
+  function financeEventPath(id){return /databases/$(db)/documents/financeLedger/$(id);}
+  function financeAccountPath(id){return /databases/$(db)/documents/financeAccounts/$(id);}
+  function financeAccountLink(id){
+   let event=request.resource.data.lastFinanceEventId;
+   return supEdit('finance') && event is string && event!=resource.data.get('lastFinanceEventId','') &&
+    !exists(financeEventPath(event)) && existsAfter(financeEventPath(event)) &&
+    getAfter(financeEventPath(event)).data.orderId==id && getAfter(financeEventPath(event)).data.actorUid==request.auth.uid;
+  }
+  function settlementTypeValid(k){return k in ['unclassified','cod','credit','direct'];}
+  function optionalFinanceDay(d){return d=='' || (d is string && d.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$'));}
+  function classificationOK(e,old,n){
+   return e.keys().hasOnly(['kind','at','actorUid','orderId','amountFils','reference','previous','settlementType','dueDate','note']) &&
+    e.amountFils==0 && settlementTypeValid(e.settlementType) && e.previous==old.get('settlementType','unclassified') &&
+    optionalFinanceDay(e.dueDate) && (e.settlementType!='unclassified'||(e.dueDate==''&&e.reference=='')) &&
+    n.diff(old).affectedKeys().hasOnly(['id','settlementType','dueDate','settlementReference','classifiedAt','classifiedBy','lastFinanceEventId']) &&
+    n.settlementType==e.settlementType && n.dueDate==e.dueDate && n.settlementReference==e.reference &&
+    n.classifiedAt==e.at && n.classifiedBy==request.auth.uid;
+  }
+  function balanceOf(a){return a.receivableFils-a.returnedFils-a.paidFils+a.refundFils;}
+  function unchangedCollectionLists(old,n){return n.cheques==old.get('cheques',[]) && n.get('receiptKeys',[])==old.get('receiptKeys',[]);}
+  function cashCollectionOK(e,old,n){
+   let keys=old.get('receiptKeys',[]);
+   return e.method in ['cash','bank','courier'] && (e.method!='courier'||old.get('settlementType','')=='cod') &&
+    e.beforeCheque==null && e.afterCheque==null && !keys.hasAny([e.receiptKey]) &&
+    n.get('receiptKeys',[])==keys.concat([e.receiptKey]) && n.cheques==old.get('cheques',[]) &&
+    n.paidFils==old.paidFils+e.amountFils && n.refundFils==old.refundFils && n.chequePendingFils==old.chequePendingFils;
+  }
+  function chequeCollectionOK(e,old,n){
+   let c=e.afterCheque;
+   return e.method=='cheque' && e.beforeCheque==null && c is map &&
+    c.keys().hasOnly(['reference','key','dueDate','amountFils','status','receivedAt']) &&
+    c.reference==e.reference && c.key==e.receiptKey && c.dueDate==e.chequeDate && c.dueDate!='' && optionalFinanceDay(c.dueDate) &&
+    c.amountFils==e.amountFils && c.status=='pending' && c.receivedAt==e.at &&
+    !old.get('receiptKeys',[]).hasAny([c.key]) && n.get('receiptKeys',[])==old.get('receiptKeys',[]) &&
+    n.cheques==old.get('cheques',[]).concat([c]) && n.paidFils==old.paidFils && n.refundFils==old.refundFils &&
+    n.chequePendingFils==old.chequePendingFils+e.amountFils;
+  }
+  function chequeDecisionOK(e,old,n){
+   let b=e.beforeCheque;let c=e.afterCheque;
+   return e.method=='cheque' && b is map && c is map && b.status=='pending' && b.key==e.receiptKey && b.amountFils==e.amountFils &&
+    old.cheques.hasAny([b]) && c.diff(b).affectedKeys().hasOnly(['status','decidedAt']) &&
+    c.status==(e.kind=='clear-cheque'?'cleared':'bounced') && c.decidedAt==e.at && n.cheques.hasAny([c]) &&
+    old.cheques.size()==n.cheques.size() && old.cheques.removeAll([b])==n.cheques.removeAll([c]) &&
+    n.get('receiptKeys',[])==old.get('receiptKeys',[]) && n.refundFils==old.refundFils &&
+    n.chequePendingFils==old.chequePendingFils-e.amountFils && n.paidFils==old.paidFils+(e.kind=='clear-cheque'?e.amountFils:0);
+  }
+  function financeMovementOK(e,old,n){
+   return e.keys().hasOnly(['kind','at','effectiveDate','actorUid','orderId','amountFils','method','note','reference','receiptKey','chequeDate','beforeCheque','afterCheque']) &&
+    e.kind in ['collect','clear-cheque','bounce-cheque','refund'] && e.amountFils is int && e.amountFils>0 &&
+    e.effectiveDate is string && e.effectiveDate.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && parsedDate(e.effectiveDate)<=localDay() &&
+    e.reference.size()>0 && e.receiptKey is string && e.receiptKey.size()>0 && e.receiptKey.size()<=120 &&
+    n.diff(old).affectedKeys().hasOnly(['id','cheques','receiptKeys','paidFils','refundFils','chequePendingFils','updatedAt','lastFinanceEventId']) &&
+    n.updatedAt==e.at && n.paidFils is int && n.refundFils is int && n.chequePendingFils is int &&
+    n.paidFils>=0 && n.refundFils>=0 && n.chequePendingFils>=0 &&
+    (e.kind=='collect' ? e.amountFils<=balanceOf(old)-old.chequePendingFils && (e.method=='cheque'?chequeCollectionOK(e,old,n):cashCollectionOK(e,old,n)) :
+     e.kind=='refund' ? e.amountFils<=-balanceOf(old) && e.method in ['cash','bank','cheque'] && n.refundFils==old.refundFils+e.amountFils && n.paidFils==old.paidFils && n.chequePendingFils==old.chequePendingFils && unchangedCollectionLists(old,n) :
+     e.amountFils<=old.chequePendingFils && chequeDecisionOK(e,old,n));
+  }
+  function supervisorFinanceEvent(event,e){
+   let p=financeAccountPath(e.orderId);let old=get(p).data;let n=getAfter(p).data;
+   return supEdit('finance') && exists(p) && existsAfter(p) && n.lastFinanceEventId==event &&
+    old.get('lastFinanceEventId','')!=event && n.get('id',e.orderId)==e.orderId && e.actorUid==request.auth.uid &&
+    e.at is string && e.at.size()<=40 && e.note is string && e.note.size()<=240 &&
+    e.reference is string && e.reference.size()<=120 &&
+    (e.kind=='classification'?classificationOK(e,old,n):financeMovementOK(e,old,n));
+  }
+  function supervisorExpense(e){
+   return supEdit('finance') && e.keys().hasOnly(['kind','at','actorUid','amountFils','note']) && e.kind=='expense' &&
+    e.actorUid==request.auth.uid && e.at is string && e.at.size()<=40 &&
+    e.amountFils is int && e.amountFils>0 && e.note is string && e.note.size()>0 && e.note.size()<=240;
+  }
+  match /financeLedger/{id}{
+   allow read: if financeView();
+   allow create: if gm() || (request.resource.data.kind=='expense'?supervisorExpense(request.resource.data):supervisorFinanceEvent(id,request.resource.data));
+  }
+  match /financeAccounts/{id}{
+   allow read: if financeView();
+   allow create: if gm();
+   allow update: if gm() || financeAccountLink(id);
+  }
+  // Private supporting documents on the free Firestore tier. Metadata queries
+  // never retrieve file bytes. Each pair is created atomically and immutable.
+  function financeMetadataPath(id){return /databases/$(db)/documents/financeDocuments/$(id);}
+  function financeFilePath(id){return /databases/$(db)/documents/financeDocumentFiles/$(id);}
+  function financeMovementPath(id){return /databases/$(db)/documents/financeLedger/$(id);}
+  function evidenceMetadata(id,d){
+   return d.keys().hasOnly(['id','orderId','kind','movementId','name','mime','byteSize','sha256','encodedSize','createdAt','actorUid']) &&
+    id.matches('^doc_[0-9a-f]{64}$') && d.id==id && d.actorUid==request.auth.uid && d.orderId is string && exists(financeAccountPath(d.orderId)) &&
+    d.kind in ['invoice','voucher'] && d.movementId is string &&
+    (d.kind=='invoice'?d.movementId=='':
+     exists(financeMovementPath(d.movementId)) && get(financeMovementPath(d.movementId)).data.orderId==d.orderId &&
+     get(financeMovementPath(d.movementId)).data.kind in ['collect','clear-cheque','bounce-cheque','refund']) &&
+    d.name is string && d.name.size()>0 && d.name.size()<=140 && d.mime in ['application/pdf','image/jpeg','image/png'] &&
+    d.byteSize is int && d.byteSize>=8 && d.byteSize<=614400 && d.sha256 is string && d.sha256.matches('^[0-9a-f]{64}$') &&
+    d.encodedSize is int && d.encodedSize>=12 && d.encodedSize<=819200 &&
+    d.encodedSize*3>=d.byteSize*4 && d.encodedSize*3<=d.byteSize*4+12 &&
+    d.createdAt is string && d.createdAt.size()<=40 &&
+    !exists(financeFilePath(id)) && existsAfter(financeFilePath(id)) &&
+    getAfter(financeFilePath(id)).data.payload.size()==d.encodedSize;
+  }
+  match /financeDocuments/{id}{
+   allow read: if financeView();
+   allow create: if financeEdit() && evidenceMetadata(id,request.resource.data);
+  }
+  match /financeDocumentFiles/{id}{
+   allow read: if financeView();
+   allow create: if financeEdit() && id.matches('^doc_[0-9a-f]{64}$') &&
+    request.resource.data.keys().hasOnly(['id','payload']) && request.resource.data.id==id &&
+    request.resource.data.payload is string && request.resource.data.payload.size()>=12 && request.resource.data.payload.size()<=819200 &&
+    !exists(financeMetadataPath(id)) && existsAfter(financeMetadataPath(id)) &&
+    getAfter(financeMetadataPath(id)).data.encodedSize==request.resource.data.payload.size();
+  }
+
   // Source evidence is separate from every operational ledger. Owner only.
   match /migrationReview/{id}{
    allow read: if owner();

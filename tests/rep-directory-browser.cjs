@@ -9,12 +9,12 @@ const profiles={
  'sup@example.invalid':{email:'sup@example.invalid',uid:'sup',role:'supervisor',repId:'',person:'Supervisor fixture',active:true,permissions:params.has('mode')?{accounts:params.get('mode')}:{accounts:'edit'}}
 };
 const auth={currentUser:{...profiles[actor+'@example.invalid'],emailVerified:true},authStateReady:async()=>{}};
-const db={users:profiles,repSlots:{'NE-01':{repId:'NE-01',email:'rep@example.invalid'},'NE-02':{repId:'NE-02',email:'rep2@example.invalid'}},products:{sku:{id:'sku',name:'Fixture SKU',price:3,active:true}},entities:{a:{id:'a',name:'Assigned pharmacy',repId:'NE-01',type:'pharmacy',area:'Amman',active:true,sourceSample:'Historical source'},c:{id:'c',name:'Assigned doctor',repId:'NE-01',type:'doctor',area:'Amman',active:true},b:{id:'b',name:'Other territory pharmacy',repId:'NE-02',type:'pharmacy',area:'Amman',active:true}},sales:{},targets:{},inventory:{},inventoryPrivate:{},inventoryLedger:{},orders:{},gifts:{},visits:{},leaves:{},payroll:{},leaveBalances:{},financeLedger:{},financeAccounts:{},orderPrivate:{}};
-const writes=[];globalThis.fixtureData={db,writes};
+const db={users:profiles,repSlots:{'NE-01':{repId:'NE-01',email:'rep@example.invalid'},'NE-02':{repId:'NE-02',email:'rep2@example.invalid'}},products:{sku:{id:'sku',name:'Fixture SKU',price:3,active:true}},entities:{a:{id:'a',name:'Assigned pharmacy',repId:'NE-01',type:'pharmacy',area:'Amman',active:true,sourceSample:'Historical source'},c:{id:'c',name:'Assigned doctor',repId:'NE-01',type:'doctor',area:'Amman',active:true},b:{id:'b',name:'Other territory pharmacy',repId:'NE-02',type:'pharmacy',area:'Amman',active:true}},sales:{},targets:{},inventory:{sku:{productId:'sku',onHand:77,reserved:2,available:75}},inventoryPrivate:{},inventoryLedger:{},orders:{},gifts:{},visits:{},leaves:{},payroll:{},leaveBalances:{},financeLedger:{},financeAccounts:{},orderPrivate:{}};
+const writes=[],reads=[],watches=[];globalThis.fixtureData={db,writes,reads,watches};
 const snap=(c,id)=>({exists:()=>Object.hasOwn(db[c]||{},id),id,data:()=>db[c]?.[id]?structuredClone(db[c][id]):undefined,metadata:{fromCache:false}});
 const save=(r,value)=>{writes.push({c:r.c,id:r.id,value:structuredClone(value)});(db[r.c]||={})[r.id]=structuredClone(value)};
 const update=(r,value)=>save(r,{...db[r.c][r.id],...value});
-export const initializeApp=()=>({}),initializeAuth=()=>auth,getIdTokenResult=async u=>({signInProvider:'google.com',claims:{email:u.email,email_verified:true}}),onIdTokenChanged=()=>()=>{},signOut=async()=>{},memoryLocalCache=()=>({}),initializeFirestore=()=>({}),doc=(_,c,id)=>({c,id}),collection=(_,c)=>({c}),where=(field,_,value)=>({field,value}),query=(r,...filters)=>({...r,filters}),getDocFromServer=async r=>snap(r.c,r.id),getDocsFromServer=async r=>({docs:Object.keys(db[r.c]||{}).filter(id=>(r.filters||[]).every(f=>db[r.c][id][f.field]===f.value)).map(id=>snap(r.c,id))}),onSnapshot=()=>()=>{},runTransaction=async(_,fn)=>fn({get:async r=>snap(r.c,r.id),set:save}),setDoc:save,updateDoc:update;
+export const initializeApp=()=>({}),initializeAuth=()=>auth,getIdTokenResult=async u=>({signInProvider:'google.com',claims:{email:u.email,email_verified:true}}),onIdTokenChanged=()=>()=>{},signOut=async()=>{},memoryLocalCache=()=>({}),initializeFirestore=()=>({}),doc=(_,c,id)=>({c,id}),collection=(_,c)=>({c}),where=(field,_,value)=>({field,value}),query=(r,...filters)=>({...r,filters}),getDocFromServer=async r=>snap(r.c,r.id),getDocsFromServer=async r=>(reads.push(r.c),{docs:Object.keys(db[r.c]||{}).filter(id=>(r.filters||[]).every(f=>db[r.c][id][f.field]===f.value)).map(id=>snap(r.c,id))}),onSnapshot=r=>(watches.push(r.c),()=>{}),runTransaction=async(_,fn)=>fn({get:async r=>snap(r.c,r.id),set:save}),setDoc:save,updateDoc:update;
 `.replace('setDoc:save,updateDoc:update','setDoc=save,updateDoc=update');
 const mime={'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2','.webmanifest':'application/manifest+json'};
 const server=createServer((req,res)=>{try{
@@ -39,6 +39,8 @@ const server=createServer((req,res)=>{try{
   let p=await load('rep','',true);await open(p,'accounts');
   assert.equal(await p.getByText('Other territory pharmacy',{exact:false}).count(),0);
   assert.equal(await p.locator('[data-live="rep-toggle"]').count(),0);
+  assert.equal(await p.locator('#sidebar-nav [data-page=stock]').count(),0);
+  assert.equal(await p.locator('#mobile-nav [data-page=stock]').count(),0);
   const add=p.locator('form[data-live="entity"]');assert.deepEqual(await add.locator('[name=entityType] option').evaluateAll(xs=>xs.map(x=>x.value)),['','pharmacy','doctor']);
   await add.locator('[name=entityType]').selectOption('doctor');await add.locator('[name=area]').selectOption('Amman / Amman');await add.locator('[name=name]').fill('New doctor fixture');
   assert.equal(await add.locator('[name=repId]').inputValue(),'NE-01');await add.getByRole('button',{name:'Add entity'}).click();
@@ -54,6 +56,8 @@ const server=createServer((req,res)=>{try{
   assert.equal(await p.evaluate(()=>fixtureData.writes.length),3);
   await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page="orders"]').click());
   await p.getByRole('button',{name:'+ New order',exact:true}).click();
+  assert.equal(await p.locator('.nw-stock-caption,[data-available]').count(),0);
+  assert.equal(await p.evaluate(()=>fixtureData.reads.includes('inventory')||fixtureData.watches.includes('inventory')),false);
   await p.getByRole('button',{name:'+ Add new pharmacy',exact:true}).click();
   await p.locator('#nw-new-name').fill('Fresh pharmacy fixture');
   await p.locator('#nw-new-area').selectOption('Amman / Amman');
@@ -64,6 +68,20 @@ const server=createServer((req,res)=>{try{
   await p.getByRole('button',{name:'Save draft'}).click();await p.locator('.nw-detail').waitFor();
   assert.equal(await p.evaluate(()=>Object.keys(fixtureData.db.visits).length),0);
   assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.orders)[0].status),'draft');
+  await p.getByRole('button',{name:'Submit to Commercial Supervisor',exact:false}).click();
+  await p.getByText('Submitted',{exact:true}).first().waitFor();
+  assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.orders)[0].status),'supervisor');
+  await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page=visits]').click());
+  await p.getByRole('button',{name:'Log visit'}).click();
+  await p.locator('[name=customerId]').selectOption('__other__');
+  await p.locator('[name=siteName]').fill('Unregistered pharmacy visit fixture');
+  await p.locator('[name=siteArea]').fill('Amman');
+  await p.locator('[name=objective]').selectOption('Routine follow-up');
+  await p.locator('form[data-nxcrm-entry] [name=outcome]').selectOption('Completed');
+  await p.getByRole('button',{name:'Save visit'}).click();
+  await p.getByText('Unregistered pharmacy visit fixture',{exact:true}).waitFor();
+  assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.visits)[0].repId),'NE-01');
+  assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.entities).some(x=>x.name==='Unregistered pharmacy visit fixture')),false);
   assert.equal(await p.evaluate(()=>document.querySelector('.sidebar .brand img').getAttribute('src')),'./assets/nex/logo-horizontal.webp');
   assert.equal(await p.evaluate(()=>document.querySelector('.topbar .mobile-mark').getAttribute('src')),'./assets/nex/logo-horizontal.webp');
   await p.close();

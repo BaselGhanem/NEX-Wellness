@@ -1,6 +1,6 @@
 // Isolated UI + transaction contract. No production or external network.
 const {test}=require('node:test'),assert=require('node:assert/strict'),{readFileSync}=require('node:fs'),{JSDOM}=require('jsdom');
-const source=readFileSync('nex-cloud.mjs','utf8').replace('./nex-access.mjs?v=2',require('node:url').pathToFileURL(require('node:path').resolve('nex-access.mjs')).href).replace("import('./nex-firebase-config.mjs')",'Promise.resolve(globalThis.__adminMock.cfg)').replace("import(base+'firebase-app.js')",'Promise.resolve(globalThis.__adminMock.app)').replace("import(base+'firebase-auth.js')",'Promise.resolve(globalThis.__adminMock.authSDK)').replace("import(base+'firebase-firestore.js')",'Promise.resolve(globalThis.__adminMock.fs)');
+const source=readFileSync('nex-cloud.mjs','utf8').replace('./nex-access.mjs?v=3',require('node:url').pathToFileURL(require('node:path').resolve('nex-access.mjs')).href).replace("import('./nex-firebase-config.mjs')",'Promise.resolve(globalThis.__adminMock.cfg)').replace("import(base+'firebase-app.js')",'Promise.resolve(globalThis.__adminMock.app)').replace("import(base+'firebase-auth.js')",'Promise.resolve(globalThis.__adminMock.authSDK)').replace("import(base+'firebase-firestore.js')",'Promise.resolve(globalThis.__adminMock.fs)');
 const tick=()=>new Promise(r=>setTimeout(r,0));
 test('GM directory supports new reps, reserved slots, supervisor/GM and revoke/restore without touching history',async()=>{
  const dom=new JSDOM('<main id="root"></main>',{url:'https://example.invalid/?live=1'});

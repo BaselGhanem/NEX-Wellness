@@ -19,7 +19,7 @@ function visitSites(ctx,type,rep){
 export function demoVisitSamples(ctx,now=new Date()){
  if(!ctx.demoExamples)return [];
  const on=offset=>{const d=new Date(now);d.setDate(d.getDate()+offset);return localVisitDate(d);};
- const copies={hospital:['New product introduction','Follow-up needed','Met the outpatient team; follow up with the product brief.'],
+ const copies={warehouse:['Routine follow-up','Completed','Reviewed distribution follow-up.'],hospital:['New product introduction','Follow-up needed','Met the outpatient team; follow up with the product brief.'],
   doctor:['Routine follow-up','Completed','Discussed suitable skincare routines and agreed to reconnect next month.'],
   center:['Training or merchandising','Follow-up needed','Team requested a short product orientation at the next visit.'],
   pharmacy:['Stock or availability check','Order opportunity','Checked shelf availability and flagged two products for replenishment.']};
@@ -75,7 +75,7 @@ export function saveVisit(input,ctx,{storage=globalThis.localStorage,now=new Dat
  const type=input.type||'pharmacy';
  if(!Object.hasOwn(visitTypes,type))throw new Error('Choose a visit type.');
  let customer=visitSites(ctx,type,rep).find(x=>String(x.id)===String(input.customerId));
- if(type!=='pharmacy'&&input.customerId===other){
+ if(input.customerId===other){
   const name=text(input.siteName,160),area=text(input.siteArea,100);
   if(name.length<3||area.length<2)throw new Error('Enter the name and area of the place you visited.');
   customer={id:'visit-custom-'+String(id()),name,area};
@@ -114,7 +114,7 @@ function viewHtml(ctx){
   ${canLog?`<section class="nx-crm-card" id="nx-crm-entry" hidden><div class="nx-crm-sectionhead"><div><span class="nx-crm-kicker">NEW ENTRY</span><h2>Log a visit</h2></div><button type="button" class="nx-crm-quiet" data-nxcrm-cancel>Close</button></div>
     <form data-nxcrm-entry><div class="nx-crm-fields">
      <label>Visit type <select name="type">${Object.entries(visitTypes).map(([id,name])=>`<option value="${e(id)}">${e(name)}</option>`).join('')}</select></label>
-     <label>Destination <select name="customerId" required>${selectOptions(clients,team?'Select a pharmacy':'Select an assigned pharmacy')}</select></label>
+     <label>Destination <select name="customerId" required>${selectOptions([...clients,{id:other,name:'Other - enter a destination'}],team?'Select a pharmacy':'Select an assigned pharmacy')}</select></label>
      <label data-nxcrm-custom hidden>Destination name <input name="siteName" maxlength="160" dir="auto" disabled></label>
      <label data-nxcrm-custom hidden>Area <input name="siteArea" maxlength="100" dir="auto" disabled></label>
      <label>Visit date <input type="date" name="date" value="${localVisitDate()}" max="${localVisitDate()}" required></label>
@@ -125,7 +125,7 @@ function viewHtml(ctx){
      <label class="nx-crm-span">Notes <textarea name="notes" rows="3" maxlength="500" placeholder="What happened and what should happen next?"></textarea></label>
     </div><section class="nx-crm-section" data-crm-consumption hidden></section>
     <details class="nx-crm-section" data-crm-sample><summary>Sample delivery (optional)</summary><div class="nx-crm-fields"><label>Product <select name="sampleProduct">${selectOptions(ctx.products||[],'No sample')}</select></label><label>Quantity <input type="number" name="sampleQty" min="1" max="9999" step="1" inputmode="numeric"></label></div></details>
-    <footer class="nx-crm-formfoot"><span data-nxcrm-destination-note>${team?'All registered pharmacies are available.':'Only pharmacies assigned to you are available.'}</span><button class="nx-crm-primary" type="submit">Save visit</button></footer>
+    <footer class="nx-crm-formfoot"><span data-nxcrm-destination-note>${team?'Choose a registered pharmacy or enter a new destination for this visit only.':'Choose an assigned pharmacy or enter a new destination for this visit only.'}</span><button class="nx-crm-primary" type="submit">Save visit</button></footer>
     <p class="nx-crm-message" data-nxcrm-message role="alert" hidden></p>
     </form></section>`:''}
   <section class="nx-crm-card nx-crm-log">
@@ -180,7 +180,7 @@ export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
    toggle.addEventListener('click',()=>show(section.hidden));
    root.querySelector('[data-nxcrm-cancel]').addEventListener('click',()=>show(false));
    function syncCustom(){
-    const custom=form.elements.type.value!=='pharmacy'&&form.elements.customerId.value===other;
+    const custom=form.elements.customerId.value===other;
     for(const label of form.querySelectorAll('[data-nxcrm-custom]')){
      label.hidden=!custom;const input=label.querySelector('input');input.disabled=!custom;input.required=custom;
     }
@@ -188,14 +188,14 @@ export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
     const sample=form.querySelector('[data-crm-sample]'),allowed=['doctor','pharmacy'].includes(type);
     sample.hidden=!allowed;
     for(const name of ['sampleProduct','sampleQty']){form.elements[name].disabled=!allowed;if(!allowed)form.elements[name].value='';}
-    area.hidden=type!=='pharmacy'||!id;
+    area.hidden=type!=='pharmacy'||!id||custom;
     area.innerHTML=area.hidden?'':`<h3>Purchase history and consumption</h3><p>All recorded sales periods. Enter consumption only if reported by the pharmacy.</p><div class="nx-crm-history-products">${pharmacySales(getContext(),id).map(p=>`<div><strong>${e(p.name)}</strong><small>${p.last?`${e(p.sold)} sold · Last sale: ${e(p.last)}`:'No previous sales'}</small><label>Actual consumption <input type="number" name="pull_${e(p.id)}" min="0" max="9999" step="1" inputmode="numeric" placeholder="Optional"></label></div>`).join('')}</div>`;
    }
    function syncDestination(){
     const ctx=getContext(),type=form.elements.type.value;
     const options=visitSites(ctx,type,scope(ctx).rep);
-    form.elements.customerId.innerHTML=selectOptions(type==='pharmacy'?options:[...options,{id:other,name:'Other - enter a destination'}],type==='pharmacy'?(scope(ctx).team?'Select a pharmacy':'Select an assigned pharmacy'):'Select a '+visitTypes[type].toLowerCase());
-    root.querySelector('[data-nxcrm-destination-note]').textContent=type==='pharmacy'?(scope(ctx).team?'All registered pharmacies are available.':'Only pharmacies assigned to you are available.'):'Choose a destination or enter its name.';
+    form.elements.customerId.innerHTML=selectOptions([...options,{id:other,name:'Other - enter a destination'}],type==='pharmacy'?(scope(ctx).team?'Select a pharmacy':'Select an assigned pharmacy'):'Select a '+visitTypes[type].toLowerCase());
+    root.querySelector('[data-nxcrm-destination-note]').textContent=type==='pharmacy'?(scope(ctx).team?'Choose a registered pharmacy or enter a new destination for this visit only.':'Choose an assigned pharmacy or enter a new destination for this visit only.'):'Choose a destination or enter its name.';
     syncCustom();
    }
    form.elements.type.addEventListener('change',syncDestination);

@@ -59,6 +59,7 @@ test('rep sees own territory only, and cannot write other territory or list all'
  await assertFails(setDoc(ref(rep,'entities','forged'),{repId:'NE-02',type:'pharmacy'}));
  await assertFails(updateDoc(ref(rep,'entities','ph1'),{repId:'NE-02'}));
  await assertFails(getDoc(ref(rep,'inventoryPrivate','p1')));
+ await assertFails(getDocs(collection(rep,'inventory')));
 });
 test('GM creates user and slot atomically; claimant binds UID only once',async()=>{
  const e='new-rep@example.invalid', uid='new-rep-uid';
@@ -112,6 +113,7 @@ test('draft validates price, assignment, initial history and submitting cannot c
  await assertSucceeds(setDoc(ref(owner,'orders',r.id),approved));
  await assertFails(setDoc(ref(rep,'inventory','p1'),{productId:'p1',onHand:10,reserved:0,available:10}));
  await assertSucceeds(setDoc(ref(owner,'inventory','p1'),{productId:'p1',onHand:10,reserved:1,available:9}));
+ await assertFails(getDoc(ref(rep,'inventory','p1')));
  await assertFails(setDoc(ref(owner,'inventory','p1'),{productId:'p1',onHand:10,reserved:1,available:10}));
 });
 test('five-line order and valid draft edits respect current products, sample issue is GM only',async()=>{

@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {recordDetailedTarget,recordTarget,detailMetrics,repMetrics,targetAreas} from '../nex-performance.mjs';
+import {projectLiveInputs,parseImport} from '../nex-live-data.mjs';
+import {createAnalytics} from '../analytics.mjs';
+const month='2025-01',me={role:'country',email:'owner@example.invalid',person:'Owner',uid:'o'};
+const fixtures={users:[{role:'mr',repId:'NE-01',person:'Rep A',email:'a@invalid.test',active:true},{role:'rep2',repId:'NE-02',person:'Rep B',email:'b@invalid.test',active:true}],repSlots:[],products:[{id:'p',name:'SKU A',category:'Cat',unit:'u',price:5},{id:'p2',name:'SKU B',category:'Cat',unit:'u',price:10}],entities:[{id:'c',name:'Client A',repId:'NE-01',type:'pharmacy',area:'Amman',governorate:'Amman'},{id:'d',name:'Client B',repId:'NE-01',type:'doctor',area:'Khalda',governorate:'Amman'},{id:'q',name:'Client C',repId:'NE-02',type:'pharmacy',area:'Salt',governorate:'Balqa'}],sales:[{id:'s1',productId:'p',customerId:'c',repId:'NE-01',date:'2025-01-01',units:2,bonus:99,value:10},{id:'s2',productId:'p',customerId:'d',repId:'NE-01',date:'2025-01-02',units:3,bonus:19,value:15},{id:'r1',productId:'p',customerId:'c',repId:'NE-01',date:'2025-01-03',units:-1,bonus:-3,value:-5},{id:'r2',productId:'p',customerId:'q',repId:'NE-02',date:'2025-01-03',units:1,value:5}],targets:[]};
+const base=projectLiveInputs({me,collections:fixtures});
+const ctx={...base,role:'country',salesRows:base.rows,postedRows:[base.rows[0]],live:true};
+const raw={rep:'NE-01',month,productId:'p',areaKey:JSON.stringify(['Amman','Amman']),targetUnits:'10',sales:'50.125'};
+const legacy={id:'NE-01__'+month,rep:'NE-01',repId:'NE-01',month,sales:100000,visits:10};
+test('exact assigned SKU/area target is idempotent, independent of legacy and validates manager, area, SKU, units',()=>{
+ const a=recordDetailedTarget([legacy],raw,ctx);
+ assert.equal(a.length,2);assert.equal(a[0],legacy);assert.equal(a[1].sales,50125);assert.equal(a[1].targetUnits,10);
+ const b=recordDetailedTarget(a,{...raw,sales:'50.250'},ctx);
+ assert.equal(b.length,2);assert.equal(a[1].id,b[1].id);assert.equal(b[1].sales,50250);
+ const c=recordTarget(b,{rep:raw.rep,month,sales:'150',visits:'12'},ctx);assert.equal(c.length,2);assert.equal(c[0].id,b[1].id);
+ assert.throws(()=>recordDetailedTarget([],raw,{...ctx,role:'mr',rep:'NE-01'}));
+ assert.throws(()=>recordDetailedTarget([],{...raw,areaKey:JSON.stringify(['Balqa','Salt'])},ctx));
+ assert.throws(()=>recordDetailedTarget([],{...raw,productId:'other'},ctx));
+ assert.throws(()=>recordDetailedTarget([],{...raw,targetUnits:'1.2'},ctx));
+ assert.equal(targetAreas(ctx,'NE-01').length,2);
+});
+test('detail uses invoiced units net of returns, excludes bonus, scopes each rep and exact SKU/area',()=>{
+ const targets=recordDetailedTarget([legacy],raw,ctx);
+ const [r]=detailMetrics(ctx,targets,month);assert.equal(r.actualUnits,1);assert.equal(r.actualSales,5000);
+ assert.equal(detailMetrics({...ctx,role:'mr',rep:'NE-02'},targets,month).length,0);
+ const [agg]=repMetrics(ctx,[],[],targets,month);assert.equal(agg.target.sales,50125);assert.equal(agg.target.visits,10);assert.equal(agg.legacy.sales,100000);
+ assert.equal(agg.sales,20000);assert.equal(agg.units,4);
+});
+test('live dashboard uses exact target at SKU/area/rep grain, legacy only as fallback, no customer allocation',()=>{
+ let targets=recordDetailedTarget([legacy,{rep:'NE-02',repId:'NE-02',month,sales:20000,visits:2}],raw,ctx);
+ targets=recordDetailedTarget(targets,{...raw,areaKey:JSON.stringify(['Amman','Khalda']),targetUnits:'4',sales:'20'},ctx);
+ const d=projectLiveInputs({me,collections:{...fixtures,targets}});
+ const a=createAnalytics(d),q=f=>a.query('country',{year:2025,period:'FULL',...f});
+ assert.equal(q({}).kpis.target,90.125);
+ assert.equal(q({}).kpis.targetUnits,14);
+ assert.equal(q({item:'p'}).kpis.target,70.125);assert.equal(q({item:'p2'}).kpis.target,0);
+ assert.equal(q({area:'Amman'}).kpis.target,50.125);assert.equal(q({area:'Khalda'}).kpis.target,20);
+ assert.equal(q({rep:'NE-01'}).kpis.targetUnits,14);
+ assert.equal(q({rep:'NE-02'}).kpis.target,20);
+ assert.equal(q({customer:'c'}).kpis.target,0);
+ assert.equal(q({}).groups.area.find(x=>x.id==='Amman').targetUnits,10);
+});
+test('detailed CSV import shares exact upsert identity and preserves existing target corrections',()=>{
+ const text='repId,month,sales,visits,productId,governorate,area,targetUnits\nNE-01,2025-01,50.125,,p,Amman,Amman,10';
+ const plan=parseImport(text,'targets',base);assert.deepEqual(plan.errors,[]);assert.equal(plan.records[0].id,recordDetailedTarget([],raw,ctx)[0].id);
+ assert.equal(parseImport(text,'targets',base,plan.records).skip,1);
+ assert.equal(parseImport(text.replace('50.125','80'),'targets',base,plan.records).preserved,1);
+ assert(parseImport(text.replace(',Amman,Amman,',',Balqa,Salt,'),'targets',base).errors.length);
+});

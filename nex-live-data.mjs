@@ -1,6 +1,7 @@
 // Live master and history loading. No demo seed, no local cache.
+import {recordDetailedTarget} from './nex-performance.mjs?v=4';
 import {areaOptions,entityTypes,updateFoundation} from './nex-foundation.mjs?v=3';
-import {repEntityEditing,repEntityTypes,canManageRepEntityEditing,canWriteScreen} from './nex-access.mjs?v=2';
+import {repEntityEditing,repEntityTypes,canManageRepEntityEditing,canWriteScreen} from './nex-access.mjs?v=3';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const idOK=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(v);
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -60,13 +61,13 @@ const isReferenced=(r,id)=>[r.customerId,r.entityId].includes(id);
 const canonical=v=>JSON.stringify(Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])));
 export const importFields={
  sales:['id','date','customerId','productId','repId','units','bonus','value','orderRef'],
- targets:['repId','month','sales','visits'],
+ targets:['repId','month','sales','visits','productId','governorate','area','targetUnits'],
  repSlots:['id','name'],
  entityAliases:['id','canonicalId'],
  products:['id','name','category','unit','price'],
  entities:['id','type','name','repId','governorate','area','contact','phone','address','bestTime','frequency','interval','segment','notes','specialty','sourceSample','sourceStatus']
 };
-const optionalFields={sales:['bonus','orderRef'],targets:[],products:[],repSlots:[],entityAliases:[],entities:['governorate','contact','phone','address','bestTime','frequency','interval','segment','notes','specialty','sourceSample','sourceStatus']};
+const optionalFields={sales:['bonus','orderRef'],targets:['visits','productId','governorate','area','targetUnits'],products:[],repSlots:[],entityAliases:[],entities:['governorate','contact','phone','address','bestTime','frequency','interval','segment','notes','specialty','sourceSample','sourceStatus']};
 export function parseCsv(input,kind){
  const str=input.replace(/^\uFEFF/,'');let cells=[],row=[],cell='',quoted=false,closed=false;
  const finishCell=()=>{row.push(cell);cell='';closed=false};
@@ -109,9 +110,15 @@ export function parseImport(input,kind,dataset,existing=[]){
   } else if(kind==='targets'){
    check(monthOK(x.month),'Invalid target month');
    check(dataset.reps.some(r=>r.id===x.repId&&r.id!=='ONLINE'&&r.active!==false),'Unknown or inactive representative');
-   const v=money(x.sales), visits=int(x.visits);
-   check(v!==null&&v>=0&&visits!==null&&visits>=0,'Invalid target values');
-   row={id:x.repId+'__'+x.month,repId:x.repId,rep:x.repId,month:x.month,sales:v,visits};
+   const detailed=[x.productId,x.area,x.governorate,x.targetUnits].some(v=>v!==undefined&&v!==null&&String(v).trim()!=='');
+   if(detailed){
+    check(x.visits===undefined||x.visits===null||String(x.visits).trim()==='','Visit target belongs on a separate representative/month row.');
+    row=recordDetailedTarget(existing,{...x,rep:x.repId,areaKey:JSON.stringify([x.governorate||'',x.area||''])},{...dataset,role:'country'}).at(-1);
+   }else{
+    const v=money(x.sales), visits=int(x.visits);
+    check(v!==null&&v>=0&&visits!==null&&visits>=0,'Invalid target values');
+    row={id:x.repId+'__'+x.month,repId:x.repId,rep:x.repId,month:x.month,sales:v,visits};
+   }
   } else if(kind==='products'){
    check(idOK(x.id)&&required(x.name)&&required(x.category)&&required(x.unit),'Valid SKU, name, category and unit required');
    const price=money(x.price);check(price!==null&&price>0,'Positive trade price (JOD) required');
@@ -203,14 +210,14 @@ const field=(label,html)=>'<label class="field"><span>'+esc(label)+'</span>'+htm
 export function mountLiveImport(root,{cloud=globalThis.NexCloud,onChanged=()=>{}}={}){
  if(!importer(cloud.identity())){root.textContent='Workspace owner access required';return;}
  let plan=null,revision=0,busy=false;
- root.innerHTML='<div class="nf"><header class="nf-head"><h1>Import approved company data</h1><p>Excel (.xlsx), CSV (UTF-8) or JSON · stable source IDs · dry run · no sample data written</p></header><section class="nf-card"><label>Data type <select id="nx-imp-kind"><option value="products">Product master</option><option value="repSlots">Representative directory (no login)</option><option value="entities">Client master</option><option value="entityAliases">Client aliases (link, do not delete)</option><option value="sales">Historical sales</option><option value="targets">Monthly targets</option></select></label><p><small id="nx-imp-template"></small></p><div class="nf-tabs"><button type="button" class="button ghost" id="nx-imp-excel">Download empty Excel template</button><button type="button" class="button ghost" id="nx-imp-download">Download empty CSV template</button></div><input type="file" accept=".xlsx,.csv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json" id="nx-imp-file"><textarea id="nx-imp-text" rows="9" placeholder="Paste CSV or JSON rows here, or select an Excel file above"></textarea><div class="nf-tabs"><button class="button ghost" id="nx-imp-check">Dry run</button><button class="button primary" disabled id="nx-imp-save">Import validated records</button></div><pre id="nx-imp-status" role="status" aria-live="polite"></pre></section></div>';
+ root.innerHTML='<div class="nf"><header class="nf-head"><h1>Import approved company data</h1><p>Excel (.xlsx), CSV (UTF-8) or JSON · stable source IDs · dry run · no sample data written</p></header><section class="nf-card"><label>Data type <select id="nx-imp-kind"><option value="products">Product master</option><option value="repSlots">Representative directory (no login)</option><option value="entities">Client master</option><option value="entityAliases">Client aliases (link, do not delete)</option><option value="sales">Historical sales</option><option value="targets">Monthly targets (legacy or by SKU / area)</option></select></label><p><small id="nx-imp-template"></small></p><div class="nf-tabs"><button type="button" class="button ghost" id="nx-imp-excel">Download empty Excel template</button><button type="button" class="button ghost" id="nx-imp-download">Download empty CSV template</button></div><input type="file" accept=".xlsx,.csv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json" id="nx-imp-file"><textarea id="nx-imp-text" rows="9" placeholder="Paste CSV or JSON rows here, or select an Excel file above"></textarea><div class="nf-tabs"><button class="button ghost" id="nx-imp-check">Dry run</button><button class="button primary" disabled id="nx-imp-save">Import validated records</button></div><pre id="nx-imp-status" role="status" aria-live="polite"></pre></section></div>';
  const q=id=>root.querySelector('#nx-imp-'+id),status=q('status'),save=q('save');
- function reset(){revision++;plan=null;save.disabled=true;status.textContent='';q('template').textContent='Exact column names: '+importFields[q('kind').value].join(', ')+' · JOD · dates YYYY-MM-DD, months YYYY-MM · IDs and phones as Text. One worksheet, values only, up to 1000 rows. Existing master/target corrections are preserved.';}
+ function reset(){revision++;plan=null;save.disabled=true;status.textContent='';q('template').textContent='Exact column names: '+importFields[q('kind').value].join(', ')+' · JOD · dates YYYY-MM-DD, months YYYY-MM · IDs and phones as Text. One worksheet, values only, up to 1000 rows. Existing master/target corrections are preserved.'+(q('kind').value==='targets'?' · Legacy row: leave productId, governorate, area and targetUnits empty, fill visits. Detailed row: fill productId, governorate, area and targetUnits, leave visits blank.':'');}
  function lock(v){busy=v;for(const id of ['kind','file','text','check'])q(id).disabled=v;save.disabled=true;}
  q('kind').onchange=()=>{q('file').value='';q('text').value='';reset();};q('text').oninput=()=>{q('file').value='';reset();};reset();
  const download=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);};
  q('download').onclick=()=>{const k=q('kind').value;download(new Blob(['\uFEFF'+importFields[k].join(',')+'\r\n'],{type:'text/csv;charset=utf-8'}),'NEX-'+k+'-template.csv');};
- q('excel').onclick=async()=>{const k=q('kind').value;try{const {buildWorkbook}=await import('./xlsx.mjs?v=2');const cols=importFields[k].map(x=>({label:x,kind:['price','value','sales'].includes(x)?'money':['units','bonus','visits','frequency'].includes(x)?'int':'text',width:20}));download(await buildWorkbook({title:'NEX · '+k,subtitle:'Enter values under the exact headers. IDs, phone and dates as text.',columns:cols,rows:[],template:true}),'NEX-'+k+'-template.xlsx');}catch(e){status.textContent=e.message;}};
+ q('excel').onclick=async()=>{const k=q('kind').value;try{const {buildWorkbook}=await import('./xlsx.mjs?v=2');const cols=importFields[k].map(x=>({label:x,kind:['price','value','sales'].includes(x)?'money':['units','bonus','visits','frequency','targetUnits'].includes(x)?'int':'text',width:20}));download(await buildWorkbook({title:'NEX · '+k,subtitle:'Enter values under the exact headers. IDs, phone and dates as text.',columns:cols,rows:[],template:true}),'NEX-'+k+'-template.xlsx');}catch(e){status.textContent=e.message;}};
  q('file').onchange=async()=>{const f=q('file').files[0],k=q('kind').value;q('text').value='';reset();if(!f)return;const rev=revision;lock(true);try{check(f.size<=2e6,'File exceeds 2 MB');let value;if(/\.xlsx$/i.test(f.name)){const {readXlsxRows}=await import('./nex-excel-import.mjs?v=1');const x=await readXlsxRows(await f.arrayBuffer(),importFields[k]);check(importFields[k].filter(h=>!optionalFields[k].includes(h)).every(h=>x.headers.includes(h)),'Missing required Excel columns.');value=JSON.stringify(x.rows,null,2);}else{check(/\.(csv|json)$/i.test(f.name),'Choose XLSX, CSV or JSON.');value=await f.text();}if(rev!==revision)return;q('text').value=value;status.textContent='File read locally. Run Dry run to validate before saving.';}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);}};
  q('check').onclick=async()=>{if(busy)return;reset();const rev=revision,k=q('kind').value,input=q('text').value;lock(true);status.textContent='Validating against current cloud records…';try{const d=await loadLiveDataset(cloud),old=k==='entityAliases'?[]:await cloud.list(k),p=parseImport(input,k,d,old);if(rev!==revision)return;plan=p;status.textContent=[p.records.length+' new, '+p.skip+' unchanged, '+p.preserved+' preserved (existing corrections), '+p.errors.length+' invalid',...p.errors].join('\n');}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);if(rev===revision&&plan)save.disabled=!!plan.errors.length||!plan.records.length;}};
  save.onclick=async()=>{if(busy||!plan)return;const p=plan;lock(true);status.textContent='Saving validated records…';try{const count=await commitImport(cloud,p);status.textContent=count+' records saved. Re-import is safe for identical IDs.';plan=null;await onChanged();}catch(e){plan=null;status.textContent='Import stopped: '+e.message+'; run dry validation again. Previously confirmed rows remain.';}finally{lock(false);}};

@@ -1,0 +1,58 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createLiveOrderDB} from '../live-order-db.mjs';
+import {accountBalance,settlementKind,settlementMetrics,collectionStatus,encodeEvidence,evidenceMaxBytes,verifyEvidence,financePanel} from '../nex-finance.mjs';
+const invoice=(id='o')=>({orderId:id,invoiceRef:'INV-'+id,receivableFils:10000,paidFils:0,returnedFils:0,refundFils:0,chequePendingFils:0,cheques:[],cogsFils:0,returnedCostFils:0});
+const data={products:[],customers:[{id:'p',name:'QA Pharmacy'}]};
+const store=new Map([['financeAccounts/o',invoice()],['financeAccounts/p',invoice('p')]]);
+let role='country',permissions;
+const cloud={identity:()=>({role,uid:'qa',permissions}),watch:()=>()=>{},list:async(c,o={})=>[...store].filter(([k,v])=>k.startsWith(c+'/')&&(!o.ownerValue||v[o.ownerField]===o.ownerValue)).map(([,v])=>structuredClone(v)),transaction:async fn=>{
+ const writes=[];const r=await fn({get:async(c,id)=>structuredClone(store.get(c+'/'+id)||null),put:(c,id,d)=>writes.push([c+'/'+id,structuredClone(d)])});
+ for(const [k,d] of writes)store.set(k,d);return r;
+}};
+const db=createLiveOrderDB(data,()=>{},cloud);
+const date='2025-12-28';
+const makeFile=(name='invoice.pdf',content='%PDF-1.4\nQA test file\n')=>new File([content],name,{type:'application/pdf'});
+test('explicit settlement classification, actual recorded COD only, unchanged imported balances, duplicate receipt prevention',async()=>{
+ assert.equal(settlementKind(store.get('financeAccounts/o')),'unclassified');
+ await assert.rejects(db.financeCommand({type:'collect',orderId:'o',method:'courier',amountFils:3000,reference:'WR-1',effectiveDate:date}),/classified COD/);
+ const old=structuredClone(store.get('financeAccounts/o'));
+ await db.financeCommand({type:'classify',orderId:'o',settlementType:'cod',dueDate:'2025-12-29',settlementReference:'WAY-1'});
+ let a=store.get('financeAccounts/o');assert.equal(accountBalance(a),accountBalance(old));assert.equal(a.paidFils,0);
+ assert.equal([...store.values()].filter(x=>x.kind==='classification').length,1);
+ assert.equal([...store.values()].filter(x=>x.kind==='collect').length,0);
+ await assert.rejects(db.financeCommand({type:'collect',orderId:'o',method:'courier',amountFils:3000,reference:'',effectiveDate:date}),/requires a settlement reference/);
+ await db.financeCommand({type:'collect',orderId:'o',method:'courier',amountFils:3000,reference:'WR-1',effectiveDate:date});
+ a=store.get('financeAccounts/o');assert.equal(a.paidFils,3000);assert.equal(accountBalance(a),7000);
+ await assert.rejects(db.financeCommand({type:'collect',orderId:'o',method:'cash',amountFils:1000,reference:'wr-1',effectiveDate:date}),/already recorded/);
+ await assert.rejects(db.financeCommand({type:'collect',orderId:'o',method:'courier',amountFils:7001,reference:'WR-2',effectiveDate:date}),/exceeds/);
+ assert.equal(store.get('financeAccounts/p').paidFils,0);
+ store.set('financeLedger/legacy',{kind:'collect',orderId:'p',reference:'HIST-1',amountFils:1});
+ await assert.rejects(db.financeCommand({type:'collect',orderId:'p',method:'cash',amountFils:1000,reference:'hist-1',effectiveDate:date}),/already recorded/);
+ store.delete('financeLedger/legacy');
+ const m=settlementMetrics([a,store.get('financeAccounts/p')]);assert.equal(m.cod.outstanding,7000);assert.equal(m.unclassified.outstanding,10000);assert.equal(m.credit.outstanding,0);assert.equal(collectionStatus(a,'2025-12-30'),'Overdue');
+});
+test('supporting documents link invoice or exact collection event, integrity and duplicate guard, no financial writes',async()=>{
+ const file=await encodeEvidence(makeFile('bad"name.pdf'));assert.equal(file.name,'bad_name.pdf');
+ const before=structuredClone(store.get('financeAccounts/o'));const movement=[...store.entries()].find(([k,v])=>k.startsWith('financeLedger/')&&v.kind==='collect')[0].split('/')[1];
+ await db.financeCommand({type:'attach',orderId:'o',kind:'invoice',file});
+ await assert.rejects(db.financeCommand({type:'attach',orderId:'o',kind:'invoice',file}),/already attached/);
+ await assert.rejects(db.financeCommand({type:'attach',orderId:'p',kind:'voucher',movementId:movement,file}),/same invoice/);
+ await db.financeCommand({type:'attach',orderId:'o',kind:'voucher',movementId:movement,file});
+ const docs=[...store.entries()].filter(([k])=>k.startsWith('financeDocuments/'));
+ assert.equal(docs.length,2);assert.deepEqual(store.get('financeAccounts/o'),before);
+ const [k,meta]=docs[0],saved=store.get(k.replace('financeDocuments','financeDocumentFiles'));
+ assert.equal(new TextDecoder().decode(await verifyEvidence(saved,meta)),'%PDF-1.4\nQA test file\n');
+ await assert.rejects(verifyEvidence({...saved,payload:'A'.repeat(saved.payload.length)},meta),/integrity/);
+ await assert.rejects(encodeEvidence(makeFile('wrong.pdf','<html>hello</html>')),/genuine/);
+ await assert.rejects(encodeEvidence(new File([new Uint8Array(evidenceMaxBytes+1)],'large.pdf')),/600 KB/);
+ role='supervisor';permissions={finance:'view'};await assert.rejects(db.financeCommand({type:'attach',orderId:'p',kind:'invoice',file}),/Finance edit/);
+ permissions={finance:'hidden'};await assert.rejects(db.financeCommand({type:'classify',orderId:'p',settlementType:'credit'}),/Finance edit/);
+ permissions=undefined;await db.financeCommand({type:'attach',orderId:'p',kind:'invoice',file});
+ await db.financeCommand({type:'classify',orderId:'p',settlementType:'credit'});assert.equal(store.get('financeAccounts/p').paidFils,0);
+ role='country';assert.equal([...store.values()].filter(x=>x.kind==='collect').length,1);
+});
+test('finance panel includes explicit unknown and no synthetic historical balances',()=>{
+ const text=financePanel({accounts:[store.get('financeAccounts/o'),store.get('financeAccounts/p')],finance:[],orders:[{id:'o',customerId:'p'}],documents:[]},data);
+ assert.match(text,/COD and receivables/);assert.match(text,/Unclassified/);assert.match(text,/JOD 7\.000/);assert.match(text,/Historic imported sales do not create balances/);assert.match(text,/Private document register/);const view=financePanel({accounts:[],finance:[],orders:[],documents:[]},data,{mayEdit:false});assert(!view.includes('<form'));
+});

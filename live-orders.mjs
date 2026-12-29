@@ -115,11 +115,16 @@ export function accountMovement(account,cmd,at){
   if(cmd.method==='cheque'){
    const reference=clean(cmd.reference,120),key=reference.normalize('NFKC').toLowerCase();
    if(!day(cmd.chequeDate)||!reference)bad('Enter cheque date and reference.');
-   if(x.cheques.some(r=>r.key===key))bad('A cheque with this reference is already recorded for this invoice.');
+   if(x.cheques.some(r=>r.key===key)||(x.receiptKeys||[]).includes(key))bad('A payment with this reference is already recorded for this invoice.');
    x.cheques.push({reference,key,dueDate:cmd.chequeDate,amountFils:amount,status:'pending',receivedAt:at});
    x.chequePendingFils+=amount;
   }
-  else if(cmd.method==='cash'||cmd.method==='bank')x.paidFils+=amount;else bad('Select payment method.');
+  else if(['cash','bank','courier'].includes(cmd.method)){
+   const key=clean(cmd.reference,120).normalize('NFKC').toLowerCase();
+   if(cmd.method==='courier'&&(x.settlementType!=='cod'||!key))bad('Courier remittance requires COD classification and a settlement reference.');
+   if(key){x.receiptKeys=x.receiptKeys||[];if(x.receiptKeys.includes(key)||x.cheques.some(r=>r.key===key))bad('This receipt reference was already recorded for this invoice.');x.receiptKeys.push(key);}
+   x.paidFils+=amount;
+  }else bad('Select payment method.');
  }else if(cmd.type==='clear-cheque'||cmd.type==='bounce-cheque'){
   const key=clean(cmd.reference,120).normalize('NFKC').toLowerCase(),cheque=x.cheques.find(r=>r.key===key&&r.status==='pending');
   if(!cheque||amount!==cheque.amountFils||amount>x.chequePendingFils)bad('Enter an exact pending cheque reference and its recorded amount.');

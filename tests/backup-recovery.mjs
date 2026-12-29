@@ -15,7 +15,7 @@ test('refuse changing snapshots, no partial backup',async()=>{let calls=0;const 
 test('legacy v2 backup can be verified but cannot claim archive coverage',async()=>{
  const {createHash}=await import('node:crypto');const c=cloud(),b=await createBackup(c);
  const canon=x=>Array.isArray(x)?'['+x.map(canon).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canon(x[k])).join(',')+'}':JSON.stringify(x);
- b.manifest.format='nex-live-recovery-v2';b.manifest.collections=b.manifest.collections.filter(x=>x!=='migrationReview');delete b.manifest.counts.migrationReview;delete b.records.migrationReview;
+ b.manifest.format='nex-live-recovery-v2';b.manifest.collections=b.manifest.collections.filter(x=>!['migrationReview','financeDocuments','financeDocumentFiles'].includes(x));for(const key of ['migrationReview','financeDocuments','financeDocumentFiles']){delete b.manifest.counts[key];delete b.records[key];}
  b.sha256=createHash('sha256').update(canon({manifest:b.manifest,records:b.records})).digest('hex');await validateBackup(b);
- const d=await recoveryDiff(c,b);assert.deepEqual(d.notCovered,['migrationReview']);
+ const d=await recoveryDiff(c,b);assert.deepEqual(d.notCovered,['financeDocuments','financeDocumentFiles','migrationReview']);
 });
