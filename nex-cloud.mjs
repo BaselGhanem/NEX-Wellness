@@ -1,4 +1,4 @@
-import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection} from './nex-access.mjs?v=1';
+import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=2';
 export const isLive=()=>new URLSearchParams(location.search).get('demo')!=='1'&&(new URLSearchParams(location.search).get('live')==='1'||!['localhost','127.0.0.1','::1'].includes(location.hostname));
 const roles=['mr','rep2','rep3','rep4','supervisor','country'];
 const scopedRep=new Set(['entities','sales','targets','forecasts','visits','gifts','orders']);
@@ -33,7 +33,7 @@ export async function beginPreview(email){
  must();if(!actualOwner()||preview||email===OWNER)throw Error('Owner preview access required.');
  const s=await sdk.getDocFromServer(ref('users',email)),d=s.exists()?s.data():null;
  if(!d||d.email!==email||!d.active||d.deleted||!roles.includes(d.role))throw Error('Choose an active account.');
- preview={email:d.email,uid:d.uid||'',role:d.role,rep:d.repId||'',repId:d.repId||'',person:d.person,permissions:d.role==='supervisor'?normalizedPermissions(d.permissions):undefined,preview:true};
+ preview={email:d.email,uid:d.uid||'',role:d.role,rep:d.repId||'',repId:d.repId||'',person:d.person,permissions:d.role==='supervisor'?normalizedPermissions(d.permissions):undefined,...(repRoles.has(d.role)?{entityEditEnabled:repEntityEditing(d)}:{}),preview:true};
  return identity();
 }
 export function endPreview(){if(!actualOwner())throw Error('Owner preview access required.');preview=null;return identity();}
@@ -53,7 +53,7 @@ async function resolveIdentity(u){
   if(d.uid&&d.uid!==u.uid)throw Error('This verified email is already bound to a different account.');
   if(!d.uid){await sdk.updateDoc(sdk.doc(db,'users',email),{uid:u.uid});d={...d,uid:u.uid};}
  }
- return {email,uid:u.uid,role:d.role,rep:d.repId||'',repId:d.repId||'',person:d.person,permissions:d.role==='supervisor'?normalizedPermissions(d.permissions):undefined};
+ return {email,uid:u.uid,role:d.role,rep:d.repId||'',repId:d.repId||'',person:d.person,permissions:d.role==='supervisor'?normalizedPermissions(d.permissions):undefined,...(repRoles.has(d.role)?{entityEditEnabled:repEntityEditing(d)}:{})};
 }
 function stopMonitors(){monitor?.();monitor=null;authMonitor?.();authMonitor=null;}
 async function activate(u,onRevoked){
@@ -66,7 +66,8 @@ async function activate(u,onRevoked){
  authMonitor=sdk.onIdTokenChanged(auth,current=>{if(!current||current.uid!==p.uid||!current.emailVerified||emailOf(current)!==p.email)void revoke();},()=>void revoke());
  if(p.email!==OWNER)monitor=sdk.onSnapshot(sdk.doc(db,'users',p.email),s=>{
   if(s.metadata.fromCache)return;
-  const d=s.data();if(!valid(u,d)||d.uid!==u.uid||d.role!==p.role||d.repId!==p.repId)void revoke();else if(p.role==='supervisor'&&JSON.stringify(normalizedPermissions(d.permissions))!==JSON.stringify(p.permissions)){profile={...p,permissions:normalizedPermissions(d.permissions)};onRevoked();}
+  const d=s.data();if(!valid(u,d)||d.uid!==u.uid||d.role!==p.role||d.repId!==p.repId)void revoke();else if(p.role==='supervisor'&&JSON.stringify(normalizedPermissions(d.permissions))!==JSON.stringify(profile.permissions)){profile={...profile,permissions:normalizedPermissions(d.permissions)};onRevoked();}
+  else if(repRoles.has(p.role)&&repEntityEditing(d)!==profile.entityEditEnabled){profile={...profile,entityEditEnabled:repEntityEditing(d)};onRevoked();}
  },()=>void revoke());
  return p;
 }
@@ -111,7 +112,16 @@ export async function create(c,id,record){return transaction(async tx=>{if(await
 export async function put(c,id,record){writable(c,record);const r=clean(record);await sdk.setDoc(ref(c,id),r);return {...r,id};}
 export function watch(c,callback,opts={}){if(scopedEmpty(c)){return ()=>{};}return sdk.onSnapshot(queryFor(c,opts),s=>{if(!s.metadata.fromCache)callback(s.docs.map(mapped).filter(d=>visibleRecord(c,d,d.id)));},err=>opts.onError?.(err));}
 export async function transaction(fn){must();if(preview)throw Error('Owner preview is read-only.');return sdk.runTransaction(db,async t=>fn({get:async(c,id)=>{const s=await t.get(ref(c,id));return s.exists()?mapped(s):null;},put:(c,id,data)=>{writable(c,data);t.set(ref(c,id),clean(data));},create:(c,id,data)=>{writable(c,data);t.set(ref(c,id),clean(data));}}));}
-export const cloud={isLive,initialize,resume,signIn,signOut,identity,list,backupList,get,put,create,watch,transaction,actualOwner,previewing,beginPreview,endPreview,readAllowed};
+// Dedicated one-field capability: do not give a supervisor user-admin write access.
+export async function setRepEntityEditing(email,enabled){
+ must();if(preview||!canManageRepEntityEditing(identity())||typeof enabled!=='boolean'||!validateId(email))throw Error('Not authorized to manage client-directory edit access.');
+ const s=await sdk.getDocFromServer(ref('users',email)),d=s.exists()?s.data():null;
+ if(!d||d.email!==email||!repRoles.has(d.role)||!d.active||d.deleted||!d.repId)throw Error('Choose an active representative.');
+ const slot=await sdk.getDocFromServer(ref('repSlots',d.repId));
+ if(!slot.exists()||slot.data().email!==email)throw Error('Representative territory is not bound to this account.');
+ await sdk.updateDoc(ref('users',email),{entityEditEnabled:enabled});
+}
+export const cloud={isLive,initialize,resume,signIn,signOut,identity,list,backupList,get,put,create,watch,transaction,actualOwner,previewing,beginPreview,endPreview,readAllowed,setRepEntityEditing};
 if(typeof globalThis!=='undefined')globalThis.NexCloud=cloud;
 // Account removal is a logical deletion: revoke access immediately but retain the
 // immutable email, UID and territory binding for historic documents and audit.
@@ -141,7 +151,7 @@ export async function saveUserAccess(record,{createOnly=false}={}) {
   if(slot?.email&&slot.email!==email)throw Error('This territory is already assigned. Choose a new territory.');
   if(slot&&!slot.email){if(!record.active||slot.name!==record.person)throw Error('Use the exact name of the reserved representative.');const {id,...data}=slot;tx.put('repSlots',repId,{...data,id:repId,email});}
   if(repId&&!slot){if(!record.active)throw Error('Activate before assigning a new territory.');tx.put('repSlots',repId,{email,repId});}
-  const safe={email,person:record.person,role:record.role,repId,active:record.active===true,deleted:record.deleted===true,...(old?.uid?{uid:old.uid}:{}),...(record.role==='supervisor'?{permissions:normalizedPermissions(record.permissions??old?.permissions)}:{})};
+  const safe={email,person:record.person,role:record.role,repId,active:record.active===true,deleted:record.deleted===true,...(old?.uid?{uid:old.uid}:{}),...(record.role==='supervisor'?{permissions:normalizedPermissions(record.permissions??old?.permissions)}:{}),...(repRoles.has(record.role)&&typeof old?.entityEditEnabled==='boolean'?{entityEditEnabled:old.entityEditEnabled}:{})};
   if(safe.deleted)safe.active=false;
   tx.put('users',email,safe);
  });

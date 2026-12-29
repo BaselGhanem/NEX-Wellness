@@ -51,14 +51,57 @@ service cloud.firestore {
   function slotPath(id){return /databases/$(db)/documents/repSlots/$(id);}
   function ownedSlot(){return rep() && exists(slotPath(myRep())) && get(slotPath(myRep())).data.email==email();}
   function ownRep(d){return ownedSlot() && d.repId == myRep();}
+  // Avoid repeated approved()/ownRep() expansion: a single actor and slot lookup
+  // keeps the legitimate rule path well below the 1000-expression limit.
+  function repDirectoryOwn(d){
+   let a=get(userpath()).data;
+   return a.active==true && a.email==email() && a.get('uid',null)==request.auth.uid && a.get('deleted',false)==false &&
+    isRepRole(a) && a.get('entityEditEnabled',true)==true && d.repId==a.repId &&
+    exists(slotPath(a.repId)) && get(slotPath(a.repId)).data.email==email();
+  }
+  function legalRepType(d){return d.type in ['pharmacy','doctor'];}
+  function textSize(d,k,max){let v=d.get(k,'');return v is string && v.size()<=max;}
+  function validDirectoryName(d){return d.name is string && d.name.size()>=3 && d.name.size()<=120;}
+  function validVisitFrequency(d){
+   let f=d.get('frequency',null);let p=d.get('interval','');
+   return (f==null && p=='') || (f is int && f>=1 && f<=99 && p in ['week','month']);
+  }
+  function safeRepEntityCreate(d,id){
+   return legalRepType(d) && d.id==id && id.matches('^NX-ENTITY-[a-f0-9-]{36}$') &&
+    d.keys().hasOnly(['id','type','name','contact','phone','address','bestTime','frequency','interval','area','governorate','repId','rep','segment','createdAt']) &&
+    d.rep==d.repId && d.segment=='' && validDirectoryName(d) &&
+    d.area is string && d.area.size()>0 && d.area.size()<=100 &&
+    d.governorate is string && d.governorate.size()>0 && d.governorate.size()<=100 &&
+    textSize(d,'contact',100) && textSize(d,'phone',32) && textSize(d,'address',160) && textSize(d,'bestTime',5) &&
+    validVisitFrequency(d) && d.createdAt is string && d.createdAt.size()<=40;
+  }
+  function safeRepEntityEdit(before,after){
+   let c=after.diff(before).affectedKeys();
+   return legalRepType(before) && before.get('active',true)==true &&
+    c.hasOnly(['name','contact','phone','address','bestTime','frequency','interval','specialty']) &&
+    (!c.hasAny(['name']) || validDirectoryName(after)) &&
+    (!c.hasAny(['contact']) || textSize(after,'contact',100)) &&
+    (!c.hasAny(['phone']) || textSize(after,'phone',32)) &&
+    (!c.hasAny(['address']) || textSize(after,'address',160)) &&
+    (!c.hasAny(['bestTime']) || textSize(after,'bestTime',5)) &&
+    (!c.hasAny(['frequency','interval']) || validVisitFrequency(after)) &&
+    (!c.hasAny(['specialty']) || (before.type=='doctor' && textSize(after,'specialty',120)));
+  }
+  function isRepRole(d){return d.role in ['mr','rep2','rep3','rep4'];}
+  function maySetRepEntityEditing(id){
+   let d=resource.data;let n=request.resource.data;
+   return supEdit('accounts') && id==d.email && isRepRole(d) && d.active==true && d.get('deleted',false)==false &&
+    n.diff(d).affectedKeys().hasOnly(['entityEditEnabled']) && n.get('entityEditEnabled',null) is bool &&
+    exists(slotPath(d.repId)) && get(slotPath(d.repId)).data.email==id;
+  }
   function slotAfter(d){return d.repId=='' || (existsAfter(slotPath(d.repId)) && getAfter(slotPath(d.repId)).data.email==d.email);}
   function actorRole(){return owner()?'country':get(userpath()).data.role;}
   function ownUser(d){return active() && d.employeeUid == request.auth.uid;}
   function keep(field){return request.resource.data[field] == resource.data[field];}
   function safeUser(id){
    let d=request.resource.data;
-   return id != 'baselghanem21@gmail.com' && d.keys().hasOnly(['email','person','role','repId','active','uid','deleted','permissions']) &&
-    d.email == id && (!('uid' in d) || d.uid is string) && d.person is string && d.person.size()>0 && d.person.size()<=120 && d.active is bool && validPermissions(d) && d.get('deleted',false) is bool && (!d.get('deleted',false) || !d.active) &&
+   return id != 'baselghanem21@gmail.com' && d.keys().hasOnly(['email','person','role','repId','active','uid','deleted','permissions','entityEditEnabled']) &&
+    d.email == id && (!('uid' in d) || d.uid is string) && d.person is string && d.person.size()>0 && d.person.size()<=120 && d.active is bool && validPermissions(d) && (!('entityEditEnabled' in d) || (isRepRole(d) && d.entityEditEnabled is bool)) && d.get('deleted',false) is bool && (!d.get('deleted',false) || !d.active) &&
     ((d.role=='mr' && (d.repId=='NE-01' || d.repId.matches('^NE-R-[A-F0-9]{16}$'))) || (d.role=='rep2' && d.repId=='NE-02') ||
      (d.role=='rep3' && d.repId=='NE-03') || (d.role=='rep4' && d.repId=='NE-04') ||
      (d.role in ['supervisor','country'] && d.repId==''));
@@ -67,7 +110,7 @@ service cloud.firestore {
    allow get: if verified() && (email()==id || rosterRead());
    allow list: if rosterRead();
    allow create: if gm() && safeUser(id) && slotAfter(request.resource.data) && !('uid' in request.resource.data) && id!=email() && (owner() || request.resource.data.role!='country');
-   allow update: if (gm() && safeUser(id) && id!=email() && slotAfter(request.resource.data) && (resource.data.repId=='' || (keep('repId') && keep('role'))) && request.resource.data.get('uid',null)==resource.data.get('uid',null) && (owner() || (resource.data.role!='country' && request.resource.data.role!='country'))) ||
+   allow update: if (gm() && safeUser(id) && id!=email() && slotAfter(request.resource.data) && (resource.data.repId=='' || (keep('repId') && keep('role'))) && request.resource.data.get('uid',null)==resource.data.get('uid',null) && (owner() || (resource.data.role!='country' && request.resource.data.role!='country'))) || maySetRepEntityEditing(id) ||
     (verified() && email()==id && resource.data.active==true && resource.data.get('deleted',false)==false && slotAfter(resource.data) && !('uid' in resource.data) && request.resource.data.uid==request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid']));
   }
   // Each existing territory slot is reserved forever for its first verified account.
@@ -85,8 +128,8 @@ service cloud.firestore {
   }
   match /entities/{id}{
    allow read: if entityRead() || ownRep(resource.data);
-   allow create: if ((gm() || supEdit('accounts')) || ownRep(request.resource.data)) && !request.resource.data.keys().hasAny(['aliasOf','aliasDetails']);
-   allow update: if ((gm() || supEdit('accounts')) || (ownRep(resource.data) && ownRep(request.resource.data) && keep('repId'))) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aliasOf','aliasDetails']) && !resource.data.keys().hasAny(['aliasOf']) ||
+   allow create: if ((verified() && exists(userpath()) && repDirectoryOwn(request.resource.data) && safeRepEntityCreate(request.resource.data,id)) || gm() || supEdit('accounts')) && !request.resource.data.keys().hasAny(['aliasOf','aliasDetails']);
+   allow update: if ((verified() && exists(userpath()) && repDirectoryOwn(resource.data) && keep('repId') && safeRepEntityEdit(resource.data,request.resource.data)) || gm() || supEdit('accounts')) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aliasOf','aliasDetails']) && !resource.data.keys().hasAny(['aliasOf']) ||
     (owner() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasDetails']) && request.resource.data.aliasDetails is list && request.resource.data.aliasDetails.size()<=30) ||
     (owner() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasOf','active']) && request.resource.data.active==false && request.resource.data.aliasOf is string && request.resource.data.aliasOf!=id && exists(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)) && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.repId==resource.data.repId && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.type=='pharmacy' && resource.data.type=='pharmacy' && !get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.keys().hasAny(['aliasOf']));
   }
