@@ -39,7 +39,7 @@
  width:min(65cqw,61cqh,405px);margin:0;min-width:0;z-index:1;display:grid;gap:8px;transform:rotate(-6deg) translateY(-1%);
 }
 #gate.nx-cinema .nx-stage-art .nex-hero-media{outline:0;aspect-ratio:1;border:1px solid #ffe3d188;border-radius:18px;box-shadow:0 20px 58px #0e070d98,0 0 0 5px #edab9b19;overflow:hidden;background:var(--product-paper,#f4d5d2)}
-#gate.nx-cinema .nx-stage-art .nex-hero-media img{display:block;width:100%;height:100%;object-fit:cover}
+#gate.nx-cinema .nx-stage-art .nex-hero-media img{display:block;width:100%;height:100%;object-fit:contain}
 #gate.nx-cinema .nx-stage-art .nx-stage-caption{display:grid;gap:2px;transform:rotate(6deg);padding:6px 8px;align-content:center;min-width:0;background:#201219da;backdrop-filter:blur(4px);border:1px solid #f8c2af42;border-radius:8px;color:#fff5ee}
 #gate.nx-cinema .nx-stage-caption span{color:#f2b4a2;font-size:clamp(.53rem,1vw,.68rem);line-height:1.14}
 #gate.nx-cinema .nx-stage-caption strong{font:550 clamp(.81rem,1.4vw,1.18rem)/1.1 var(--serif);color:#fff1e7}

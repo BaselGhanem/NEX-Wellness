@@ -7,12 +7,12 @@ const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
 import {createNotifications} from './notifications.mjs?v=6';
-import {generateDataset} from './data.mjs?v=nex7';
-import {catalog,routine,store} from './brand.mjs?v=1';
+import {generateDataset} from './data.mjs?v=nex8';
+import {catalog,routine,store} from './brand.mjs?v=2';
 import {createAnalytics} from './analytics.mjs?v=nex5';
 import {createOrderDB} from './order-db.mjs?v=11';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=16';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=17';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
