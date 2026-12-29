@@ -1,5 +1,6 @@
 // Live master and history loading. No demo seed, no local cache.
 import {areaOptions,entityTypes,updateFoundation} from './nex-foundation.mjs?v=3';
+import {repEntityEditing,repEntityTypes,canManageRepEntityEditing,canWriteScreen} from './nex-access.mjs?v=2';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const idOK=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(v);
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -232,35 +233,105 @@ export async function updateMasterFields(cloud,kind,id,expected,patch){
   tx.put(kind,id,{...row,...patch});
  });
 }
+const editableEntityFields=['name','contact','phone','address','bestTime','frequency','interval','specialty'];
+const entityValue=(row,k)=>k==='frequency'?(row[k]==null||row[k]===''?null:Number(row[k])):String(row[k]??'');
+const repOwnsEntity=(actor,row)=>repEntityEditing(actor)&&row&&row.repId===(actor.repId||actor.rep)&&repEntityTypes.has(row.type)&&row.active!==false&&!row.aliasOf;
+const cleanText=(v,max)=>{const text=String(v??'').trim().replace(/\s+/g,' ');check(text.length<=max,'Field exceeds maximum length.');return text;};
+export function repEntityPatch(actor,row,form){
+ check(repOwnsEntity(actor,row),'You may only edit active pharmacies and doctors in your assigned territory.');
+ const fields=editableEntityFields.filter(k=>k!=='specialty'||row.type==='doctor');
+ const values={name:cleanText(form.name,120),contact:cleanText(form.contact,100),phone:cleanText(form.phone,32),address:cleanText(form.address,160),bestTime:cleanText(form.bestTime,5),frequency:form.frequency===''||form.frequency==null?null:Number(form.frequency),interval:String(form.interval??''),specialty:cleanText(form.specialty,120)};
+ const patch={};for(const k of fields)if(Object.hasOwn(form,k)&&values[k]!==entityValue(row,k))patch[k]=values[k];
+ if(Object.hasOwn(patch,'name'))check(patch.name.length>=3,'Enter a valid client name.');
+ if(Object.hasOwn(patch,'contact'))check(!patch.contact||patch.contact.length>=2,'Enter at least two characters for contact.');
+ if(Object.hasOwn(patch,'phone'))check(!patch.phone||(/^\+?[0-9 ()-]{7,24}$/.test(patch.phone)&&patch.phone.replace(/\D/g,'').length>=7),'Enter a valid phone number.');
+ if(Object.hasOwn(patch,'bestTime'))check(!patch.bestTime||/^([01]\d|2[0-3]):[0-5]\d$/.test(patch.bestTime),'Enter a valid visit time.');
+ if(Object.hasOwn(patch,'frequency')||Object.hasOwn(patch,'interval'))check((values.frequency===null&&!values.interval)||(Number.isInteger(values.frequency)&&values.frequency>=1&&values.frequency<=99&&['week','month'].includes(values.interval)),'Enter a visit frequency and its period, or leave both blank.');
+ return patch;
+}
+export async function updateRepEntity(cloud,expected,patch){
+ const me=cloud.identity();
+ check(!cloud.previewing?.()&&repOwnsEntity(me,expected),'Client-directory edits are disabled or unavailable for this account.');
+ check(Object.keys(patch).every(k=>editableEntityFields.includes(k)&&(k!=='specialty'||expected.type==='doctor')),'This client field cannot be changed.');
+ if(!Object.keys(patch).length)return false;
+ return cloud.transaction(async tx=>{
+  const row=await tx.get('entities',expected.id);
+  check(repOwnsEntity(cloud.identity(),row)&&row.type===expected.type,'This client is no longer available in your territory.');
+  for(const k of Object.keys(patch))check(entityValue(row,k)===entityValue(expected,k)||entityValue(row,k)===patch[k],'Another user changed this client. Review the latest value before saving.');
+  tx.put('entities',expected.id,{...row,...patch});return true;
+ });
+}
+const formInput=(label,key,value='',attrs='')=>field(label,'<input name="'+key+'" value="'+esc(value)+'" '+attrs+'>');
+const visitFields=(row={})=>formInput('Preferred visit time','bestTime',row.bestTime||'','type="text" placeholder="HH:MM" maxlength="5"')+
+ formInput('Frequency','frequency',row.frequency??'','type="number" min="1" max="99"')+
+ field('Period','<select name="interval">'+[['','Not specified'],['month','Monthly'],['week','Weekly']].map(([v,l])=>'<option value="'+v+'" '+((row.interval||'')===v?'selected':'')+'>'+l+'</option>').join('')+'</select>');
+const clientFields=(row={})=>formInput('Client name','name',row.name||'','required minlength="3" maxlength="120" dir="auto"')+
+ formInput('Contact','contact',row.contact||'','maxlength="100" dir="auto"')+
+ formInput('Phone','phone',row.phone||'','maxlength="32" type="tel"')+
+ formInput('Address','address',row.address||'','maxlength="160" dir="auto"')+visitFields(row);
+const repEditForm=row=>'<details class="nf-card"><summary>Edit client details</summary><p>Territory, type and historical records are protected.</p><form class="nf-grid" data-live="edit-entity"><input type="hidden" name="id" value="'+esc(row.id)+'">'+clientFields(row)+(row.type==='doctor'?formInput('Specialty','specialty',row.specialty||'','maxlength="120" dir="auto"'):'')+'<button class="button primary">Save client details</button></form></details>';
+const toggleMarkup=(u,editable)=>{
+ const enabled=repEntityEditing(u);
+ const state=enabled?'Enabled':'Disabled';
+ return '<article class="nf-entry"><strong>'+esc(u.person||u.email)+'</strong><small>'+esc(u.repId)+' · Client & doctor additions and edits</small>'+
+ (editable?'<form data-live="rep-toggle" class="nf-inline"><input type="hidden" name="email" value="'+esc(u.email)+'"><input type="hidden" name="enabled" value="'+(!enabled)+'"><button type="submit" role="switch" class="button '+(enabled?'primary':'ghost')+'" aria-label="Allow '+esc(u.person||u.email)+' to add and edit clients" aria-checked="'+enabled+'"><span aria-hidden="true">'+(enabled?'●':'○')+'</span> '+state+'</button></form>':'<p>'+state+'</p>')+'</article>';
+};
 export function mountLiveMaster(root,{cloud=globalThis.NexCloud,onChanged=()=>{},settings=false}={}){
- const me=cloud.identity(),admin=manager(me.role);let data,query='',flash='';
+ let data,input,query='',flash='',busy=false;
  const q=s=>root.querySelector(s);
  async function render(){
-  try{data=await loadLiveDataset(cloud);
-   const rs=data.reps.filter(r=>r.id!=='ONLINE'&&r.active!==false),repId=me.repId||me.rep;
-   const productForm=admin?'<form data-live="product" class="nf-grid">'+field('SKU / ID','<input required name="id" maxlength="100">')+field('Product name','<input required name="name" maxlength="120">')+field('Category','<input required name="category">')+field('Commercial unit','<input required name="unit">')+field('Trade price (JOD)','<input required type="number" min="0.001" step="0.001" name="price">')+'<button class="button primary">Create product</button></form>':'';
-   const entityForm=(admin||repId)?'<form data-live="entity" class="nf-grid">'+field('Type','<select required name="entityType">'+opts(Object.entries(entityTypes).map(([id,name])=>({id,name})))+'</select>')+field('Entity name','<input required name="name">')+field('Area','<select required name="area">'+opts(areaOptions.map(a=>({id:a.id,name:a.id})))+'</select>')+field('Representative',admin?'<select required name="repId">'+opts(rs)+'</select>':'<input readonly value="'+esc(repId)+'" name="repId">')+field('Contact','<input name="contact">')+field('Phone','<input name="phone">')+field('Address','<input name="address">')+field('Preferred visit time','<input type="time" name="bestTime">')+field('Frequency','<input type="number" min="1" max="99" name="frequency">')+field('Period','<select name="interval"><option value="">Not specified</option><option value="month">Monthly</option><option value="week">Weekly</option></select>')+'<button class="button primary">Add entity</button></form>':'';
-   const products=data.products.map(p=>'<article class="nf-entry"><strong>'+esc(p.name)+' · '+esc(p.id)+'</strong><small>'+esc(p.category)+'</small>'+(admin?'<form class="nf-inline" data-live="price"><input type="hidden" name="id" value="'+esc(p.id)+'"><label>JOD <input required name="price" type="number" min="0.001" step="0.001" value="'+esc(p.price)+'"></label><button class="button ghost">Update price</button></form>':'<p>JOD '+esc(p.price)+'</p>')+'</article>').join('');
-   const entities=data.entities.filter(x=>[x.name,x.area,x.governorate,x.contact].join(' ').toLowerCase().includes(query.toLowerCase())).map(e=>'<article class="nf-entry"><strong>'+esc(e.name)+' · '+esc(e.type)+'</strong><small>'+esc(e.area)+' · '+esc(rs.find(r=>r.id===e.repId)?.name||e.repId)+'</small><p>'+[e.contact,e.phone].filter(Boolean).map(esc).join(' · ')+'</p>'+([e.specialty,e.sourceStatus,e.sourceSample,e.notes].filter(Boolean).map(x=>'<p dir="auto">'+esc(x)+'</p>').join(''))+((e.aliasDetails||[]).map(a=>'<details><summary>Source alias: '+esc(a.name)+'</summary>'+[a.contact,a.phone,a.address,a.specialty,a.sourceStatus,a.sourceSample,a.notes].filter(Boolean).map(v=>'<p dir="auto">'+esc(v)+'</p>').join('')+'</details>').join(''))+(me.role==='country'?'<form class="nf-inline" data-live="rename"><input type="hidden" name="id" value="'+esc(e.id)+'"><label>Client name <input name="name" required maxlength="120" value="'+esc(e.name)+'"></label><button class="button ghost">Save name</button></form>':'')+(admin?'<form class="nf-inline" data-live="assign"><input type="hidden" name="id" value="'+esc(e.id)+'"><select required name="repId">'+opts(rs)+'</select><button class="button ghost">Reassign</button></form>':'')+'</article>').join('');
-   root.innerHTML='<div class="nf"><header class="nf-head"><h1>'+(settings?'Product master':'Client directory')+'</h1><p>Shared live data · no demo records</p></header><p role="status">'+esc(flash)+'</p>'+(settings?'<section class="nf-card"><h2>Products</h2>'+productForm+products+'</section>':'<section class="nf-card"><h2>Add entity</h2>'+entityForm+'</section><section class="nf-card"><label>Search <input id="nx-live-search" value="'+esc(query)+'"></label><div class="nf-list">'+entities+'</div></section>')+'</div>';
-   const search=q('#nx-live-search');if(search)search.onchange=()=>{query=search.value;render()};
+  try{
+   input=await loadLiveInputs(cloud);data=projectLiveInputs(input);
+   const me=cloud.identity(),admin=manager(me.role),screen=settings?'settings':'accounts',adminEdit=admin&&canWriteScreen(me,screen),repId=me.repId||me.rep;
+   const rs=data.reps.filter(r=>r.id!=='ONLINE'&&r.active!==false);
+   const allowedTypes=Object.entries(entityTypes).filter(([k])=>adminEdit||repEntityTypes.has(k));
+   const productForm=adminEdit?'<form data-live="product" class="nf-grid">'+field('SKU / ID','<input required name="id" maxlength="100">')+field('Product name','<input required name="name" maxlength="120">')+field('Category','<input required name="category">')+field('Commercial unit','<input required name="unit">')+field('Trade price (JOD)','<input required type="number" min="0.001" step="0.001" name="price">')+'<button class="button primary">Create product</button></form>':'';
+   const mayAdd=adminEdit||repId&&repEntityEditing(me);
+   const entityForm=mayAdd?'<section class="nf-card"><h2>Add entity</h2><form data-live="entity" class="nf-grid">'+field('Type','<select required name="entityType">'+opts(allowedTypes.map(([id,name])=>({id,name})))+'</select>')+field('Area','<select required name="area">'+opts(areaOptions.map(a=>({id:a.id,name:a.id})))+'</select>')+field('Representative',adminEdit?'<select required name="repId">'+opts(rs)+'</select>':'<input readonly value="'+esc(repId)+'" name="repId">')+clientFields()+'<button class="button primary">Add entity</button></form></section>':(!admin?'<section class="nf-card"><h2>Directory access</h2><p>View only · Your supervisor has disabled adding and editing clients. Existing records remain available.</p></section>':'');
+   const products=data.products.map(p=>'<article class="nf-entry"><strong>'+esc(p.name)+' · '+esc(p.id)+'</strong><small>'+esc(p.category)+'</small>'+(adminEdit?'<form class="nf-inline" data-live="price"><input type="hidden" name="id" value="'+esc(p.id)+'"><label>JOD <input required name="price" type="number" min="0.001" step="0.001" value="'+esc(p.price)+'"></label><button class="button ghost">Update price</button></form>':'<p>JOD '+esc(p.price)+'</p>')+'</article>').join('');
+   const entities=data.entities.filter(x=>[x.name,x.area,x.governorate,x.contact,x.phone].join(' ').toLowerCase().includes(query.toLowerCase())).map(e=>'<article class="nf-entry"><strong>'+esc(e.name)+' · '+esc(e.type)+'</strong><small>'+esc(e.area)+' · '+esc(rs.find(r=>r.id===e.repId)?.name||e.repId)+'</small><p>'+[e.contact,e.phone].filter(Boolean).map(esc).join(' · ')+'</p>'+([e.address,e.bestTime,e.frequency?e.frequency+' / '+e.interval:'',e.specialty,e.sourceStatus,e.sourceSample,e.notes].filter(Boolean).map(x=>'<p dir="auto">'+esc(x)+'</p>').join(''))+((e.aliasDetails||[]).map(a=>'<details><summary>Source alias: '+esc(a.name)+'</summary>'+[a.contact,a.phone,a.address,a.specialty,a.sourceStatus,a.sourceSample,a.notes].filter(Boolean).map(v=>'<p dir="auto">'+esc(v)+'</p>').join('')+'</details>').join(''))+(me.role==='country'?'<form class="nf-inline" data-live="rename"><input type="hidden" name="id" value="'+esc(e.id)+'"><label>Client name <input name="name" required maxlength="120" value="'+esc(e.name)+'"></label><button class="button ghost">Save name</button></form>':'')+(adminEdit?'<form class="nf-inline" data-live="assign"><input type="hidden" name="id" value="'+esc(e.id)+'"><select required name="repId">'+opts(rs)+'</select><button class="button ghost">Reassign</button></form>':'')+(repOwnsEntity(me,e)?repEditForm(e):'')+'</article>').join('');
+   const boundUsers=admin?input.collections.users.filter(u=>repRole(u.role)&&u.active&&!u.deleted&&input.collections.repSlots.some(s=>s.repId===u.repId&&s.email===u.email)):[];
+   const accessPanel=admin?'<section class="nf-card"><h2>Representative directory editing</h2><p>Enable or disable each representative’s permission to add and edit their own clients and doctors. Their existing records remain visible.</p><div class="nf-list">'+boundUsers.map(u=>toggleMarkup(u,canManageRepEntityEditing(me))).join('')+'</div></section>':'';
+   root.innerHTML='<div class="nf"><header class="nf-head"><h1>'+(settings?'Product master':'Client directory')+'</h1><p>Shared live data · no demo records</p></header><p role="status" aria-live="polite">'+esc(flash)+'</p>'+(settings?'<section class="nf-card"><h2>Products</h2>'+productForm+products+'</section>':accessPanel+entityForm+'<section class="nf-card"><label>Search <input id="nx-live-search" value="'+esc(query)+'"></label><div class="nf-list">'+entities+'</div></section>')+'</div>';
+   const search=q('#nx-live-search');if(search)search.onchange=()=>{query=search.value;void render()};
   }catch(e){root.textContent='Live data not loaded: '+e.message;}
  }
- root.onsubmit=async e=>{const action=e.target.dataset.live;if(!action)return;e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const button=e.submitter;if(button)button.disabled=true;try{
-  if(action==='product'||action==='price'){
-   check(admin,'Manager required');const price=money(f.price);check(price!==null&&price>0,'Invalid trading price');let row;
-   if(action==='product'){check(idOK(f.id)&&required(f.name)&&required(f.category)&&required(f.unit),'Complete valid product fields');check(!pick(data.products,f.id),'SKU already exists');row={id:f.id,name:f.name.trim(),category:f.category.trim(),unit:f.unit.trim(),price:price/1000,active:true};}
-   else{const p=pick(data.products,f.id);check(p,'Product unavailable');await updateMasterFields(cloud,'products',p.id,{price:p.price},{price:price/1000});}
-   if(action==='product')await cloud.create('products',row.id,row);
-  }else if(action==='entity'){
-   check(admin||f.repId===(me.repId||me.rep),'Invalid assignment');const s=updateFoundation({entities:[],audit:[],assignments:{}},{type:'add',...f},{role:me.role,rep:f.repId,reps:data.reps,legacy:data.entities,person:me.person},{id:()=>crypto.randomUUID()});
-   const row=s.entities[0];await cloud.put('entities',row.id,row);
-  }else if(action==='rename'){
-   const row=pick(data.entities,f.id);check(me.role==='country'&&row&&required(f.name,120),'Valid GM client name required');await updateMasterFields(cloud,'entities',row.id,{name:row.name},{name:f.name.trim()});
-  }else if(action==='assign'){
-   check(admin&&data.reps.some(r=>r.id===f.repId&&r.active!==false),'Invalid representative');const row=pick(data.entities,f.id);check(row,'Entity unavailable');await updateMasterFields(cloud,'entities',row.id,{repId:row.repId,rep:row.rep},{repId:f.repId,rep:f.repId});
-  }
-  flash='Saved to cloud';await onChanged();await render();
- }catch(err){flash=err.message;await render();}};
- render();
+ root.onsubmit=async e=>{
+  const action=e.target.dataset.live;if(!action)return;e.preventDefault();if(busy)return;
+  busy=true;const f=Object.fromEntries(new FormData(e.target));const button=e.submitter;if(button)button.disabled=true;
+  try{
+   const me=cloud.identity(),admin=manager(me.role),adminEdit=admin&&canWriteScreen(me,settings?'settings':'accounts');
+   check(!cloud.previewing?.(),'Owner preview is read-only.');
+   if(action==='product'||action==='price'){
+    check(adminEdit,'Manager edit access required');const price=money(f.price);check(price!==null&&price>0,'Invalid trading price');let row;
+    if(action==='product'){check(idOK(f.id)&&required(f.name)&&required(f.category)&&required(f.unit),'Complete valid product fields');check(!pick(data.products,f.id),'SKU already exists');row={id:f.id,name:f.name.trim(),category:f.category.trim(),unit:f.unit.trim(),price:price/1000,active:true};}
+    else{const p=pick(data.products,f.id);check(p,'Product unavailable');await updateMasterFields(cloud,'products',p.id,{price:p.price},{price:price/1000});}
+    if(action==='product')await cloud.create('products',row.id,row);
+   }else if(action==='entity'){
+    check(adminEdit||(repEntityEditing(me)&&repEntityTypes.has(f.entityType)&&f.repId===(me.repId||me.rep)),'Client-directory edits are disabled or this assignment/type is not allowed.');
+    const s=updateFoundation({entities:[],audit:[],assignments:{}},{type:'add',...f},{role:me.role,rep:f.repId,reps:data.reps,legacy:data.entities,person:me.person},{id:()=>crypto.randomUUID()});
+    const row=s.entities[0];await cloud.put('entities',row.id,row);
+   }else if(action==='edit-entity'){
+    const row=pick(data.entities,f.id);check(row,'Client unavailable');
+    const patch=repEntityPatch(me,row,f);
+    if(Object.hasOwn(patch,'name'))check(!data.entities.some(x=>x.id!==row.id&&x.type===row.type&&(x.type==='pharmacy'?pharmacyKey(x.name)===pharmacyKey(patch.name):nameKey(x.name)===nameKey(patch.name))&&nameKey(x.area)===nameKey(row.area)&&(!x.governorate||nameKey(x.governorate)===nameKey(row.governorate))),'An entity with this type, name and area already exists.');
+    await updateRepEntity(cloud,row,patch);
+   }else if(action==='rep-toggle'){
+    check(canManageRepEntityEditing(me)&&['true','false'].includes(f.enabled),'Not authorized to manage directory access.');
+    const current=input.collections.users.find(u=>u.email===f.email&&repRole(u.role)&&u.active&&!u.deleted);check(current,'Representative unavailable');
+    await cloud.setRepEntityEditing(f.email,f.enabled==='true');
+    flash=(current.person||current.email)+': client-directory editing '+(f.enabled==='true'?'enabled.':'disabled.');
+    await onChanged();await render();return;
+   }else if(action==='rename'){
+    const row=pick(data.entities,f.id);check(me.role==='country'&&row&&required(f.name,120),'Valid GM client name required');await updateMasterFields(cloud,'entities',row.id,{name:row.name},{name:f.name.trim()});
+   }else if(action==='assign'){
+    check(adminEdit&&data.reps.some(r=>r.id===f.repId&&r.active!==false),'Invalid representative');const row=pick(data.entities,f.id);check(row,'Entity unavailable');await updateMasterFields(cloud,'entities',row.id,{repId:row.repId,rep:row.rep},{repId:f.repId,rep:f.repId});
+   }else throw Error('Unknown directory action.');
+   flash='Saved to cloud';await onChanged();await render();
+  }catch(err){
+   flash=err.message;const status=q('[role=status]');if(status)status.textContent=flash;
+   if(button)button.disabled=false;
+  }finally{busy=false;}
+ };
+ return render();
 }

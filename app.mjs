@@ -1,8 +1,8 @@
-import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=1';
+import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2';
 import {mountMigrationReview} from './nex-migration-review.mjs?v=3';
 import {mountBackup} from './nex-backup.mjs?v=3';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=6';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=7';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=7';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=8';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
