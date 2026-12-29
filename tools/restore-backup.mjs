@@ -18,7 +18,20 @@ export function validateReferences(b){
  const entity=(id,tag)=>ref('entities',id,tag);
  for(const [id,r] of maps.users){
   if(r.email!==id||typeof r.active!=='boolean'||!['country','supervisor','mr','rep2','rep3','rep4'].includes(r.role))fail('Invalid user identity metadata.');
-  if(r.repId){ref('repSlots',r.repId,'user slot');if(maps.repSlots.get(r.repId).email!==id)fail('Representative slot mismatch.');}
+  if(r.repId){
+   ref('repSlots',r.repId,'user slot');let current=id,profile=r;const seen=new Set();
+   while(profile.replacedBy){
+    if(profile.active!==false||profile.deleted!==true||seen.has(current))fail('Invalid retired account.');
+    seen.add(current);ref('users',profile.replacedBy,'replacement login');
+    const next=maps.users.get(profile.replacedBy);
+    if(next.replacesEmail!==current||next.repId!==r.repId||next.role!==r.role||
+       (profile.employeeUid||profile.uid||'')!==(next.employeeUid||''))fail('Invalid replacement identity.');
+    current=profile.replacedBy;profile=next;
+   }
+   if(maps.repSlots.get(r.repId).email!==current)fail('Representative slot mismatch.');
+  }
+  if(r.replacesEmail){ref('users',r.replacesEmail,'previous login');if(maps.users.get(r.replacesEmail).replacedBy!==id)fail('Invalid previous login.');}
+  if(r.employeeUid&&!r.replacesEmail)fail('Invalid employee identity link.');
  }
  for(const [id,r] of maps.repSlots){if(r.repId!==id)fail('Invalid slot ID.');if(r.email)ref('users',r.email,'representative slot');else if(r.id!==id||typeof r.name!=='string'||!r.name.trim())fail('Invalid pending representative slot.');}
  for(const [id,r] of maps.entities)if(r.aliasOf){entity(r.aliasOf,'client alias');const c=maps.entities.get(r.aliasOf);if(r.aliasOf===id||c.aliasOf||c.repId!==r.repId||c.type!=='pharmacy'||r.type!=='pharmacy'||r.active!==false)fail('Invalid client alias link.');}

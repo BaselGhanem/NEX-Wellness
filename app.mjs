@@ -1,25 +1,25 @@
-import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=1';
-import {mountMigrationReview} from './nex-migration-review.mjs?v=3';
+import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2';
+import {mountMigrationReview} from './nex-migration-review.mjs?v=4';
 import {mountBackup} from './nex-backup.mjs?v=3';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=6';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=7';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=8';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport} from './nex-live-data.mjs?v=9';
 const live=isLive();
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
 import {createNotifications} from './notifications.mjs?v=6';
-import {generateDataset} from './data.mjs?v=nex6';
+import {generateDataset} from './data.mjs?v=nex7';
 import {catalog,routine,store} from './brand.mjs?v=1';
 import {createAnalytics} from './analytics.mjs?v=nex5';
-import {createOrderDB} from './order-db.mjs?v=10';
+import {createOrderDB} from './order-db.mjs?v=11';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=15';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=16';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
 import {mountNexCrm,getVisits} from './nex-crm.mjs?v=6';
 import {mountField} from './nex-field.mjs?v=2';
 import {mountOnline,mountPerformance} from './nex-performance.mjs?v=3';
-import {mountPeople} from './nex-people.mjs?v=3';
+import {mountPeople} from './nex-people.mjs?v=4';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
 import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=3';

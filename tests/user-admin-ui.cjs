@@ -1,6 +1,6 @@
 // Isolated UI + transaction contract. No production or external network.
 const {test}=require('node:test'),assert=require('node:assert/strict'),{readFileSync}=require('node:fs'),{JSDOM}=require('jsdom');
-const source=readFileSync('nex-cloud.mjs','utf8').replace('./nex-access.mjs?v=1',require('node:url').pathToFileURL(require('node:path').resolve('nex-access.mjs')).href).replace("import('./nex-firebase-config.mjs')",'Promise.resolve(globalThis.__adminMock.cfg)').replace("import(base+'firebase-app.js')",'Promise.resolve(globalThis.__adminMock.app)').replace("import(base+'firebase-auth.js')",'Promise.resolve(globalThis.__adminMock.authSDK)').replace("import(base+'firebase-firestore.js')",'Promise.resolve(globalThis.__adminMock.fs)');
+const source=readFileSync('nex-cloud.mjs','utf8').replace('./nex-access.mjs?v=2',require('node:url').pathToFileURL(require('node:path').resolve('nex-access.mjs')).href).replace("import('./nex-firebase-config.mjs')",'Promise.resolve(globalThis.__adminMock.cfg)').replace("import(base+'firebase-app.js')",'Promise.resolve(globalThis.__adminMock.app)').replace("import(base+'firebase-auth.js')",'Promise.resolve(globalThis.__adminMock.authSDK)').replace("import(base+'firebase-firestore.js')",'Promise.resolve(globalThis.__adminMock.fs)');
 const tick=()=>new Promise(r=>setTimeout(r,0));
 test('GM directory supports new reps, reserved slots, supervisor/GM and revoke/restore without touching history',async()=>{
  const dom=new JSDOM('<main id="root"></main>',{url:'https://example.invalid/?live=1'});
@@ -30,4 +30,25 @@ test('GM directory supports new reps, reserved slots, supervisor/GM and revoke/r
  await getBtn('edit',e).onclick();await tick();assert.equal(find().elements.role.disabled,true);assert.match(root.querySelector('#nua-perms').textContent,/Assigned territory only/);
  await assert.rejects(m.saveUserAccess({email:owner.email,person:'Oops',role:'country',repId:'',active:false}),/protected/);
  await assert.rejects(m.saveUserAccess({email:e,person:'Changed',role:'country',repId:'',active:true}),/Historical/);
+ // Re-activate same existing identity, then perform an explicit email transfer.
+ await getBtn('toggle',e).onclick();await tick();
+ await getBtn('edit',e).onclick();await tick();
+ assert.equal(find().elements.email.readOnly,true);assert.ok(root.querySelector('#nua-change-email'));
+ await assert.rejects(m.changeRepresentativeEmail(e,'extra@example.invalid'),/already exists/);
+ await assert.rejects(m.changeRepresentativeEmail(e,e),/different/);
+ const before=structuredClone(data);globalThis.confirm=()=>false;
+ find().elements.newEmail.value='ReP.New@Example.Invalid';
+ await root.querySelector('#nua-change-email').onclick();await tick();assert.deepEqual(data,before);
+ globalThis.confirm=()=>true;
+ await root.querySelector('#nua-change-email').onclick();await tick();
+ const next='rep.new@example.invalid';
+ assert.equal(data.users[e].active,false);assert.equal(data.users[e].deleted,true);assert.equal(data.users[e].uid,'rep-uid');assert.equal(data.users[e].replacedBy,next);
+ assert.deepEqual(data.users[next],{email:next,person:'Known Rep',role:'mr',repId:'NE-01',active:true,deleted:false,replacesEmail:e,employeeUid:'rep-uid'});
+ assert.deepEqual(data.repSlots['NE-01'],{id:'NE-01',repId:'NE-01',name:'Known Rep',email:next});assert.deepEqual(data.sales,before.sales);
+ assert.equal(getBtn('restore',e),null);assert.equal(getBtn('toggle',e),null);
+ assert.ok(getBtn('edit',next));assert.match(root.querySelector('#nx-admin-feedback').textContent,/Email changed/);
+ await assert.rejects(m.changeRepresentativeEmail(e,'third@example.invalid'),/active representative/);
+ await getBtn('edit',next).onclick();await tick();find().elements.person.value='Rep Updated';
+ await find().onsubmit({preventDefault(){}});await tick();assert.equal(data.users[next].replacesEmail,e);assert.equal(data.users[next].employeeUid,'rep-uid');
+
 });

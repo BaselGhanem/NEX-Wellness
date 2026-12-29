@@ -1,5 +1,5 @@
 import {productionStages} from './live-orders.mjs?v=4';
-import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=4';
+import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=5';
 import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=8';
 import {isRep} from './team.mjs?v=2';
 import {catalog} from './brand.mjs?v=1';
