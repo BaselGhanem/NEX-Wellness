@@ -8,6 +8,9 @@ export const supervisorScreens=Object.freeze({
 });
 export const ownerPages=new Set(['import','migration','backup']);
 export const repRoles=new Set(['mr','rep2','rep3','rep4']);
+export const repEntityTypes=new Set(['pharmacy','doctor']);
+export const repEntityEditing=actor=>!!actor&&repRoles.has(actor.role)&&actor.entityEditEnabled!==false;
+export const canManageRepEntityEditing=actor=>actor?.role==='country'||(actor?.role==='supervisor'&&normalizedPermissions(actor.permissions).accounts==='edit');
 export const validMode=(screen,mode)=>Object.hasOwn(supervisorScreens,screen)&&['hidden','view',...(supervisorScreens[screen][1]==='edit'?['edit']:[])].includes(mode);
 export const normalizedPermissions=raw=>Object.fromEntries(Object.keys(supervisorScreens).map(k=>[k,validMode(k,raw?.[k])?raw[k]:supervisorScreens[k][1]]));
 const analytics=['dashboard','opportunities','follow','customer'];
@@ -27,7 +30,7 @@ export function screenMode(actor,screen){
  if(screen==='users')return actor.role==='country'?'edit':'hidden';
  if(actor.role==='country')return 'edit';
  if(actor.role==='supervisor')return normalizedPermissions(actor.permissions)[screen]||'hidden';
- if(repRoles.has(actor.role))return ['online'].includes(screen)?'hidden':'edit';
+ if(repRoles.has(actor.role))return screen==='accounts'&&!repEntityEditing(actor)?'view':['online'].includes(screen)?'hidden':'edit';
  return 'hidden';
 }
 export const canReadScreen=(a,s)=>screenMode(a,s)!=='hidden';
@@ -44,6 +47,7 @@ const writes={products:'settings',entities:'accounts',targets:'targets',orders:'
 export function canWriteCollection(actor,c,record){
  if(!actor)return false;
  if(actor.role==='country')return c!=='migrationReview'||actor.email===OWNER;
+ if(repRoles.has(actor.role)&&c==='entities')return repEntityEditing(actor)&&repEntityTypes.has(record?.type)&&record.repId===(actor.repId||actor.rep);
  if(actor.role!=='supervisor')return true; // representative scope remains Firestore enforced
  if(c==='orders'&&record?.source)return canWriteScreen(actor,'online');
  if(c==='notifications')return canReadCollection(actor,c);

@@ -107,3 +107,17 @@ test('link duplicate pharmacy names without deleting source or affecting coverag
  assert.equal(await commitImport(c,p),1);assert.equal(c.sets.entities.length,2);assert.equal(c.sets.entities[1].aliasOf,'a');assert.equal(c.sets.entities[1].active,false);assert.equal(c.sets.entities[1].notes,'Second source');assert.equal(c.sets.entities[0].aliasDetails[0].phone,'0791234567');
  const after=await loadLiveDataset(c);assert.equal(after.customers.length,1);assert.equal(after.allEntities.length,2);assert.equal(parseImport('id,canonicalId\nb,a','entityAliases',after).skip,1);assert.equal(await commitImport(c,p),0);
 });
+
+test('retired email does not duplicate representative and replacement retains employee key before sign-in',async()=>{
+ const c=stub({...owner,uid:'owner-uid'});
+ c.sets.users=[
+  {role:'mr',repId:'NE-01',person:'Fixture',email:'old@invalid.test',uid:'original-uid',active:false,deleted:true,replacedBy:'new@invalid.test'},
+  {role:'mr',repId:'NE-01',person:'Fixture',email:'new@invalid.test',employeeUid:'original-uid',active:true,deleted:false,replacesEmail:'old@invalid.test'}
+ ];
+ c.sets.repSlots=[{id:'NE-01',repId:'NE-01',email:'new@invalid.test'}];
+ c.sets.sales=[{id:'s',date:'2026-12-28',value:10,units:1,productId:'p',customerId:'c',repId:'NE-01'}];
+ const d=await loadLiveDataset(c);
+ assert.equal(d.reps.filter(r=>r.id==='NE-01').length,1);assert.equal(d.reps.find(r=>r.id==='NE-01').active,true);
+ assert.equal(d.peopleProfiles.filter(p=>p.employeeUid==='original-uid').length,1);assert.equal(d.peopleProfiles.find(p=>p.employeeUid==='original-uid').active,true);
+ assert.equal(d.rows.length,1);assert.equal(createAnalytics(d).query('country',{year:2026,period:'FULL'}).kpis.net,10);
+});

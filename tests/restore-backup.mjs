@@ -38,3 +38,15 @@ test('actual emulator restore, rerun and existing conflict protection',async()=>
   await assert.rejects(()=>invoke(flags),e=>JSON.parse(e.stdout).status==='blocked-conflicts-or-extras');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('backup accepts linked retired representative login and rejects broken replacement chain',()=>{
+ const changed=structuredClone(b),u=changed.records.users[0];
+ u.data={...u.data,active:false,deleted:true,replacedBy:'new@example.invalid'};
+ changed.records.users.push({id:'new@example.invalid',data:{email:'new@example.invalid',person:'QA',role:'mr',repId:'NE-01',active:true,deleted:false,replacesEmail:u.id,employeeUid:'uid-test'}});
+ changed.records.repSlots[0].data.email='new@example.invalid';
+ assert.equal(validateReferences(changed),changed);
+ const wrong=structuredClone(changed);wrong.records.users[1].data.employeeUid='different';
+ assert.throws(()=>validateReferences(wrong),/replacement identity/);
+ const bad=structuredClone(changed);bad.records.users[0].data.active=true;
+ assert.throws(()=>validateReferences(bad),/retired account/);
+});

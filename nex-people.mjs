@@ -106,7 +106,7 @@ export async function saveLiveAllowance(cloud,x,c){
 }
 const money=(label,name,optional=false)=>field(label,`<input type="number" min="0" max="9999999" step="0.001" inputmode="decimal" name="${name}" ${optional?'':'required'} ${optional?'placeholder="0"':''}>`);
 const percent=(label,name)=>field(label,`<input type="number" min="0" max="100" step="0.01" inputmode="decimal" name="${name}" required>`);
-function liveContext(c){if(!cloudLive())return c;const id=globalThis.NexCloud.identity();return {...c,employeeUid:id.uid,profiles:(c.profiles||[]).filter(p=>p.uid||p.employeeUid||p.id===id.uid).map(p=>({...p,id:p.uid||p.employeeUid||p.id,person:p.person||p.name||p.email})).concat((c.profiles||[]).some(p=>(p.uid||p.employeeUid||p.id)===id.uid)?[]:[{id:id.uid,person:id.person,label:id.role}])};}
+function liveContext(c){if(!cloudLive())return c;const id=globalThis.NexCloud.identity(),employeeUid=id.employeeUid||id.uid;return {...c,employeeUid,profiles:(c.profiles||[]).filter(p=>p.employeeUid||p.uid||p.id===employeeUid).map(p=>({...p,id:p.employeeUid||p.uid||p.id,person:p.person||p.name||p.email})).concat((c.profiles||[]).some(p=>(p.employeeUid||p.uid||p.id)===employeeUid)?[]:[{id:employeeUid,person:id.person,label:id.role}])};}
 export function mountPeople(root,{context:baseContext}){
  const context=()=>liveContext(baseContext());
  let month=today().slice(0,7),tab='leave',flash='',details='',who='';

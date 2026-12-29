@@ -1,4 +1,4 @@
-import {canWriteScreen} from './nex-access.mjs?v=1';
+import {canWriteScreen} from './nex-access.mjs?v=2';
 import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=4';
 const id=()=>crypto.randomUUID();
 const fail=m=>{throw Error(m)};
