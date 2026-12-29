@@ -2,6 +2,7 @@ import {productionStages} from './live-orders.mjs?v=4';
 import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=5';
 import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=8';
 import {isRep} from './team.mjs?v=2';
+import {areaOptions} from './nex-foundation.mjs?v=3';
 import {catalogForProduct} from './brand.mjs?v=3';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=f=>new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3}).format(f/1000);
@@ -9,7 +10,7 @@ const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\u064
 const dateTime=ts=>{const d=new Date(ts);return Number.isFinite(+d)?new Intl.DateTimeFormat('en-JO',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Amman'}).format(d):'Date unavailable';};
 const ar=v=>'<bdi lang="ar">'+esc(v)+'</bdi>';
 const button=(name,text,cls='ghost',value='')=>'<button type="button" class="button '+cls+'" data-ow="'+name+'" data-value="'+esc(value)+'">'+esc(text)+'</button>';
-export function buildOrderStudio({data,host,read,save,showSale}){
+export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()=>false,addPharmacy}){
  const getCustomer=id=>data.customers.find(c=>c.id===id);
  // Live snapshots can replace the master arrays after this studio is mounted.
  const getProduct=id=>data.products.find(p=>p.id===id), repName=id=>data.reps.find(r=>r.id===id)?.name||id;
@@ -20,7 +21,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
  const pill=status=>'<span class="nw-state nw-'+esc(status)+'">'+esc(label(status))+'</span>';
  function openOrder(id,rerender=true){selected=id;mode='detail';problem='';info='';if(rerender)draw()}
  function edit(order){
-  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',lookup:'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
+  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',lookup:'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),newPharmacy:false,newName:'',newArea:'',payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
   mode='form';problem='';info='';draw();
   host.querySelector('#nw-customer-search')?.focus();
  }
@@ -76,7 +77,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   const key=normalize(form.lookup);
   const allowed=availableBuyers(sessionRole,data);
   let options=key?allowed.filter(c=>normalize(c.name+' '+c.area+' '+c.governorate).includes(key)):allowed.slice(0,6);
-  return options.length?options.slice(0,8).map(c=>`<button type="button" class="nw-account-choice" data-ow="choose" data-value="${esc(c.id)}"><strong>${ar(c.name)}</strong><small>${esc(c.id)} · ${esc(c?.area)}</small></button>`).join(''):'<p>No matching pharmacies. Only pharmacies assigned to you appear here.</p>';
+  return options.length?options.slice(0,8).map(c=>`<button type="button" class="nw-account-choice" data-ow="choose" data-value="${esc(c.id)}"><strong>${ar(c.name)}</strong><small>${esc(c.id)} · ${esc(c?.area)}</small></button>`).join(''):'<p>No matching pharmacies. Search your assigned accounts or add a new pharmacy if enabled.</p>';
  }
  const unitPrice=p=>form.priceFils[p.id]??Math.round(p.price*1000);
  const orderProducts=()=>data.products.filter(p=>!state?.live||p.active!==false||Number(form.qty[p.id])||Number(form.bonus[p.id]));
@@ -89,6 +90,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Choose a pharmacy, confirm payment terms and add products.</p></div>${button('cancel','Cancel')}</div>
    <label class="nw-field"><span>Pharmacy</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Search pharmacy name or area" value="${esc(form.lookup)}"></label>
    ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${esc(c.id)} · ${esc(c?.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
+   ${canAddPharmacy()&&addPharmacy?button('new-pharmacy',form.newPharmacy?'Close new pharmacy':'+ Add new pharmacy','ghost')+(form.newPharmacy?`<section class="nw-paper"><h3>Register pharmacy</h3><p>No visit required. The pharmacy is assigned to you immediately.</p><label class="nw-field"><span>Pharmacy name</span><input id="nw-new-name" maxlength="120" value="${esc(form.newName)}" dir="auto"></label><label class="nw-field"><span>Area</span><select id="nw-new-area"><option value="">Choose an area</option>${areaOptions.map(a=>`<option value="${esc(a.id)}" ${form.newArea===a.id?'selected':''}>${esc(a.id)}</option>`).join('')}</select></label>${button('register-pharmacy','Add pharmacy and continue','primary')}</section>`:''):''}
    <fieldset class="nw-tender"><legend>Payment terms</legend><div class="nw-tender-fields">
      <label class="nw-field"><span>Payment method</span><select id="nw-payment"><option value="cash" ${form.payment==='cash'?'selected':''}>Cash</option><option value="cheque" ${form.payment==='cheque'?'selected':''}>Cheque</option></select></label>
      <label class="nw-field" id="nw-cheque-field" ${form.payment==='cheque'?'':'hidden'}><span>Cheque date</span><input type="date" id="nw-cheque-date" value="${esc(form.chequeDate)}" ${form.payment==='cheque'?'required':''}></label>
@@ -166,18 +168,27 @@ export function buildOrderStudio({data,host,read,save,showSale}){
   if(action==='print'&&state?.live&&current()&&['approved','delivered','posted'].includes(current().status)){
     printInternalOrderSummary(current(),data);return;
   }
+  if(action==='new-pharmacy'&&canAddPharmacy()&&addPharmacy){form.newPharmacy=!form.newPharmacy;form.newName=form.newName||form.lookup;draw();return}
+  if(action==='register-pharmacy'&&canAddPharmacy()&&addPharmacy){
+   busy=true;b.disabled=true;
+   void (async()=>{try{const row=await addPharmacy({name:form.newName,area:form.newArea});form.customerId=row.id;form.lookup='';form.newPharmacy=false;form.newName='';form.newArea='';problem='';info='New pharmacy added. Continue your order; no visit is required.';draw();}
+   catch(e){problem=e.message;draw();}finally{busy=false;b.disabled=false}})();return;
+  }
   if(action==='save'||action==='decide')void submit(action,b);
  });
  host.addEventListener('input',e=>{
   const t=e.target;
   if(t.id==='nw-search'){term=t.value;host.querySelector('#nw-order-list').innerHTML=listRows()}
   if(t.id==='nw-customer-search'){form.lookup=t.value;host.querySelector('#nw-account-options').innerHTML=choices()}
+  if(t.id==='nw-new-name')form.newName=t.value;
+  if(t.id==='nw-new-area')form.newArea=t.value;
   if(t.id==='nw-order-note')form.note=t.value;
   if(t.id==='nw-cheque-date')form.chequeDate=t.value;
   if(t.dataset.nwQty){form.qty[t.dataset.nwQty]=t.value;host.querySelector('#nw-total').textContent=totals();checkInputs()}
   if(t.dataset.nwBonus){form.bonus[t.dataset.nwBonus]=t.value;checkInputs()}
  });
  host.addEventListener('change',e=>{
+  if(e.target.id==='nw-new-area')form.newArea=e.target.value;
   if(e.target.id==='nw-stage'){tab=e.target.value;host.querySelector('#nw-order-list').innerHTML=listRows()}
   if(e.target.id==='nw-payment'){form.payment=e.target.value;const cheque=form.payment==='cheque';host.querySelector('#nw-cheque-field').hidden=!cheque;host.querySelector('#nw-cheque-date').required=cheque;}
  });
@@ -196,7 +207,7 @@ export function buildOrderStudio({data,host,read,save,showSale}){
    if(title){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'nearest'})}
    return true;
   },
-  resetScope(){sessionRole='';mode='list';selected='';term='';form=null;problem='';info='';++refreshToken;},prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()},masterChanged(){if(host.querySelector('#nw-order-list')&&mode==='list'&&!busy)draw()}};
+  resetScope(){sessionRole='';mode='list';selected='';term='';form=null;problem='';info='';++refreshToken;},prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()},masterChanged(){if(host.querySelector('#nw-order-list')&&mode==='list'&&!busy)draw();else if(mode==='form'&&host.querySelector('#nw-account-options'))host.querySelector('#nw-account-options').innerHTML=choices()}};
 }
 
 export function buildNexStock({data,host,read,stockCommand,financeCommand,orderCommand}){
