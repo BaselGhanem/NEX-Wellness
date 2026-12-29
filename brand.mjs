@@ -2,7 +2,7 @@ export const store = 'https://shop.nexoffic.com/';
 const image = (group,file) => new URL('storage/'+group+'/'+file+'.jpg',store).href;
 const product = (id,name,short,category,brand,unit,retail,accent,surface,detail,slug,hero,card) => Object.freeze({
  id,name,short,category,brand,unit,retail,accent,surface,detail,url:new URL('shop/'+slug,store).href,
- hero:new URL('./assets/nex/'+id+'-hero.webp',import.meta.url).href,card:new URL('./assets/nex/'+id+'-card.webp',import.meta.url).href,
+ hero:new URL('./assets/nex/'+id+'-product-20261229.webp',import.meta.url).href,card:new URL('./assets/nex/'+id+'-product-20261229.webp',import.meta.url).href,
  sourceHero:image('ingredients',hero),sourceCard:image('products/gallery',card)
 });
 export const catalog=Object.freeze([
