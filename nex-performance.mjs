@@ -1,4 +1,4 @@
-import {canWriteScreen} from './nex-access.mjs?v=3';
+import {canWriteScreen} from './nex-access.mjs?v=4';
 import {onlineSources,orderTotal,stockRows} from './order-model.mjs?v=8';
 import {esc,today,jod,management,options,readLocal,writeLocal,cloudLive,putShared,loadForPage,positiveInt,fils,monthOK,field,submit,panel,heading,table} from './nex-field.mjs?v=2';
 const FORECAST='nex-wellness.forecast.v1',TARGETS='nex-wellness.targets.v1';
@@ -18,7 +18,7 @@ export const isDetailedTarget=t=>Boolean(t?.productId&&t.area);
 const repOf=t=>t.repId||t.rep;
 const areaKey=(governorate,area)=>JSON.stringify([governorate||'',area||'']);
 export function targetAreas(c,rep){
- const clients=[...(c.customers||[]),...(c.entities||[])];
+ const clients=[...(c.customers||[]),...(c.entities||[]),...(c.territoryAreas?.[rep]||[]).map(a=>({...a,repId:rep}))];
  return [...new Map(clients.filter(e=>e.active!==false&&!e.aliasOf&&(e.repId||e.rep)===rep&&e.area).map(e=>[areaKey(e.governorate,e.area),{id:areaKey(e.governorate,e.area),name:[e.governorate,e.area].filter(Boolean).join(' / '),area:e.area,governorate:e.governorate||''}])).values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
 export function recordDetailedTarget(rows,x,c){

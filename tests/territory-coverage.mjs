@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseCoverage,assignedAreaOptions,updateFoundation} from '../nex-foundation.mjs';
+import {projectLiveInputs,createOrderPharmacy} from '../nex-live-data.mjs';
+import {targetAreas} from '../nex-performance.mjs';
+import {canWriteCollection,canReadCollection} from '../nex-access.mjs';
+const a='Amman / صويفية | الصويفية\nMadaba / مأدبا',b='Irbid / اربد';
+const actor={role:'mr',repId:'NE-01',email:'rep@example.test'};
+const data=projectLiveInputs({me:actor,collections:{users:[],repSlots:[{repId:'NE-01',coverageAreas:a}],products:[],entities:[],sales:[],targets:[]}});
+test('private coverage and aliases preserve existing area keys, include vacant regions',()=>{assert.equal(assignedAreaOptions(data,'NE-01').length,2);assert.equal(assignedAreaOptions(data,'NE-01')[0].name,'الصويفية');assert.equal(targetAreas(data,'NE-01').length,2);assert.throws(()=>parseCoverage('Amman / X\nAmman / X'));});
+test('direct pharmacy order uses own assigned area and rejects another',async()=>{let actual;const cloud={identity:()=>actor,create:async(c,id,row)=>actual=row};await createOrderPharmacy(cloud,{name:'Fixture pharmacy',area:'Amman / صويفية'},data,{id:()=> '123'});assert.equal(actual.area,'صويفية');assert.equal(actual.repId,'NE-01');await assert.rejects(createOrderPharmacy(cloud,{name:'Fixture 2',area:'Irbid / اربد'},data,{id:()=> '124'}));});
+test('GM and editable supervisor can manage coverage, reps cannot write',()=>{assert.equal(canReadCollection(actor,'repSlots'),true);assert.equal(canWriteCollection(actor,'repSlots',{}),false);assert.equal(canWriteCollection({role:'country'},'repSlots',{}),true);assert.equal(canWriteCollection({role:'supervisor'},'repSlots',{}),true);assert.equal(canWriteCollection({role:'supervisor',permissions:{accounts:'view'}},'repSlots',{}),false);});

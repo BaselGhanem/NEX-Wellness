@@ -1,5 +1,5 @@
 import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=1';
-import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=3';
+import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=4';
 import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=5';
 const id=()=>crypto.randomUUID();
 const fail=m=>{throw Error(m)};

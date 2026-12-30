@@ -1,4 +1,4 @@
-import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=3';
+import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=4';
 export const isLive=()=>new URLSearchParams(location.search).get('demo')!=='1'&&(new URLSearchParams(location.search).get('live')==='1'||!['localhost','127.0.0.1','::1'].includes(location.hostname));
 const roles=['mr','rep2','rep3','rep4','supervisor','country'];
 const scopedRep=new Set(['entities','sales','targets','forecasts','visits','gifts','orders']);
@@ -96,7 +96,8 @@ function queryFor(c,opts={}){
 }
 function visibleRecord(c,d,id){
  if(!preview)return true; const me=identity();
- if(c==='notifications')return false; // never read/mark another person's notification state
+ if(c==='notifications')return false;
+ if(c==='repSlots'&&repRoles.has(me.role))return d.repId===me.repId; // never read/mark another person's notification state
  if(scopedHR.has(c)&&me.role!=='country')return !!(me.employeeUid||me.uid)&&d.employeeUid===(me.employeeUid||me.uid)&&(c!=='payroll'||d.status==='final');
  if(scopedRep.has(c)&&!['country','supervisor'].includes(me.role))return d.repId===me.repId;
  return true;
@@ -121,7 +122,15 @@ export async function setRepEntityEditing(email,enabled){
  if(!slot.exists()||slot.data().email!==email)throw Error('Representative territory is not bound to this account.');
  await sdk.updateDoc(ref('users',email),{entityEditEnabled:enabled});
 }
-export const cloud={isLive,initialize,resume,signIn,signOut,identity,list,backupList,get,put,create,watch,transaction,actualOwner,previewing,beginPreview,endPreview,readAllowed,setRepEntityEditing};
+export async function setRepCoverage(repId,expected,areas){
+ must();if(preview||!canManageRepEntityEditing(identity())||!validateId(repId)||typeof areas!=='string'||areas.length>6000)throw Error('Not authorized to edit assigned areas.');
+ const slotRef=ref('repSlots',repId);
+ return sdk.runTransaction(db,async t=>{const s=await t.get(slotRef),d=s.exists()?s.data():null;
+  if(!d?.email||(d.coverageAreas||'')!==expected)throw Error('Assignment changed; refresh first.');
+  t.update(slotRef,{coverageAreas:areas});
+ });
+}
+export const cloud={isLive,initialize,resume,signIn,signOut,identity,list,backupList,get,put,create,watch,transaction,actualOwner,previewing,beginPreview,endPreview,readAllowed,setRepEntityEditing,setRepCoverage};
 if(typeof globalThis!=='undefined')globalThis.NexCloud=cloud;
 // Account removal is a logical deletion: revoke access immediately but retain the
 // immutable email, UID and territory binding for historic documents and audit.

@@ -8,6 +8,20 @@ const areas={
  Karak:['Karak','Mazar','Ghor Al Safi'],Tafilah:['Tafilah','Busayra','Hasa'],'Ma’an':['Ma’an','Petra','Shobak'],Aqaba:['Aqaba','Quweira','Wadi Rum']
 };
 export const areaOptions=Object.entries(areas).flatMap(([governorate,list])=>list.map(area=>({id:governorate+' / '+area,governorate,area})));
+// Private, manager-maintained coverage lists. Existing entity area keys remain unchanged.
+export function parseCoverage(raw){
+ if(typeof raw!=='string'||!raw.trim())return [];
+ const rows=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(line=>{
+  const [pair,label]=line.split(' | '),i=pair.indexOf(' / ');
+  if(i<1||!pair.slice(i+3).trim())throw Error('Use Governorate / Area, one per line.');
+  const governorate=pair.slice(0,i).trim(),area=pair.slice(i+3).trim();
+  if(governorate.length>100||area.length>100||String(label||'').length>100)throw Error('Area name too long.');
+  return {id:governorate+' / '+area,governorate,area,name:label?.trim()||area};
+ });
+ if(rows.length>100||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error('Remove duplicate areas; maximum 100 per representative.');
+ return rows;
+}
+export const assignedAreaOptions=(dataset,rep)=>dataset?.territoryAreas?.[rep]||areaOptions.map(a=>({...a,name:a.id}));
 const none=()=>({entities:[],assignments:{},prices:{},profiles:{},inactive:{},audit:[]});
 const text=(v,n)=>typeof v==='string'?v.trim().replace(/\s+/g,' ').slice(0,n):'';
 const key=v=>text(v,160).normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f\u0670]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/[\p{P}\p{Z}]/gu,'');
@@ -31,7 +45,7 @@ export function updateFoundation(s,cmd,ctx,{id=()=>globalThis.crypto.randomUUID(
  const audit=(type,target,from,to)=>next.audit.push({type,target,from,to,person,at});
  if(cmd.type==='add'){
   if(!rep||!teams.some(x=>x.id===rep))fail('Only a representative can add a new entity.');
-  const k=cmd.entityType,area=areaOptions.find(x=>x.id===cmd.area);
+  const k=cmd.entityType,area=(ctx.areaOptions||areaOptions).find(x=>x.id===cmd.area);
   const name=text(cmd.name,120),contact=text(cmd.contact,100),phone=text(cmd.phone,32),address=text(cmd.address,160),bestTime=text(cmd.bestTime,5),frequency=cmd.frequency===''||cmd.frequency===undefined||cmd.frequency===null?null:Number(cmd.frequency),interval=cmd.interval||'';
   if(!Object.hasOwn(entityTypes,k)||!area||name.length<3||(contact&&contact.length<2)||(phone&&(!/^\+?[0-9 ()-]{7,24}$/.test(phone)||phone.replace(/\D/g,'').length<7))||(bestTime&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(bestTime)))fail('Complete the entity, area, contact, mobile and preferred time.');
   if(!((frequency===null&&!interval)||(Number.isInteger(frequency)&&frequency>=1&&frequency<=99&&['week','month'].includes(interval))))fail('Enter the visit frequency and its period.');

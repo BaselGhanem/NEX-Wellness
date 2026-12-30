@@ -40,13 +40,14 @@ export function canReadCollection(actor,c){
  if(c==='migrationReview')return actor.email===OWNER;
  if(actor.role==='country')return true;
  if(actor.role==='supervisor')return !!readDomains[c]?.some(s=>canReadScreen(actor,s));
- if(repRoles.has(actor.role))return ['products','entities','sales','targets','forecasts','visits','gifts','orders','leaves','payroll','leaveBalances','notifications'].includes(c);
+ if(repRoles.has(actor.role))return ['repSlots','products','entities','sales','targets','forecasts','visits','gifts','orders','leaves','payroll','leaveBalances','notifications'].includes(c);
  return false;
 }
-const writes={products:'settings',entities:'accounts',targets:'targets',orders:'orders',onlineRefs:'online',visits:'visits',gifts:'gifts',leaves:'people',inventory:'stock',inventoryPrivate:'stock',inventoryLedger:'stock',financeAccounts:'finance',financeLedger:'finance',financeDocuments:'finance',financeDocumentFiles:'finance'};
+const writes={repSlots:'accounts',products:'settings',entities:'accounts',targets:'targets',orders:'orders',onlineRefs:'online',visits:'visits',gifts:'gifts',leaves:'people',inventory:'stock',inventoryPrivate:'stock',inventoryLedger:'stock',financeAccounts:'finance',financeLedger:'finance',financeDocuments:'finance',financeDocumentFiles:'finance'};
 export function canWriteCollection(actor,c,record){
  if(!actor)return false;
  if(actor.role==='country')return c!=='migrationReview'||actor.email===OWNER;
+ if(repRoles.has(actor.role)&&c==='repSlots')return false;
  if(repRoles.has(actor.role)&&c==='entities')return repEntityEditing(actor)&&repEntityTypes.has(record?.type)&&record.repId===(actor.repId||actor.rep);
  if(repRoles.has(actor.role)&&['inventory','inventoryPrivate','inventoryLedger','financeAccounts','financeLedger','financeDocuments','financeDocumentFiles'].includes(c))return false;
  if(actor.role!=='supervisor')return true; // representative scope remains Firestore enforced
