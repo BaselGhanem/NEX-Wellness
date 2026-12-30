@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright-core');
-const engine=require('@sparticuz/chromium');
+const engine=process.env.NEX_CHROMIUM?{args:['--no-sandbox','--disable-dev-shm-usage']}:require('@sparticuz/chromium');
 const {createServer}=require('node:http');
 const {readFileSync}=require('node:fs');
 const path=require('node:path');
@@ -9,7 +9,7 @@ const root=path.resolve(__dirname,'..');
  const mime={'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2','.webmanifest':'application/manifest+json'};
  const server=createServer((req,res)=>{try{const route=new URL(req.url,'http://localhost').pathname;const f=path.resolve(root,'.'+(route==='/'?'/index.html':route));if(!f.startsWith(root+'/'))throw Error();const buf=readFileSync(f);res.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'});res.end(buf);}catch{res.writeHead(404);res.end();}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const b=await chromium.launch({executablePath:await engine.executablePath(),args:engine.args,headless:true});
+ const b=await chromium.launch({executablePath:process.env.NEX_CHROMIUM||await engine.executablePath(),args:engine.args,headless:true});
  try{
   const p=await b.newPage({viewport:{width:1440,height:920},reducedMotion:'reduce'}),errors=[];
   p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(9000);
@@ -39,7 +39,7 @@ const root=path.resolve(__dirname,'..');
   await nav('plan');await p.getByText('Test Plan Pharmacy',{exact:true}).waitFor();
   await nav('gifts');let f=p.locator('[data-gift-form]');await first(f,'visitId');await fill(f,{name:'Test Gift',qty:2,cost:'3.5'});await f.getByRole('button',{name:'Record gift'}).click();await status('Gift recorded.');
   await p.getByText(/Internal total:/).getByText('JOD 7.000',{exact:true}).waitFor();
-  await nav('forecast');f=p.locator('[data-sales-form=forecast]');await choose(f,'customerId',pharmacy);await first(f,'productId');await fill(f,{qty:7});await f.getByRole('button',{name:'Save forecast'}).click();await status('Forecast saved.');
+  await nav('forecast');f=p.locator('[data-sales-form=forecast]');await choose(f,'forecastArea',JSON.stringify(['Amman','Amman']));await choose(f,'customerId',pharmacy);await first(f,'productId');await fill(f,{qty:7});await f.getByRole('button',{name:'Save forecast'}).click();await status('Forecast saved.');
   await nav('people');f=p.locator('[data-people-form=leave]');await choose(f,'type','Annual');await f.getByRole('button',{name:'Submit leave request'}).click();await status('Leave request submitted.');
   assert.equal(await p.locator('#sidebar-nav [data-page=online]').count(),0);
   await role('supervisor');await nav('gifts');assert.equal(await p.getByText('Test Gift',{exact:true}).count(),0);

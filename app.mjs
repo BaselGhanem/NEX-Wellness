@@ -21,7 +21,7 @@ import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 import {mountNexCrm,getVisits} from './nex-crm.mjs?v=8';
 import {installAutocomplete} from './nex-filters.mjs?v=1';
 import {mountField} from './nex-field.mjs?v=3';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=6';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=7';
 import {mountPeople} from './nex-people.mjs?v=4';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
@@ -210,6 +210,13 @@ function reloadSales(state){
  postedKey=next;
  analytics=createAnalytics({...data,rows:live?data.rows:data.rows.concat(posted)});
 }
+const canRepAddPharmacy=()=>live&&!cloud.previewing()&&repEntityEditing(cloud.identity());
+async function addRepPharmacy(form){
+ const fresh=await loadLiveInputs(cloud),dataset=projectLiveInputs(fresh);
+ const row=await createOrderPharmacy(cloud,form,dataset);
+ if(!liveInputs.collections.entities.some(x=>x.id===row.id))liveInputs.collections.entities.push(row);
+ applyLiveInputs();return row;
+}
 async function initOrderStudio(){
  notificationCenter=createNotifications({
   data,dialog:$('nx-notifications'),trigger:$('open-notifications'),badge:$('nx-notification-badge'),
@@ -231,13 +238,8 @@ async function initOrderStudio(){
  },{...data,customers:baseCustomers,products:data.products.map((p,i)=>({...p,price:basePrices[i]}))});
  orderStudio=buildOrderStudio({
   data,host:$('view'),read:()=>orderDB.read(),
-  canAddPharmacy:()=>live&&!cloud.previewing()&&repEntityEditing(cloud.identity()),
-  async addPharmacy(form){
-   const fresh=await loadLiveInputs(cloud),dataset=projectLiveInputs(fresh);
-   const row=await createOrderPharmacy(cloud,form,dataset);
-   if(!liveInputs.collections.entities.some(x=>x.id===row.id))liveInputs.collections.entities.push(row);
-   applyLiveInputs();return row;
-  },
+  canAddPharmacy:canRepAddPharmacy,
+  addPharmacy:addRepPharmacy,
   async save(command){const update=await orderDB.mutate(command,role);reloadSales(update.state);updateNotifications(update.state);return update},
   showSale(o){
    if(!canOpenOrders())return;
@@ -456,7 +458,7 @@ function render(){
   $('view').innerHTML='<div id="nx-online-root"></div>';mountOnline($('nx-online-root'),{context:demoContext,async save(cmd){const update=await orderDB.mutate(cmd,role);reloadSales(update.state);updateNotifications(update.state);return update;}});return;
  }
  if(page==='forecast'||page==='targets'){
-  $('view').innerHTML='<div id="nx-performance-root"></div>';mountPerformance($('nx-performance-root'),{context:demoContext,visits:()=>getVisits(),kind:page});return;
+  $('view').innerHTML='<div id="nx-performance-root"></div>';mountPerformance($('nx-performance-root'),{context:demoContext,visits:()=>getVisits(),kind:page,canAddPharmacy:canRepAddPharmacy,addPharmacy:addRepPharmacy});return;
  }
  if(page==='plan'||page==='gifts'){
   $('view').innerHTML='<div id="nx-field-root"></div>';mountField($('nx-field-root'),{context:demoContext,visits:()=>getVisits(),kind:page,issueGift:live?async giftId=>orderDB.stockCommand({type:'gift-issue',giftId}):null});return;
