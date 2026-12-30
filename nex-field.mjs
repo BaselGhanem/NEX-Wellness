@@ -124,7 +124,7 @@ const keyNorm=v=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f\u064b-\
 function recipientPicker(entities){
  return '<div class="nf-picker" data-gift-picker><input type="hidden" name="entityId" value=""><button type="button" data-gift-picker-toggle class="nf-picker-toggle" aria-label="Choose existing recipient" aria-expanded="false" aria-controls="gift-recipient-popup"><span data-gift-picker-label>Choose an entity</span><span aria-hidden="true">⌄</span></button><div class="nf-picker-popup" id="gift-recipient-popup" hidden><label class="nf-picker-search"><span class="nf-picker-sr">Search recipients</span><input type="search" data-gift-picker-search placeholder="Search by name…" autocomplete="off" dir="auto"></label><div class="nf-picker-list" role="group" aria-label="Available recipients"><button type="button" data-gift-recipient="" data-name="">No existing recipient</button>'+entities.map(x=>'<button type="button" data-gift-recipient="'+esc(x.id)+'" data-name="'+esc(keyNorm(x.name))+'" title="'+esc(x.name)+'"><bdi>'+esc(x.name)+'</bdi><span class="nf-picker-badge" title="Gift records this month">'+x.count+'</span></button>').join('')+'<p data-gift-no-results hidden>No matching recipient.</p></div><small>Badges show your gift records this month.</small></div></div>';
 }
-function bindRecipientPicker(root,entities){
+function bindRecipientPicker(root,entities,onSelect=()=>{}){
  const picker=root.querySelector('[data-gift-picker]');if(!picker)return;
  const toggle=picker.querySelector('[data-gift-picker-toggle]'),popup=picker.querySelector('.nf-picker-popup'),search=picker.querySelector('[data-gift-picker-search]'),input=picker.querySelector('[name="entityId"]'),label=picker.querySelector('[data-gift-picker-label]');
  const results=[...picker.querySelectorAll('[data-gift-recipient]')];
@@ -132,7 +132,7 @@ function bindRecipientPicker(root,entities){
  const open=()=>{popup.hidden=false;toggle.setAttribute('aria-expanded','true');search.focus();};
  toggle.onclick=()=>popup.hidden?open():close();
  search.oninput=()=>{const q=keyNorm(search.value.trim());for(const r of results)r.hidden=!!q&&!r.dataset.name.includes(q);picker.querySelector('[data-gift-no-results]').hidden=results.some(r=>!r.hidden);};
- for(const r of results)r.onclick=()=>{input.value=r.dataset.giftRecipient;label.textContent=entities.find(x=>x.id===input.value)?.name||'Choose an entity';label.dir='auto';close(true);};
+ for(const r of results)r.onclick=()=>{input.value=r.dataset.giftRecipient;label.textContent=entities.find(x=>x.id===input.value)?.name||'Choose an entity';label.dir='auto';onSelect(input.value);close(true);};
  picker.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close(true);}else if(e.key==='ArrowDown'&&!popup.hidden){e.preventDefault();const visible=results.filter(r=>!r.hidden),i=visible.indexOf(document.activeElement);visible[Math.min(i+1,visible.length-1)]?.focus();}else if(e.key==='ArrowUp'&&!popup.hidden){e.preventDefault();const visible=results.filter(r=>!r.hidden),i=visible.indexOf(document.activeElement);if(i<=0)search.focus();else visible[i-1]?.focus();}};
  picker.onfocusout=e=>{if(!picker.contains(e.relatedTarget))close();};
 }
@@ -167,7 +167,7 @@ export function mountField(root,{context,visits,kind,issueGift}){
    </div><p data-gift-stock-note class="nf-muted" hidden>Pending until GM confirms stock issue. Quantity is deducted only after a successful inventory transaction.</p>${submit('Record gift')}</form>`)}
    ${cloudLive()&&c.role==='country'&&issueGift?panel('Pending product gifts · all territories',pending.length?`<p class="nf-muted">Confirm only when the gift leaves stock. Reserved and expired units are excluded.</p><div class="nf-list">${pending.map(g=>`<div class="nf-entry"><bdi>${esc(g.recipient)} · ${esc(g.name)} × ${g.qty}</bdi><small>${esc(g.date)} · ${esc(c.reps?.find(r=>r.id===g.repId)?.name||g.owner)}</small><button data-gift-issue="${esc(g.id)}" type="button" class="button primary">Confirm stock issue</button></div>`).join('')}</div>`:'<p class="nf-muted">No pending product gifts.</p>'):''}
    ${panel('Monthly statement',field('Month',`<input data-field-month type="month" value="${month}">`)+`<p class="nf-muted">${summary.distributedUnits} gifts distributed · ${summary.pendingUnits} units pending · External gift internal total: <strong>${jod(summary.externalCostFils)}</strong></p>`+table(['Date','Recipient','Gift','Qty','Status','Unit cost','Internal cost','Linked visit'],giftRows.map(x=>[x.date,x.recipient,x.name,x.qty,giftState(x),giftIsProduct(x)?'Warehouse cost':jod(x.cost),giftIsProduct(x)?(x.stockStatus==='issued'?'GM finance ledger':'Not yet issued'):jod(x.qty*x.cost),x.visitId?'Yes':'—'])))}</div>`;
-   bindRecipientPicker(root,entities);
+   bindRecipientPicker(root,entities,entityId=>{const form=root.querySelector('[data-gift-form]'),select=form.elements.visitId,current=select.value;select.innerHTML=options(all.filter(v=>v.rep===active&&(!entityId||v.customerId===entityId)).slice().reverse().map(v=>({id:v.id,name:v.date+' · '+v.customerName})),'No linked visit');if([...select.options].some(o=>o.value===current))select.value=current;});
 
   }
  }

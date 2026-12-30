@@ -37,7 +37,7 @@ try{
  await role('mr');await nav('accounts');await add('pharmacy',name);await add('doctor','طبيب اختبار نكس');await search(name);await p.getByRole('button',{name:new RegExp(name)}).click();
  assert.match(await p.locator('.nf-detail').innerText(),/Sample Contact/);
  await nav('orders');await p.locator('[data-ow=new]').click();await p.locator('#nw-customer-search').fill(name);await p.locator('[data-ow=choose]').filter({hasText:name}).click();
- await nav('visits');await p.getByRole('button',{name:'Log visit'}).click();await p.locator('[data-nxcrm-entry] [name=type]').selectOption('doctor');await p.locator('[data-nxcrm-entry] [name=customerId]').selectOption({label:'طبيب اختبار نكس'});
+ await nav('visits');await p.getByRole('button',{name:'Log visit'}).click();await p.locator('[data-nxcrm-entry] [name=visitArea]').selectOption(JSON.stringify(['Amman','Amman']));await p.locator('[data-nxcrm-entry] [name=type]').selectOption('doctor');await p.locator('[data-nxcrm-entry] [name=customerId]').selectOption({label:'طبيب اختبار نكس'});
  await nav('settings');assert.equal(await p.getByRole('button',{name:'Save price'}).count(),0);
  await role('supervisor');await nav('accounts');await search(name);await p.getByRole('button',{name:new RegExp(name)}).click();await p.locator('[name=repId]').selectOption('NE-02');await p.getByRole('button',{name:'Save assignment'}).click();await p.getByText('Saved.',{exact:true}).waitFor();
  await nav('settings');const pf=p.locator('[data-action=price]').first();await pf.locator('[name=value]').fill('11.222');await pf.getByRole('button',{name:'Save price'}).click();await p.getByText('Saved.',{exact:true}).waitFor();

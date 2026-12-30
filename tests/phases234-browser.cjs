@@ -31,7 +31,7 @@ const root=path.resolve(__dirname,'..');
   await role('mr');await nav('accounts');
   const ent=p.locator('[data-action=add]');await fill(ent,{name:'Test Plan Pharmacy',contact:'Test Contact',phone:'0790000000',bestTime:'09:30',frequency:2});await choose(ent,'area','Amman / Amman');await ent.getByRole('button',{name:'Add entity'}).click();await status('Saved.');
   await nav('visits');await p.getByRole('button',{name:'Log visit'}).click();
-  let v=p.locator('[data-nxcrm-entry]');const pharmacy=await first(v,'customerId');
+  let v=p.locator('[data-nxcrm-entry]');await choose(v,'visitArea',JSON.stringify(['Amman','Amman']));await choose(v,'type','pharmacy');const pharmacy=await first(v,'customerId');
   await v.getByText(/Last sale/).first().waitFor();assert.equal(await v.locator('[data-crm-consumption] input').count(),5);
   await choose(v,'companion','supervisor');await choose(v,'objective','Routine follow-up');await choose(v,'outcome','Completed');await v.locator('[data-crm-consumption] input').first().fill('4');
   await v.locator('[data-crm-sample] summary').click();await first(v,'sampleProduct');await fill(v,{sampleQty:2});await v.getByRole('button',{name:'Save visit'}).click();

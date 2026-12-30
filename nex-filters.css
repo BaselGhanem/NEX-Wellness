@@ -1,0 +1,21 @@
+.nx-autocomplete{position:relative;display:block;width:100%;min-width:0;max-width:100%;font:inherit}
+.nx-autocomplete-input{box-sizing:border-box!important;display:block;width:100%;min-width:0!important;max-width:100%;padding-inline-end:2rem!important;cursor:text}
+.nx-autocomplete::after{content:'⌄';position:absolute;inset-inline-end:.65rem;top:.7rem;pointer-events:none;color:#727f85;font-weight:700}
+.nx-native-facet{position:absolute!important;opacity:0!important;width:1px!important;min-width:1px!important;height:1px!important;min-height:1px!important;padding:0!important;pointer-events:none!important;overflow:hidden!important}
+.nx-autocomplete-list{position:absolute;inset-inline:0;z-index:99;overflow-y:auto;background:var(--surface,#fff);color:var(--ink,#263238);border:1px solid #a9c4c1;border-radius:.65rem;box-shadow:0 10px 30px #17363a33;padding:.3rem;min-width:100%}
+.nx-autocomplete-list[hidden]{display:none!important}
+.nx-autocomplete-list button{display:block;width:100%;border:0;background:transparent;color:inherit;text-align:start;font:inherit;white-space:normal;overflow-wrap:anywhere;padding:.55rem .7rem;border-radius:.4rem;cursor:pointer}
+.nx-autocomplete-list button:hover,.nx-autocomplete-list button.is-active,.nx-autocomplete-list button[aria-selected="true"]{background:#e3f1ef;color:#174d49}
+.nx-autocomplete-empty{padding:.65rem;color:#627579;font-size:.85rem}
+.year-control .nx-autocomplete{width:88px;flex:0 0 88px}
+.year-control .nx-autocomplete-input{min-height:30px;padding:4px 22px 4px 6px!important;font-size:.75rem}
+.year-control .nx-autocomplete::after{top:.35rem}
+.panel-head>.nx-autocomplete{width:min(160px,46%);flex:0 0 auto}
+.nw-inbox-controls{flex-wrap:wrap}
+.nw-inbox-controls>label{min-width:0;flex:1 1 130px}
+.nx-autocomplete-list{--ink:#263238;background:#fff;color:#263238}
+
+.nx-autocomplete-list{position:fixed!important;min-width:0!important;inset-inline:auto;z-index:99999;box-sizing:border-box}
+.nx-autocomplete-input[aria-invalid=true]{border-color:#bb4a4a!important}
+
+@media(max-width:640px){.nx-crm-area-step,.nx-crm-type-step,.nx-crm-destination-step{grid-column:1/-1}.nx-crm-fields label:has(.nx-autocomplete-input){min-width:0}.nx-autocomplete-input{font-size:15px}}

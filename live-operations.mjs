@@ -1,4 +1,6 @@
-import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=1';
+import {reconcileFacets} from './nex-filters.mjs?v=1';
+import {financeFacets} from './nex-finance.mjs?v=2';
+import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=2';
 import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=4';
 // Management-only stock and operational finance surface, integrated into Stock.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -50,7 +52,7 @@ export function operationalCSV(kind,rows){
 export function mountLiveOperations(host,{data,stockCommand,financeCommand,orderCommand,reload,initial='warehouse',standalone=false}){
  const cloud=globalThis.NexCloud,actor=cloud?.identity(),gm=actor?.role==='country',stockRead=canReadScreen(actor,'stock'),financeRead=canReadScreen(actor,'finance'),mayEdit=canWriteScreen(actor,'stock'),mayFinanceEdit=canWriteScreen(actor,'finance');if(!cloud?.isLive()||!['country','supervisor'].includes(actor?.role)||!host||(initial==='finance'?!financeRead:!stockRead))return;
  const productOptions=()=>data.products.map(p=>opt(p.id,p.name)).join('');
- let active=initial, busy=false, flash='', filter='all', search='', rows={stocks:[],ledger:[],accounts:[],finance:[],orders:[],private:[],visits:[],gifts:[],documents:[]};
+ let active=initial, busy=false, flash='', filter='all', financeExtra={}, search='', rows={stocks:[],ledger:[],accounts:[],finance:[],orders:[],private:[],visits:[],gifts:[],documents:[]};
  const node=document.createElement('section');node.className='nw-studio nw-live-operations';host.append(node);
  async function refresh(){
   try {
@@ -77,7 +79,7 @@ export function mountLiveOperations(host,{data,stockCommand,financeCommand,order
   }else{
    const billed=total(rows.accounts,'receivableFils'),returns=total(rows.accounts,'returnedFils'),cogs=total(rows.accounts,'cogsFils')-total(rows.accounts,'returnedCostFils'),expenses=total(rows.finance.filter(r=>['expense','sample','gift'].includes(r.kind)),'amountFils'),receivables=rows.accounts.reduce((n,a)=>n+Math.max(0,a.receivableFils-a.returnedFils-a.paidFils+a.refundFils),0);
    body+='<section class="nw-metrics">'+[['Net invoiced',billed-returns],['Receivables',receivables],['Gross profit',billed-returns-cogs],['Operational result',billed-returns-cogs-expenses]].map(([k,v])=>'<div><span>'+k+'</span><strong>'+money(v)+'</strong></div>').join('')+'</section>';
-   body+=financePanel(rows,data,{filter,search,mayEdit:mayFinanceEdit});
+   body+=financePanel(rows,data,{filter,search,extra:financeExtra,mayEdit:mayFinanceEdit});
    if(!mayFinanceEdit)body+='<section class="nw-paper"><h2>Finance access · view only</h2><p>Collection, classification and evidence upload are disabled.</p></section>';
    if(mayFinanceEdit)body+=form('expense','Record operating expense',field('Amount JOD',input('amount','number','required min=".001" step=".001"'))+field('Expense description',input('note','text','required maxlength="240"')));
    body+='<section class="nw-paper"><h2>Cheque register</h2><p>To clear or bounce a cheque, use its exact invoice, reference and amount in the movement form.</p><div class="nw-line-scroll"><table><thead><tr><th>Invoice</th><th>Reference</th><th>Due</th><th>Amount</th><th>Status</th></tr></thead><tbody>'+rows.accounts.flatMap(a=>(a.cheques||[]).map(c=>'<tr><td>'+esc(a.invoiceRef)+'</td><td>'+esc(c.reference)+'</td><td>'+esc(c.dueDate)+'</td><td>'+money(c.amountFils)+'</td><td>'+esc(c.status)+'</td></tr>')).join('')+'</tbody></table></div></section>';
@@ -89,10 +91,20 @@ export function mountLiveOperations(host,{data,stockCommand,financeCommand,order
   node.innerHTML=(standalone?'':'<div class="nf-tabs">'+(stockRead?'<button type="button" class="button '+(stock?'primary':'ghost')+'" data-op-tab="warehouse">Warehouse ledger</button>':'')+(financeRead?'<button type="button" class="button '+(!stock?'primary':'ghost')+'" data-op-tab="finance">Finance & returns</button>':'')+'</div>')+'<p role="status">'+esc(flash)+'</p>'+body;
  }
  node.addEventListener('change',e=>{
-  if(e.target.matches('[data-finance-filter]')){filter=e.target.value;draw();}
+  if(e.target.matches('[data-finance-filter],[data-finance-facet]')){
+   const k=e.target.matches('[data-finance-filter]')?'category':e.target.dataset.financeFacet,value=e.target.value==='all'?'':e.target.value;
+   const next=reconcileFacets(rows.accounts,financeFacets(rows,data,new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())),{...financeExtra,category:filter==='all'?'':filter},{[k]:value});
+   filter=next.category||'all';financeExtra=Object.fromEntries(Object.entries(next).filter(([k])=>k!=='category'));draw();
+  }
   if(e.target.matches('[data-finance-search]')){search=e.target.value;draw();}
   if(e.target.matches('[data-live-op=classify] [name=orderId]')){const f=e.target.form,a=rows.accounts.find(x=>x.orderId===e.target.value);f.elements.settlementType.value=settlementKind(a);f.elements.dueDate.value=a?.dueDate||'';f.elements.settlementReference.value=a?.settlementReference||'';}
-  if(e.target.matches('[data-live-op=attach] [name=kind]')){const f=e.target.form;f.elements.movementId.required=e.target.value==='voucher';f.elements.movementId.disabled=e.target.value==='invoice';if(e.target.value==='invoice')f.elements.movementId.value='';}
+  if(e.target.matches('[data-live-op=attach] [name=kind],[data-live-op=attach] [name=orderId]')){
+   const f=e.target.form,m=f.elements.movementId,order=f.elements.orderId.value,voucher=f.elements.kind.value==='voucher';
+   m.required=voucher;m.disabled=!voucher||!order;m.value='';
+   if(!m.dataset.allOptions)m.dataset.allOptions=m.innerHTML;
+   const tmp=document.createElement('select');tmp.innerHTML=m.dataset.allOptions;
+   m.innerHTML='<option value="">'+(voucher?'Choose recorded movement':'Not applicable')+'</option>'+[...tmp.options].filter(o=>o.dataset.invoiceOrder===order&&voucher&&order).map(o=>o.outerHTML).join('');
+  }
  });
  node.addEventListener('click',async e=>{
   if(busy)return;

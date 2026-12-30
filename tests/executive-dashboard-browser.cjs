@@ -15,6 +15,18 @@ const fixture=`let active=null;const mode=new URLSearchParams(location.search).g
  assert.equal(await p.locator('.nx-exec-card h2').count(),role==='mr'?7:8);assert((await p.locator('.nx-executive-dashboard').innerText()).includes('Value target not assigned'));assert(await p.locator('.nx-sku-image img').first().evaluate(img=>img.complete&&img.naturalWidth>0));
  const actualOverflow=await p.evaluate(()=>({page:document.documentElement.scrollWidth,inner:innerWidth,widePanels:[...document.querySelectorAll('.nx-exec-card')].filter(x=>x.scrollWidth>x.clientWidth+2).map(x=>({name:x.querySelector('h2').textContent,scroll:x.scrollWidth,client:x.clientWidth}))}));assert(actualOverflow.page<=actualOverflow.inner+1,JSON.stringify(actualOverflow));assert.equal(actualOverflow.widePanels.length,0,JSON.stringify(actualOverflow));
  if(role==='mr'){assert(!(await p.locator('.nx-executive-dashboard').innerText()).includes('Fixture pharmacy B'));assert(!(await p.locator('.nx-executive-dashboard').innerText()).includes('Fixture rep B'));assert.equal(await p.locator('.nx-executive-dashboard [data-page="stock"]').count(),0)}
+ if(role==='country'&&width===1440){
+  await p.locator('[data-filters]').click();const dialog=p.locator('#filter-dialog');
+  const field=dialog.locator('label:has(select[data-facet=area]) .nx-autocomplete-input');
+  await field.fill('Irb');
+  await dialog.locator('.nx-autocomplete-list:visible').getByRole('option',{name:'Irbid',exact:true}).click();
+  assert.equal(await dialog.locator('[data-facet=area]').inputValue(),'Irbid');
+  assert.deepEqual(await dialog.locator('[data-facet=rep] option').evaluateAll(xs=>xs.map(x=>x.value)),['','NE-02']);
+  assert.deepEqual(await dialog.locator('[data-facet=customer] option').evaluateAll(xs=>xs.map(x=>x.value)),['','B1']);
+  assert.deepEqual(await dialog.locator('[data-facet=item] option').evaluateAll(xs=>xs.map(x=>x.value)),['','NX-CFS']);
+  await dialog.locator('[data-filter-reset]').click();await dialog.locator('#apply-filters').click();
+  assert.equal(await p.locator('.dashboard-kpis .kpi:first-child strong').innerText(),expected);
+ }
  if(width===1440||role==='mr'&&width===390){if(process.env.NEX_SHOTS)await p.screenshot({path:process.env.NEX_SHOTS+'/'+role+'-'+width+'.png',fullPage:true});}
  await p.locator('.nx-sku-list [data-value="NX-SHF"]').click();assert.equal(await p.locator('.dashboard-kpis .kpi:first-child strong').innerText(),'JOD 90');assert.equal(await p.locator('.nx-sku-list .nx-exec-drill').count(),1);assert.equal(await p.locator('.nx-extra-kpis [data-kpi-key="Sales lines"]').innerText(),'2');
  await p.locator('.nx-report-head [data-tab="movements"]').click();await p.locator('.movement-table').waitFor();assert.equal(await p.locator('.movement-table tbody tr').count(),2);assert.deepEqual(errors,[],role+' '+width);await p.close();console.log('PASS',role,width,'correct totals, no absent target, scoped drill-through and no overflow');
