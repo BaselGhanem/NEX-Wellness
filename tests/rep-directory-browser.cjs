@@ -9,7 +9,7 @@ const profiles={
  'sup@example.invalid':{email:'sup@example.invalid',uid:'sup',role:'supervisor',repId:'',person:'Supervisor fixture',active:true,permissions:params.has('mode')?{accounts:params.get('mode')}:{accounts:'edit'}}
 };
 const auth={currentUser:{...profiles[actor+'@example.invalid'],emailVerified:true},authStateReady:async()=>{}};
-const db={users:profiles,repSlots:{'NE-01':{repId:'NE-01',email:'rep@example.invalid'},'NE-02':{repId:'NE-02',email:'rep2@example.invalid'}},products:{sku:{id:'sku',name:'Fixture SKU',price:3,active:true}},entities:{a:{id:'a',name:'Assigned pharmacy',repId:'NE-01',type:'pharmacy',area:'Amman',active:true,sourceSample:'Historical source'},c:{id:'c',name:'Assigned doctor',repId:'NE-01',type:'doctor',area:'Amman',active:true},b:{id:'b',name:'Other territory pharmacy',repId:'NE-02',type:'pharmacy',area:'Amman',active:true}},sales:{},targets:{},inventory:{sku:{productId:'sku',onHand:77,reserved:2,available:75}},inventoryPrivate:{},inventoryLedger:{},orders:{},gifts:{},visits:{},leaves:{},payroll:{},leaveBalances:{},financeLedger:{},financeAccounts:{},orderPrivate:{}};
+const db={users:profiles,repSlots:{'NE-01':{repId:'NE-01',email:'rep@example.invalid',coverageAreas:'Amman / Amman | Amman\\nAmman / Empty territory | Empty territory'},'NE-02':{repId:'NE-02',email:'rep2@example.invalid'}},products:{sku:{id:'sku',name:'Fixture SKU',price:3,active:true}},entities:{a:{id:'a',name:'Assigned pharmacy',repId:'NE-01',type:'pharmacy',area:'Amman',active:true,sourceSample:'Historical source'},c:{id:'c',name:'Assigned doctor',repId:'NE-01',type:'doctor',area:'Amman',active:true},b:{id:'b',name:'Other territory pharmacy',repId:'NE-02',type:'pharmacy',area:'Amman',active:true}},sales:{},targets:{},inventory:{sku:{productId:'sku',onHand:77,reserved:2,available:75}},inventoryPrivate:{},inventoryLedger:{},orders:{},gifts:{},visits:{},leaves:{},payroll:{},leaveBalances:{},financeLedger:{},financeAccounts:{},orderPrivate:{}};
 const writes=[],reads=[],watches=[];globalThis.fixtureData={db,writes,reads,watches};
 const snap=(c,id)=>({exists:()=>Object.hasOwn(db[c]||{},id),id,data:()=>db[c]?.[id]?structuredClone(db[c][id]):undefined,metadata:{fromCache:false}});
 const save=(r,value)=>{writes.push({c:r.c,id:r.id,value:structuredClone(value)});(db[r.c]||={})[r.id]=structuredClone(value)};
@@ -96,6 +96,34 @@ const server=createServer((req,res)=>{try{
   assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.entities).some(x=>x.name==='Unregistered pharmacy visit fixture')),false);
   assert.equal(await p.evaluate(()=>document.querySelector('.sidebar .brand img').getAttribute('src')),'./assets/nex/logo-horizontal.webp');
   assert.equal(await p.evaluate(()=>document.querySelector('.topbar .mobile-mark').getAttribute('src')),'./assets/nex/logo-horizontal.webp');
+  await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page=forecast]').click());
+  let f=p.locator('[data-sales-form=forecast]');
+  await f.waitFor();
+  assert.equal(await f.locator('[name=customerId]').isDisabled(),true);
+  const areaForecast=f.locator('label:has(select[name=forecastArea]) .nx-autocomplete-input');
+  await areaForecast.fill('Amman');
+  await p.locator('.nx-autocomplete-list:visible').getByRole('option',{name:'Amman',exact:true}).click();
+  assert((await f.locator('[name=customerId] option').allTextContents()).includes('Renamed pharmacy'));
+  assert(!(await f.locator('[name=customerId] option').allTextContents()).includes('Other territory pharmacy'));
+  await f.locator('[name=customerId]').selectOption('a');
+  await f.locator('[name=productId]').selectOption('sku');await f.locator('[name=qty]').fill('3');
+  await f.getByRole('button',{name:'Save forecast'}).click();await p.getByText('Forecast saved.',{exact:true}).waitFor();
+  assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.forecasts)[0].customerId),'a');
+  const before=await p.evaluate(()=>JSON.stringify([fixtureData.db.sales,fixtureData.db.visits,fixtureData.db.orders,fixtureData.db.inventory]));
+  await f.locator('[name=forecastArea]').selectOption(JSON.stringify(['Amman','Empty territory']));
+  assert.deepEqual(await f.locator('[name=customerId] option').evaluateAll(xs=>xs.map(x=>x.value)),['','__new_pharmacy__']);
+  await f.locator('[name=customerId]').selectOption('__new_pharmacy__');
+  await f.locator('[name=newPharmacyName]').fill('New forecast pharmacy fixture');
+  await f.locator('[name=productId]').selectOption('sku');
+  assert.equal(await f.evaluate(form=>form.checkValidity()),false);
+  await f.getByRole('button',{name:'Save forecast'}).click();
+  assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.entities).some(x=>x.name==='New forecast pharmacy fixture')),false);
+  await f.locator('[name=qty]').fill('8');
+  await f.getByRole('button',{name:'Save forecast'}).click();await p.getByText('Forecast saved.',{exact:true}).waitFor();
+  assert.equal(await p.evaluate(()=>Object.keys(fixtureData.db.forecasts).length),2);
+  assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.entities).filter(x=>x.name==='New forecast pharmacy fixture'&&x.repId==='NE-01'&&x.area==='Empty territory').length),1);
+  assert.equal(await p.evaluate(()=>JSON.stringify([fixtureData.db.sales,fixtureData.db.visits,fixtureData.db.orders,fixtureData.db.inventory])),before);
+  assert(await p.evaluate(()=>document.scrollingElement.scrollWidth<=innerWidth+1));
   await p.close();
   p=await load('rep','&disabled=1');await open(p,'accounts');
   await p.getByText('View only · Your supervisor has disabled adding and editing clients.',{exact:false}).waitFor();
@@ -105,6 +133,13 @@ const server=createServer((req,res)=>{try{
   await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page="orders"]').click());
   await p.getByRole('button',{name:'+ New order',exact:true}).click();
   assert.equal(await p.getByRole('button',{name:'+ Add new pharmacy'}).count(),0);
+  await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page=forecast]').click());
+  f=p.locator('[data-sales-form=forecast]');await f.waitFor();
+  await f.locator('[name=forecastArea]').selectOption(JSON.stringify(['Amman','Amman']));
+  assert(!(await f.locator('[name=customerId] option').evaluateAll(xs=>xs.map(x=>x.value))).includes('__new_pharmacy__'));
+  await f.locator('[name=customerId]').selectOption('a');await f.locator('[name=productId]').selectOption('sku');await f.locator('[name=qty]').fill('4');
+  await f.getByRole('button',{name:'Save forecast'}).click();await p.getByText('Forecast saved.',{exact:true}).waitFor();
+  assert.equal(await p.evaluate(()=>Object.keys(fixtureData.db.forecasts).length),1);
   await p.close();
   p=await load('sup');await open(p,'accounts');
   assert.equal(await p.locator('#sidebar-nav [data-page="users"]').count(),0);
@@ -144,6 +179,6 @@ const server=createServer((req,res)=>{try{
   const denied=await p.evaluate(async()=>{try{await NexCloud.setRepEntityEditing('rep@example.invalid',false);return false}catch(e){return /Not authorized/.test(e.message)}});assert(denied);
   await p.close();
   p=await load('sup','&mode=hidden');assert.equal(await p.locator('#sidebar-nav [data-page="accounts"]').count(),0);await p.close();
-  assert.deepEqual(errors,[]);console.log('PASS real NEX entry: mobile rep own pharmacy and doctor edit/add; disabled view only; desktop supervisor isolated per-rep toggles, hidden/read-only constraints; all fake records, no production writes.');
+  assert.deepEqual(errors,[]);console.log('PASS real NEX entry: mobile rep own pharmacy and doctor edit/add; assigned area-first forecast for unsold and new pharmacy; no sales/orders/visits/stock writes; disabled view only; desktop supervisor isolated per-rep toggles, hidden/read-only constraints; all fake records, no production writes.');
  }finally{await b.close();server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1;server.close()});
