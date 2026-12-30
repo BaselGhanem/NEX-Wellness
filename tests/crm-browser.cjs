@@ -12,7 +12,7 @@ const INLINE=`<!doctype html><meta charset="utf-8"><meta name="viewport" content
  const p=new URLSearchParams(location.search);
  const role=p.get('role')||'mr';
  const reps=data.reps.map(r=>({id:r.id,name:r.name}));
- const owner={mr:'NE-01',rep2:'NE-02'};
+ const owner={mr:'NE-01',rep2:'NE-02'}; window.fixtureCustomers=data.customers.filter(c=>c.repId===owner[role]);
  mountNexCrm(document.querySelector('#view'),{getContext:()=>({role,rep:owner[role]||'',customers:data.customers,reps})});
 </script>`;
 test('visit entry, cross-role persistence, team filtering and mobile fit',async()=>{
@@ -32,6 +32,9 @@ test('visit entry, cross-role persistence, team filtering and mobile fit',async(
  async function add(role,outcome,notes){
   await p.goto(base+'?role='+role);
   await p.getByRole('button',{name:'Log visit',exact:true}).click();
+  const area=p.locator('[name=visitArea]');const areaValue=await p.evaluate(()=>{const c=window.fixtureCustomers?.[0];return c?JSON.stringify([c.governorate||'',c.area]):null});
+  await p.locator('[data-nxcrm-entry] [name=visitArea]').selectOption(areaValue||await area.locator('option').nth(1).getAttribute('value'));
+  await p.locator('[data-nxcrm-entry] [name=type]').selectOption('pharmacy');
   const choices=p.locator('[name=customerId] option');
   assert((await choices.count())>1);
   const chosen=await choices.nth(1).getAttribute('value');

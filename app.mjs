@@ -2,25 +2,26 @@ import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=
 import {mountMigrationReview} from './nex-migration-review.mjs?v=4';
 import {mountBackup} from './nex-backup.mjs?v=4';
 import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=10';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=12';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=13';
 const live=isLive();
-import {mountLiveOperations} from './live-operations.mjs?v=6';
+import {mountLiveOperations} from './live-operations.mjs?v=7';
 import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=1';
 import {createKpiRoller} from './kpi-roll.mjs?v=1';
 import {startProductCarousel} from './product-carousel.mjs?v=1';
 import {createNotifications} from './notifications.mjs?v=6';
-import {generateDataset} from './data.mjs?v=nex9';
+import {generateDataset} from './data.mjs?v=nex10';
 import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=3';
-import {createAnalytics} from './analytics.mjs?v=nex6';
+import {createAnalytics} from './analytics.mjs?v=nex7';
 import {createOrderDB} from './order-db.mjs?v=12';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=21';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=22';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
-import {mountNexCrm,getVisits} from './nex-crm.mjs?v=7';
-import {mountField} from './nex-field.mjs?v=2';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=5';
+import {mountNexCrm,getVisits} from './nex-crm.mjs?v=8';
+import {installAutocomplete} from './nex-filters.mjs?v=1';
+import {mountField} from './nex-field.mjs?v=3';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=6';
 import {mountPeople} from './nex-people.mjs?v=4';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
@@ -407,15 +408,27 @@ let liveRefreshTimer;function scheduleLiveRefresh(collection,rows){
  if(!liveInputs||!cloud.identity()||!Array.isArray(rows))return;
  liveInputs.collections[collection]=rows;liveRevision[collection]=(liveRevision[collection]||0)+1;clearTimeout(liveRefreshTimer);liveRefreshTimer=setTimeout(()=>{try{applyLiveInputs();}catch(err){$('live-status').textContent='Unable to refresh cloud data: '+err.message;}},300);
 }
+const queryAnalytics=(criteria)=>analytics.query(role,{...criteria,strictFacets:!['opportunities','follow'].includes(page)});
 function refresh({keepScroll=true}={}){
  if(live&&!canViewPage(page))page=firstPage();const before=window.scrollY;
- if(page!=='no-access'&&!specialtyPages.has(page))result=analytics.query(role,filters);
- if(page==='customer')baseResult=filters.customer?analytics.query(role,{...filters,customer:''}):result;
+ if(page!=='no-access'&&!specialtyPages.has(page))result=queryAnalytics(filters);
+ if(page==='customer')baseResult=filters.customer?queryAnalytics({...filters,customer:''}):result;
  navView();render();
  if(keepScroll&&window.scrollY!==before)window.scrollTo(0,before);
 }
+// Keep the most recently changed facet. Reapply compatible filters, clearing stale dependent selections.
+function cascadeAnalytics(previous,patch){
+ const next={...previous,...patch}, chosen=Object.fromEntries(Object.entries(next).filter(([k])=>!facets.includes(k)));
+ const priority=[...new Set([...Object.keys(patch).filter(k=>facets.includes(k)),...facets])];
+ for(const key of priority){
+  const v=next[key];if(!v)continue;
+  const options=queryAnalytics(chosen).facets?.[key]||[];
+  if(options.some(o=>o.value===String(v)))chosen[key]=v;
+ }
+ return chosen;
+}
 function dataChange(patch){
- filters={...filters,...patch};linePage=1;movementPage=1;refresh();
+ filters=cascadeAnalytics(filters,patch);linePage=1;movementPage=1;refresh();
 }
 function panel(title,sub,content,extra=''){return `<section class="panel"><div class="panel-head"><div><h2>${/^صيدلية /.test(title)?arabicName(title):E(title)}</h2><p>${E(sub)}</p></div>${extra}</div>${content}</section>`}
 function kpi(label,value,sub,variant=''){return `<div class="kpi ${variant}"><span>${E(label)}</span><strong data-kpi-key="${E(label)}">${E(value)}</strong><small>${E(sub)}</small></div>`}
@@ -777,7 +790,7 @@ function inlineFilters(){
 function periodOnly(from){return {...initial(),year:from.year,period:from.period,month:from.month}}
 function filterView(){
  if(!filterDraft)return;
- const preview=analytics.query(role,filterDraft),k=preview.kpis,n=facets.filter(key=>filterDraft[key]).length;
+ const preview=queryAnalytics(filterDraft),k=preview.kpis,n=facets.filter(key=>filterDraft[key]).length;
  $('filter-preview').innerHTML=`<div><span>IF APPLIED</span><strong>${E(money(k.net))}</strong></div><div><span>SALES LINES</span><strong>${E(units(k.transactions))}</strong></div><div><span>ELIGIBLE ACCOUNTS</span><strong>${E(units(k.eligible))}</strong></div>`;
  const grid=$('filter-grid');
  if(!grid.children.length){
@@ -970,7 +983,7 @@ document.addEventListener('click',e=>{
  else if(d.reset!==undefined){filters=periodOnly(filters);linePage=1;search='';refresh()}
  else if(d.clear)clearFloatingFilter(b,d.clear);
  else if(d.drill)dataChange({[d.drill]:d.value});
- else if(d.customer){filters={...filters,customer:d.customer};goto('customer')}
+ else if(d.customer){filters=cascadeAnalytics(filters,{customer:d.customer});goto('customer')}
  else if(d.export)void exportExcel(d.export);
  else if(d.clearOrderSale!==undefined){filters=initial();refresh();}
  else if(d.step){linePage+=Number(d.step);render()}
@@ -982,8 +995,8 @@ document.addEventListener('change',e=>{
  if(d.movementMonth!==undefined){movementMonth=Number(el.value);movementPage=1;render();$('view').querySelector('[data-movement-month]')?.focus({preventScroll:true});return}
  if(d.movementPageInput!==undefined){setMovementPage(Number(el.value));return}
  if(d.year!==undefined)dataChange({year:Number(el.value)});
- else if(d.month!==undefined&&filterDraft){filterDraft.month=Number(el.value);filterView()}
- else if(d.facet&&filterDraft){filterDraft[d.facet]=el.value;filterView()}
+ else if(d.month!==undefined&&filterDraft){filterDraft=cascadeAnalytics(filterDraft,{month:Number(el.value)});filterView()}
+ else if(d.facet&&filterDraft){filterDraft=cascadeAnalytics(filterDraft,{[d.facet]:el.value});filterView()}
  else if(d.quickFacet)dataChange({[d.quickFacet]:el.value});
  else if(d.rank!==undefined){rank=el.value;render()}
 });
@@ -1078,3 +1091,5 @@ const existing=session.get();if(roleSeeds.some(x=>x[0]===existing)&&requested===
 
 $('hero-product-image').addEventListener('error',e=>e.target.closest('.nex-hero-media').classList.add('media-unavailable'));
 $('hero-product-image').addEventListener('load',e=>e.target.closest('.nex-hero-media').classList.remove('media-unavailable'));
+
+installAutocomplete();

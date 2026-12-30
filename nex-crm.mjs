@@ -1,4 +1,6 @@
-import {extraVisitFields,pharmacySales,cloudLive,readLocal,putShared,loadForPage} from './nex-field.mjs?v=2';
+import {extraVisitFields,pharmacySales,cloudLive,readLocal,putShared,loadForPage} from './nex-field.mjs?v=3';
+import {areaOptions} from './nex-foundation.mjs?v=4';
+import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=1';
 const STORAGE_KEY='nex-wellness.field-visits.v1';
 const REP_ROLES=new Set(['mr','rep2','rep3','rep4','rep']);
 const TEAM_ROLES=new Set(['supervisor','country','gm','commercial-supervisor','commercial_supervisor']);
@@ -11,10 +13,33 @@ const medicalExamples={
 };
 const other='__other__';
 function visitSites(ctx,type,rep){
- const {team}=scope(ctx);
- if(type==='pharmacy')return (ctx.customers||[]).filter(x=>team||repId(x)===rep).sort((a,b)=>String(a.name).localeCompare(b.name,'ar'));
- const registered=(ctx.entities||[]).filter(x=>x.type===type&&(team||repId(x)===rep));
- return [...registered,...(!cloudLive()&&ctx.demoExamples!==false?Object.entries(medicalExamples):[]).filter(([owner])=>team||owner===rep).flatMap(([owner,items])=>items.filter(([kind])=>kind===type).map(([kind,name,area])=>({id:'visit-site-'+owner+'-'+kind,name,area})))];
+ const {team}=scope(ctx),allowed=x=>x.active!==false&&!x.aliasOf&&x.type!=='online'&&(team||repId(x)===rep);
+ if(type==='pharmacy')return (ctx.customers||[]).filter(allowed).sort((a,b)=>String(a.name).localeCompare(b.name,'ar'));
+ const registered=(ctx.entities||[]).filter(x=>x.type===type&&allowed(x));
+ return [...registered,...(!cloudLive()&&ctx.demoExamples!==false?Object.entries(medicalExamples):[]).filter(([owner])=>team||owner===rep).flatMap(([owner,items])=>items.filter(([kind])=>kind===type).map(([kind,name,area])=>({id:'visit-site-'+owner+'-'+kind,name,area,repId:owner})))];
+}
+const areaId=(gov,area)=>JSON.stringify([gov||'',area||'']);
+export function visitAreaOptions(ctx){
+ const {team,rep}=scope(ctx),configured=team?Object.values(ctx.territoryAreas||{}).flat():(ctx.territoryAreas?.[rep]??null);
+ const map=new Map(),add=(a,name)=>{if(!a.area)return;const id=areaId(a.governorate,a.area);if(!map.has(id))map.set(id,{id,area:a.area,governorate:a.governorate||'',name:name||a.name||a.area});};
+ for(const a of configured??areaOptions)add(a,a.name||a.area);
+ for(const type of Object.keys(visitTypes))for(const site of visitSites(ctx,type,rep)){
+  const matches=[...map.values()].filter(a=>key(a.area)===key(site.area)&&(!site.governorate||!a.governorate||key(a.governorate)===key(site.governorate)));
+  if(!matches.length)add(site,site.area);
+  else if(!site.governorate&&matches.length>1)add(site,site.area);
+ }
+ const values=[...map.values()];return values.map(a=>({...a,name:values.some(b=>b.id!==a.id&&key(b.name)===key(a.name))?a.name+' · '+(a.governorate||'Unspecified governorate'):a.name})).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+}
+function sameArea(site,area,options){
+ if(!area||key(site.area)!==key(area.area))return false;
+ if(site.governorate)return key(site.governorate)===key(area.governorate);
+ const possible=options.filter(a=>key(a.area)===key(site.area));
+ return possible.length===1||!area.governorate;
+}
+export function visitDestinations(ctx,areaKey,type=''){
+ const opts=visitAreaOptions(ctx),area=opts.find(a=>a.id===areaKey),{rep}=scope(ctx);
+ if(!area)return [];
+ return Object.keys(visitTypes).filter(t=>!type||t===type).flatMap(t=>visitSites(ctx,t,rep).filter(site=>sameArea(site,area,opts)).map(site=>({...site,type:t}))).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
 }
 export function demoVisitSamples(ctx,now=new Date()){
  if(!ctx.demoExamples)return [];
@@ -66,6 +91,8 @@ export function visibleVisits(visits,ctx,filter={}){
  return visits.filter(v=>(team?(!filter.rep||v.rep===filter.rep):v.rep===rep)
   &&(!filter.outcome||v.outcome===filter.outcome)
   &&(!filter.type||(v.type||'pharmacy')===filter.type)
+  &&(!filter.area||v.area===filter.area)
+  &&(!filter.destination||v.customerId===filter.destination)
   &&(!q||key([v.customerName,v.area,v.objective,v.notes].join(' ')).includes(q)))
  .sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));
 }
@@ -74,9 +101,11 @@ export function saveVisit(input,ctx,{storage=globalThis.localStorage,now=new Dat
  if(!canLog)throw new Error('This role cannot log visits.');
  const type=input.type||'pharmacy';
  if(!Object.hasOwn(visitTypes,type))throw new Error('Choose a visit type.');
- let customer=visitSites(ctx,type,rep).find(x=>String(x.id)===String(input.customerId));
+ const selectedArea=input.visitArea===undefined?null:visitAreaOptions(ctx).find(a=>a.id===input.visitArea);
+ if(input.visitArea!==undefined&&!selectedArea)throw new Error('Choose an available area first.');
+ let customer=(selectedArea?visitDestinations(ctx,selectedArea.id,type):visitSites(ctx,type,rep)).find(x=>String(x.id)===String(input.customerId));
  if(input.customerId===other){
-  const name=text(input.siteName,160),area=text(input.siteArea,100);
+  const name=text(input.siteName,160),area=text(selectedArea?.area||input.siteArea,100);
   if(name.length<3||area.length<2)throw new Error('Enter the name and area of the place you visited.');
   customer={id:'visit-custom-'+String(id()),name,area};
  }
@@ -103,7 +132,7 @@ function visitorOptions(ctx){
 function viewHtml(ctx){
  const {team,canLog,rep}=scope(ctx);
  if(!team&&!canLog)return `<section class="nx-crm-card"><h2>Field CRM</h2><p>This view is unavailable for this profile.</p></section>`;
- const clients=visitSites(ctx,'pharmacy',rep);
+ const areas=visitAreaOptions(ctx);
  const representatives=visitorOptions(ctx);
  return `<section class="nx-crm" aria-label="Field CRM">
   <div class="nx-crm-hero">
@@ -113,13 +142,13 @@ function viewHtml(ctx){
   <div class="nx-crm-metrics" data-nxcrm-metrics></div>
   ${canLog?`<section class="nx-crm-card" id="nx-crm-entry" hidden><div class="nx-crm-sectionhead"><div><span class="nx-crm-kicker">NEW ENTRY</span><h2>Log a visit</h2></div><button type="button" class="nx-crm-quiet" data-nxcrm-cancel>Close</button></div>
     <form data-nxcrm-entry><div class="nx-crm-fields">
-     <label>Visit type <select name="type">${Object.entries(visitTypes).map(([id,name])=>`<option value="${e(id)}">${e(name)}</option>`).join('')}</select></label>
-     <label>Destination <select name="customerId" required>${selectOptions([...clients,{id:other,name:'Other - enter a destination'}],team?'Select a pharmacy':'Select an assigned pharmacy')}</select></label>
+     <label class="nx-crm-area-step">Area <select name="visitArea" required>${selectOptions(areas,'Choose area first')}</select></label>
+     <label class="nx-crm-type-step">Visit type (optional filter) <select name="type" disabled>${selectOptions(Object.entries(visitTypes).map(([id,name])=>({id,name})),'All destination types')}</select></label>
+     <label class="nx-crm-destination-step">Destination <select name="customerId" required disabled><option value="">Choose area first</option></select></label>
      <label data-nxcrm-custom hidden>Destination name <input name="siteName" maxlength="160" dir="auto" disabled></label>
-     <label data-nxcrm-custom hidden>Area <input name="siteArea" maxlength="100" dir="auto" disabled></label>
      <label>Visit date <input type="date" name="date" value="${localVisitDate()}" max="${localVisitDate()}" required></label>
-     <label>Objective <select name="objective" required>${selectOptions(visitObjectives,'Select an objective')}</select></label>
-     <label>Outcome <select name="outcome" required>${selectOptions(visitOutcomes,'Select an outcome')}</select></label>
+     <label>Objective <select name="objective" required>${selectOptions(visitObjectives,'Choose objective')}</select></label>
+     <label>Outcome <select name="outcome" required>${selectOptions(visitOutcomes,'Choose outcome')}</select></label>
      <label>Follow-up date <input type="date" name="followUp" min="${localVisitDate()}"></label>
      ${!team?`<label>Joint visit <select name="companion">${selectOptions([{id:'supervisor',name:ctx.supervisorName||'Commercial Supervisor'},{id:'country',name:ctx.gmName||'GM'}],'Individual visit')}</select></label>`:''}
      <label class="nx-crm-span">Notes <textarea name="notes" rows="3" maxlength="500" placeholder="What happened and what should happen next?"></textarea></label>
@@ -133,6 +162,8 @@ function viewHtml(ctx){
    <form data-nxcrm-filter class="nx-crm-filters" role="search">
     <label>Search visits<input name="search" type="search" placeholder="Destination name or notes"></label>
     ${team?`<label>Visited by <select name="rep">${selectOptions(representatives,'All visitors')}</select></label>`:''}
+    <label>Area <select name="area" data-visit-facet><option value="">All areas</option></select></label>
+    <label>Destination <select name="destination" data-visit-facet><option value="">All destinations</option></select></label>
     <label>Visit type <select name="type">${selectOptions(Object.entries(visitTypes).map(([id,name])=>({id,name})),'All types')}</select></label>
     <label>Outcome <select name="outcome">${selectOptions(visitOutcomes,'All outcomes')}</select></label>
    </form>
@@ -167,49 +198,65 @@ export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
   const filterForm=root.querySelector('[data-nxcrm-filter]');
   if(!filterForm)return;
   for(const [name,value] of Object.entries(filter)){if(filterForm.elements[name])filterForm.elements[name].value=value;}
-  const syncFilters=()=>{filter=Object.fromEntries(new FormData(filterForm));renderList();};
+  const logFields={rep:x=>x.rep,area:x=>x.area,type:x=>x.type||'pharmacy',destination:x=>x.customerId,outcome:x=>x.outcome};
+  function refreshLogFacets(patch={}){
+   const ctx=getContext(),rows=visibleVisits([...getVisits(storage),...demoVisitSamples(ctx)],ctx);
+   const fields=Object.fromEntries(Object.entries(logFields).filter(([k])=>filterForm.elements[k]));
+   filter={...reconcileFacets(rows,fields,filter,patch),search:filter.search||''};
+   const reps=new Map(visitorOptions(ctx).map(r=>[r.id,r.name]));
+   const opts=facetOptions(rows,fields,filter,{rep:r=>r.visitorName||reps.get(r.rep)||r.rep,type:r=>visitTypes[r.type||'pharmacy'],destination:r=>r.customerName});
+   for(const [k,rows] of Object.entries(opts)){const select=filterForm.elements[k];select.innerHTML=selectOptions(rows,{rep:'All visitors',area:'All areas',type:'All types',destination:'All destinations',outcome:'All outcomes'}[k]);select.value=filter[k]||'';}
+  }
+  const syncFilters=event=>{const target=event?.target;filter.search=filterForm.elements.search.value;if(target?.name&&target.name!=='search')refreshLogFacets({[target.name]:target.value});else refreshLogFacets();renderList();};
   filterForm.addEventListener('input',syncFilters);
   filterForm.addEventListener('submit',ev=>{ev.preventDefault();syncFilters();});
+  refreshLogFacets();
   const toggle=root.querySelector('[data-nxcrm-toggle]');
   const section=root.querySelector('#nx-crm-entry'), form=root.querySelector('[data-nxcrm-entry]');
   if(toggle&&form){
    function show(open){
     section.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
-    if(open){section.scrollIntoView({block:'nearest'});form.elements.customerId.focus({preventScroll:true});}else toggle.focus({preventScroll:true});
+    if(open){section.scrollIntoView({block:'nearest'});(form.elements.visitArea.previousElementSibling?.querySelector("input")||form.elements.visitArea).focus({preventScroll:true});}else toggle.focus({preventScroll:true});
    }
    toggle.addEventListener('click',()=>show(section.hidden));
    root.querySelector('[data-nxcrm-cancel]').addEventListener('click',()=>show(false));
    function syncCustom(){
-    const custom=form.elements.customerId.value===other;
+    const custom=form.elements.customerId.value===other||form.elements.customerId.value.startsWith(other+':');
     for(const label of form.querySelectorAll('[data-nxcrm-custom]')){
      label.hidden=!custom;const input=label.querySelector('input');input.disabled=!custom;input.required=custom;
     }
-    const type=form.elements.type.value,area=form.querySelector('[data-crm-consumption]'),id=form.elements.customerId.value;
+    const type=effectiveType(),area=form.querySelector('[data-crm-consumption]'),id=form.elements.customerId.value;
     const sample=form.querySelector('[data-crm-sample]'),allowed=['doctor','pharmacy'].includes(type);
     sample.hidden=!allowed;
     for(const name of ['sampleProduct','sampleQty']){form.elements[name].disabled=!allowed;if(!allowed)form.elements[name].value='';}
     area.hidden=type!=='pharmacy'||!id||custom;
     area.innerHTML=area.hidden?'':`<h3>Purchase history and consumption</h3><p>All recorded sales periods. Enter consumption only if reported by the pharmacy.</p><div class="nx-crm-history-products">${pharmacySales(getContext(),id).map(p=>`<div><strong>${e(p.name)}</strong><small>${p.last?`${e(p.sold)} sold · Last sale: ${e(p.last)}`:'No previous sales'}</small><label>Actual consumption <input type="number" name="pull_${e(p.id)}" min="0" max="9999" step="1" inputmode="numeric" placeholder="Optional"></label></div>`).join('')}</div>`;
    }
+   function effectiveType(){return form.elements.customerId.selectedOptions[0]?.dataset.type||form.elements.type.value;}
    function syncDestination(){
-    const ctx=getContext(),type=form.elements.type.value;
-    const options=visitSites(ctx,type,scope(ctx).rep);
-    form.elements.customerId.innerHTML=selectOptions([...options,{id:other,name:'Other - enter a destination'}],type==='pharmacy'?(scope(ctx).team?'Select a pharmacy':'Select an assigned pharmacy'):'Select a '+visitTypes[type].toLowerCase());
-    root.querySelector('[data-nxcrm-destination-note]').textContent=type==='pharmacy'?(scope(ctx).team?'Choose a registered pharmacy or enter a new destination for this visit only.':'Choose an assigned pharmacy or enter a new destination for this visit only.'):'Choose a destination or enter its name.';
+    const ctx=getContext(),type=form.elements.type.value,area=form.elements.visitArea.value,destination=form.elements.customerId;
+    form.elements.type.disabled=!area;destination.disabled=!area;
+    const rows=visitDestinations(ctx,area,type),groups=Object.entries(visitTypes).filter(([k])=>!type||k===type);
+    destination.innerHTML='<option value="">'+(area?'Choose a destination':'Choose area first')+'</option>'+(!area?'':groups.map(([k,label])=>'<optgroup label="'+e(label)+'">'+rows.filter(x=>x.type===k).map(x=>'<option value="'+e(x.id)+'" data-type="'+e(k)+'">'+e(x.name)+'</option>').join('')+'<option value="'+e(type?other:other+':'+k)+'" data-type="'+e(k)+'">Other '+e(label.toLowerCase())+' - enter a destination</option></optgroup>').join(''));
+    root.querySelector('[data-nxcrm-destination-note]').textContent=!area?'Select the area first.':rows.length?'Only destinations in this area are shown. Choose an existing place or enter another.':'No registered destinations in this area. Choose the appropriate Other option to log a visit.';
     syncCustom();
    }
-   form.elements.type.addEventListener('change',syncDestination);
-   form.elements.customerId.addEventListener('change',syncCustom);
+   function resetDestinationDetails(){for(const name of ['siteName','sampleProduct','sampleQty'])form.elements[name].value='';}
+   form.elements.visitArea.addEventListener('change',()=>{resetDestinationDetails();form.elements.type.value='';syncDestination();});
+   form.elements.type.addEventListener('change',()=>{resetDestinationDetails();syncDestination();});
+   form.elements.customerId.addEventListener('change',()=>{resetDestinationDetails();syncCustom();});
+   syncDestination();
    form.elements.date.addEventListener('change',()=>{form.elements.followUp.min=form.elements.date.value;});
    form.addEventListener('submit',async ev=>{
     ev.preventDefault();
     const status=root.querySelector('[data-nxcrm-message]');
     status.hidden=true;const button=ev.submitter;if(button?.disabled)return;if(button)button.disabled=true;
     try{
-     const visit=saveVisit(Object.fromEntries(new FormData(form)),getContext(),{storage,buildOnly:cloudLive()});
+     const payload=Object.fromEntries(new FormData(form));payload.type=effectiveType();if(payload.customerId?.startsWith(other+':'))payload.customerId=other;
+     const visit=saveVisit(payload,getContext(),{storage,buildOnly:cloudLive()});
      if(cloudLive()){const id=globalThis.NexCloud.identity();await putShared(STORAGE_KEY,{...visit,repId:visit.rep,ownerUid:id.uid,...(visit.deliveredSample?{sampleStockStatus:'pending'}:{})});}
      form.reset();syncDestination();form.elements.followUp.min=form.elements.date.value;
-     filter={};filterForm.reset();renderList();show(false);
+     filter={};filterForm.reset();refreshLogFacets();renderList();show(false);
      root.querySelector('[data-nxcrm-announcement]').textContent='Visit saved.';
     }catch(error){status.hidden=false;status.textContent=error.message;}finally{if(button)button.disabled=false;}
    });

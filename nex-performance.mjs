@@ -1,6 +1,7 @@
+import {facetRows,facetOptions,reconcileFacets} from './nex-filters.mjs?v=1';
 import {canWriteScreen} from './nex-access.mjs?v=4';
 import {onlineSources,orderTotal,stockRows} from './order-model.mjs?v=8';
-import {esc,today,jod,management,options,readLocal,writeLocal,cloudLive,putShared,loadForPage,positiveInt,fils,monthOK,field,submit,panel,heading,table} from './nex-field.mjs?v=2';
+import {esc,today,jod,management,options,readLocal,writeLocal,cloudLive,putShared,loadForPage,positiveInt,fils,monthOK,field,submit,panel,heading,table} from './nex-field.mjs?v=3';
 const FORECAST='nex-wellness.forecast.v1',TARGETS='nex-wellness.targets.v1';
 function upsert(rows,row,keys){return [...rows.filter(x=>!keys.every(k=>x[k]===row[k])),row];}
 export function recordForecast(rows,x,c){
@@ -60,26 +61,35 @@ export function repMetrics(c,visits,forecasts,targets,month){
 const select=(name,rows,placeholder,selected='')=>`<select required name="${name}">${options(rows,placeholder,selected)}</select>`;
 const ratio=(a,b)=>b>0?(100*a/b).toFixed(1)+'%':'—';
 export function mountPerformance(root,{context,visits,kind}){
- let month=today().slice(0,7),flash='',selectedRep='',selectedArea='',selectedProduct='',targetEdit=false;
+ let month=today().slice(0,7),flash='',selectedRep='',selectedArea='',selectedProduct='',targetEdit=false,reportFilters={};
  function render(){
   const c=context(), forecasts=readLocal(FORECAST),targets=readLocal(TARGETS),team=management(c), canEdit=team&&(!cloudLive()||(!globalThis.NexCloud.previewing?.()&&canWriteScreen(globalThis.NexCloud.identity(),'targets'))), rows=repMetrics(c,visits(),forecasts,targets,month);
+  const filterControls=(items,fields,labels={})=>{
+   reportFilters=reconcileFacets(items,fields,reportFilters);
+   const choices=facetOptions(items,fields,reportFilters,labels);
+   return '<div class="nf-grid">'+Object.entries(choices).map(([k,values])=>field({rep:'Representative',area:'Area',product:'SKU',customer:'Pharmacy'}[k],'<select data-sales-facet="'+k+'">'+options(values,'All',reportFilters[k]||'')+'</select>')).join('')+'</div>';
+  };
   const period=field('Reporting month',`<input data-sales-month type="month" value="${month}">`);
   let body='';
   if(kind==='forecast'){
-   const list=forecasts.filter(f=>f.month===month&&(team||f.rep===c.rep));
-   body=(c.rep?panel('Enter monthly forecast',`<form data-sales-form="forecast"><div class="nf-grid">${field('Month',`<input type="month" required name="month" value="${month}">`)}${field('Pharmacy',select('customerId',c.customers.filter(x=>x.repId===c.rep),'Assigned pharmacy'))}${field('Product',select('productId',c.products,'Choose product'))}${field('Expected sales units','<input name="qty" type="number" step="1" min="0" max="999999" required>')}</div>${submit('Save forecast')}</form>`):'')
-    +panel('Forecast detail',period+table(['Representative','Pharmacy','Product','Expected quantities'],list.map(f=>[c.reps.find(r=>r.id===f.rep)?.name||f.rep,f.customerName,f.productName,f.qty])));
+   const list=forecasts.filter(f=>f.month===month&&(team||f.rep===c.rep)),fields={...(team?{rep:f=>f.rep}:{}),area:f=>c.customers.find(x=>x.id===f.customerId)?.area,customer:f=>f.customerId,product:f=>f.productId};
+   const report=filterControls(list,fields,{rep:f=>c.reps.find(r=>r.id===f.rep)?.name||f.rep,customer:f=>f.customerName,product:f=>f.productName});
+   const pharmacies=c.customers.filter(x=>x.repId===c.rep&&x.active!==false&&!x.aliasOf),areas=Array.from(new Set(pharmacies.map(x=>x.area).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ar')).map(a=>({id:a,name:a}));
+   body=(c.rep?panel('Enter monthly forecast',`<form data-sales-form="forecast"><div class="nf-grid">${field('Month',`<input type="month" required name="month" value="${month}">`)}${field('Area (optional filter)',`<select name="forecastArea">${options(areas,'All assigned areas')}</select>`)}${field('Pharmacy',select('customerId',pharmacies,'Assigned pharmacy'))}${field('Product',select('productId',c.products,'Choose product'))}${field('Expected sales units','<input name="qty" type="number" step="1" min="0" max="999999" required>')}</div>${submit('Save forecast')}</form>`):'')
+    +panel('Forecast detail',period+report+table(['Representative','Pharmacy','Product','Expected quantities'],facetRows(list,fields,reportFilters).map(f=>[c.reps.find(r=>r.id===f.rep)?.name||f.rep,f.customerName,f.productName,f.qty])));
    root.innerHTML=`<div class="nf">${heading('Sales forecast','Forecast entered by representative, month, pharmacy and product. Actual sales are not changed.')}<p class="nf-feedback" role="status">${esc(flash)}</p>${body}</div>`;
   } else {
    const online=(c.orders?.orders||[]).filter(o=>o.source&&o.status==='posted'&&o.postedDate?.startsWith(month));
-   const detail=detailMetrics(c,targets,month), reps=c.reps.filter(r=>r.active!==false&&r.id!=='ONLINE'),products=c.products.filter(p=>p.active!==false),areas=targetAreas(c,selectedRep);
+   const detail=detailMetrics(c,targets,month),fields={...(team?{rep:t=>t.rep}:{}),area:t=>areaKey(t.governorate,t.area),product:t=>t.productId},repLabels={rep:t=>t.name,area:t=>[t.governorate,t.area].filter(Boolean).join(' / '),product:t=>t.product};
+   const report=filterControls(detail,fields,repLabels),filtered=facetRows(detail,fields,reportFilters);
+   const reps=c.reps.filter(r=>r.active!==false&&r.id!=='ONLINE'),products=c.products.filter(p=>p.active!==false),areas=targetAreas(c,selectedRep);
    const edit=targetEdit?detail.find(t=>t.rep===selectedRep&&t.productId===selectedProduct&&areaKey(t.governorate,t.area)===selectedArea):null;
    const repChoices=reps.map(r=>({id:r.id,name:r.name}));
    body=panel('Reporting period',period)
     +(canEdit?panel('SKU / area sales targets',`<p class="nf-muted">Choose the representative, assigned area and product. Enter the net units target and net sales value independently, in JOD. This creates or updates one exact month/rep/area/SKU record.</p><form data-sales-form="detail"><div class="nf-grid">${field('Month',`<input type="month" name="month" required value="${month}">`)}${field('Medical representative',select('rep',repChoices,'Choose representative',selectedRep))}${field('Assigned area',select('areaKey',areas,'Choose assigned area',selectedArea))}${field('SKU',select('productId',products,'Choose product',selectedProduct))}${field('Sales target · net units',`<input name="targetUnits" type="number" min="0" max="999999" step="1" required value="${esc(edit?.targetUnits??'')}">`)}${field('Sales target · JOD',`<input name="sales" type="number" min="0" max="9999999" step="0.001" required value="${edit?edit.sales/1000:''}">`)}</div>${submit('Save SKU target')}</form>`):'')
     +panel('Detailed sales performance',`<p class="nf-muted">Only assigned targets shown. Actuals use invoiced net units and net value; bonus is excluded from unit attainment. Area is taken from the sale when recorded, otherwise today's client directory.</p>`+
-     table(['Representative','Governorate / area','SKU','Actual units','Unit target','Unit attainment','Actual net JOD','Value target','Value attainment'],detail.map(t=>[t.name,[t.governorate,t.area].filter(Boolean).join(' / '),t.product,t.actualUnits,t.targetUnits,ratio(t.actualUnits,t.targetUnits),jod(t.actualSales),jod(t.sales),ratio(t.actualSales,t.sales)]))+
-     (canEdit&&detail.length?`<div class="nf-tabs">${detail.map((t,i)=>`<button class="button ghost" type="button" data-target-edit="${i}">Edit ${esc(t.name)} · ${esc(t.area)} · ${esc(t.product)}</button>`).join('')}</div>`:''))
+     report+table(['Representative','Governorate / area','SKU','Actual units','Unit target','Unit attainment','Actual net JOD','Value target','Value attainment'],filtered.map(t=>[t.name,[t.governorate,t.area].filter(Boolean).join(' / '),t.product,t.actualUnits,t.targetUnits,ratio(t.actualUnits,t.targetUnits),jod(t.actualSales),jod(t.sales),ratio(t.actualSales,t.sales)]))+
+     (canEdit&&detail.length?`<div class="nf-tabs">${filtered.map(t=>`<button class="button ghost" type="button" data-target-edit="${detail.indexOf(t)}">Edit ${esc(t.name)} · ${esc(t.area)} · ${esc(t.product)}</button>`).join('')}</div>`:''))
     +(canEdit?panel('Monthly visit target / legacy sales budget',`<form data-sales-form="target"><div class="nf-grid">${field('Month',`<input type="month" name="month" required value="${month}">`)}${field('Representative',select('rep',repChoices,'Choose representative'))}${field('Legacy monthly sales budget · JOD','<input name="sales" type="number" min="0" max="9999999" step="0.001" required>')}${field('Visit target','<input name="visits" type="number" min="0" max="99999" step="1" required>')}</div>${submit('Save targets')}</form>`):'')
     +panel('Monthly performance',`<p class="nf-muted">Detailed SKU targets determine the sales plan when entered for that representative and month. The previous representative-level budget is preserved and displayed separately, not added again. Visit target stays independent.</p>`+
      table(['Representative','Actual net units','Unit target','Unit attainment','Actual net sales','Sales target','Sales attainment','Legacy budget','Logged visits','Visit target','Visit attainment','Forecast units'],rows.map(x=>[x.name,x.units,x.target?.targetUnits??'—',ratio(x.units,x.target?.targetUnits),jod(x.sales),x.target?jod(x.target.sales):'—',ratio(x.sales,x.target?.sales),x.legacy?jod(x.legacy.sales):'—',x.visits,x.target?.visits??'—',ratio(x.visits,x.target?.visits),x.forecast])));
@@ -89,6 +99,8 @@ export function mountPerformance(root,{context,visits,kind}){
  }
  root.onchange=e=>{
   if(e.target.hasAttribute('data-sales-month')&&monthOK(e.target.value)){month=e.target.value;targetEdit=false;render();return;}
+  if(e.target.dataset.salesFacet){const c=context(),team=management(c),list=kind==='forecast'?readLocal(FORECAST).filter(f=>f.month===month&&(team||f.rep===c.rep)):detailMetrics(c,readLocal(TARGETS),month),fields=kind==='forecast'?{...(team?{rep:f=>f.rep}:{}),area:f=>c.customers.find(x=>x.id===f.customerId)?.area,customer:f=>f.customerId,product:f=>f.productId}:{...(team?{rep:t=>t.rep}:{}),area:t=>areaKey(t.governorate,t.area),product:t=>t.productId};reportFilters=reconcileFacets(list,fields,reportFilters,{[e.target.dataset.salesFacet]:e.target.value});render();return;}
+  if(e.target.name==='forecastArea'){const f=e.target.form,c=context(),a=e.target.value;f.elements.customerId.innerHTML=options(c.customers.filter(x=>x.repId===c.rep&&x.active!==false&&!x.aliasOf&&(!a||x.area===a)),'Assigned pharmacy');f.elements.customerId.value='';return;}
   const f=e.target.closest('[data-sales-form=detail]');if(!f)return;
   if(e.target.name==='rep'){selectedRep=e.target.value;selectedArea='';targetEdit=false;f.elements.areaKey.innerHTML=options(targetAreas(context(),selectedRep),'Choose assigned area');}
   if(e.target.name==='areaKey')selectedArea=e.target.value;

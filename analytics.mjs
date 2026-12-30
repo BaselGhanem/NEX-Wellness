@@ -97,13 +97,16 @@ export function createAnalytics(data) {
     const criteria = DIMENSIONS.map(key => filters[key] == null ? '' : String(filters[key]));
     const orderRef=String(filters.orderRef||'');
     const window = periodFor(data.asOf,years,filters);
-    const key = JSON.stringify([roleId,window.year,window.period,window.month,orderRef,...criteria]);
+    const strictFacets=filters.strictFacets===true;
+    const key = JSON.stringify([roleId,window.year,window.period,window.month,orderRef,strictFacets,...criteria]);
     if(cachedKey===key && cachedResult) return cachedResult;
     const makeMap = () => new Map();
     const scope = scopeFor(role), scopeReps = new Set(), scopeItems = new Set();
     for(const rep of data.reps) if(scope.rep(rep)) scopeReps.add(rep.id);
     for(const product of data.products) if(scope.product(product)) scopeItems.add(product.id);
     const facets = Object.fromEntries(DIMENSIONS.map(k => [k,new Map()]));
+    const productEvidence=Object.fromEntries(DIMENSIONS.slice(0,3).map(k=>[k,new Set()]));
+    const geographicSelection=criteria.slice(3).some(Boolean)||!!orderRef;
     const groups = Object.fromEntries(GROUPS.map(k => [k,new Map()]));
     const summary = baseGroup('all','All');
     // Separate eligibility from transactions. An assigned account without a sale remains visible.
@@ -161,6 +164,7 @@ export function createAnalytics(data) {
         const area=row.area||c.area,governorate=row.governorate||c.governorate;
         const vals=[p.unit,p.category,p.id,r.team,r.supervisor,r.id,area,governorate,c.segment,c.id];
         const miss=dimensionMatcher(vals,criteria);
+        if(strictFacets&&geographicSelection){if(miss===NONE)for(let d=0;d<3;d++)productEvidence[DIMENSIONS[d]].add(vals[d]);else if(miss>=0&&miss<3)productEvidence[DIMENSIONS[miss]].add(vals[miss]);}
         if(current && miss!==MULTIPLE){
           // Count movements for all applicable cascading values; ignore that facet's own selection.
           const labels=[classify(p.unit),p.category,p.name,r.team,r.supervisor,r.name,area,governorate,c.segment,c.name];
@@ -197,7 +201,13 @@ export function createAnalytics(data) {
       // to account tiers or customers, or double-count legacy monthly budgets.
       if(data.live&&t.productId&&t.area){
         const p=items.get(t.productId),r=reps.get(t.repId);
-        if(!p||!r||!scopeItems.has(p.id)||dimensionMatcher([p.unit,p.category,p.id],productFilters)!==NONE)continue;
+        if(!p||!r||!scopeItems.has(p.id))continue;
+        if(strictFacets&&!criteria[DM.segment]&&!criteria[DM.customer]){
+          const vals=[p.unit,p.category,p.id,r.team,r.supervisor,r.id,t.area,t.governorate,'',''],labels=[classify(p.unit),p.category,p.name,r.team,r.supervisor,r.name,t.area,t.governorate,'',''],miss=dimensionMatcher(vals,criteria);
+          if(miss===NONE){for(let i=0;i<8;i++)markFacet(DIMENSIONS[i],vals[i],labels[i]);for(let i=0;i<3;i++)productEvidence[DIMENSIONS[i]].add(vals[i]);}
+          else if(miss!==MULTIPLE&&miss>=0&&miss<8){markFacet(DIMENSIONS[miss],vals[miss],labels[miss]);if(miss<3)productEvidence[DIMENSIONS[miss]].add(vals[miss]);}
+        }
+        if(dimensionMatcher([p.unit,p.category,p.id],productFilters)!==NONE)continue;
         if(criteria[DM.team]&&r.team!==criteria[DM.team]||criteria[DM.supervisor]&&r.supervisor!==criteria[DM.supervisor]||criteria[DM.rep]&&r.id!==criteria[DM.rep]||criteria[DM.area]&&t.area!==criteria[DM.area]||criteria[DM.governorate]&&t.governorate!==criteria[DM.governorate]||criteria[DM.segment]||criteria[DM.customer])continue;
         const target=fils(t.value)*fraction,targetUnits=(Number(t.targetUnits)||0)*fraction;
         const apply=g=>{g.target+=target;g.targetUnits+=targetUnits;};
@@ -275,7 +285,10 @@ export function createAnalytics(data) {
     const outputGroups=Object.fromEntries(GROUPS.map(k=>[k,[...groups[k].values()].sort(groupDesc)
       .filter(x=>x.count||x.previous||x.target||x.targetUnits)
       .map(x=>serializeGroup(x,window.older))]));
-    const facetValues=Object.fromEntries(DIMENSIONS.map(k=>[k,[...facets[k].values()].sort((a,b)=>ordinal(a.label,b.label))]));
+    const facetValues=Object.fromEntries(DIMENSIONS.map(k=>{
+      const evidence=productEvidence[k],restrict=strictFacets&&geographicSelection&&evidence?.size;
+      return [k,[...facets[k].values()].filter(o=>!restrict||evidence.has(o.value)).sort((a,b)=>ordinal(a.label,b.label))];
+    }));
     function metricRecord(){
       return {net:asMoney(summary.net),previous:window.older?asMoney(summary.previous):null,target:asMoney(summary.target),
         achievement:ratio(summary.net,summary.target),growth:window.older?netGrowth(summary.net,summary.previous):null,

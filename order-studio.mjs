@@ -1,5 +1,6 @@
+import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=1';
 import {productionStages} from './live-orders.mjs?v=5';
-import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=6';
+import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=7';
 import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=8';
 import {isRep} from './team.mjs?v=2';
 import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=4';
@@ -14,14 +15,14 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  const getCustomer=id=>data.customers.find(c=>c.id===id);
  // Live snapshots can replace the master arrays after this studio is mounted.
  const getProduct=id=>data.products.find(p=>p.id===id), repName=id=>data.reps.find(r=>r.id===id)?.name||id;
- let state=null, sessionRole='mr', tab='all', selected='', mode='list', term='', problem='', info='', busy=false, form=null, loading=false, refreshToken=0, displayedVersion=null;
+ let state=null, sessionRole='mr', tab='all', orderFacets={}, selected='', mode='list', term='', problem='', info='', busy=false, form=null, loading=false, refreshToken=0, displayedVersion=null;
  const stageList=()=>state?.live?productionStages:stages;
  const visible=()=>state?.orders.filter(o=>orderVisible(sessionRole,o,data))||[];
  const current=()=>visible().find(o=>o.id===selected);
  const pill=status=>'<span class="nw-state nw-'+esc(status)+'">'+esc(label(status))+'</span>';
  function openOrder(id,rerender=true){selected=id;mode='detail';problem='';info='';if(rerender)draw()}
  function edit(order){
-  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',lookup:'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),newPharmacy:false,newName:'',newArea:'',payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
+  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',lookup:'',area:order?getCustomer(order.customerId)?.area||'':'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),newPharmacy:false,newName:'',newArea:'',payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
   mode='form';problem='';info='';draw();
   host.querySelector('#nw-customer-search')?.focus();
  }
@@ -36,18 +37,26 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  }
  const contextTitle={mr:'My orders',supervisor:'Team orders',country:'GM approval inbox'};
  const stageCaption={mr:'Only pharmacies assigned to you.',supervisor:'Submitted orders from the four NEX representatives.',country:'Review pricing, payment terms and stock before approving.'};
+ const orderFields=()=>({stage:o=>o.status,...(!isRep(sessionRole)?{rep:o=>o.repId||getCustomer(o.customerId)?.repId}:{}),area:o=>getCustomer(o.customerId)?.area,customer:o=>o.customerId});
+ function searchOrders(){const k=normalize(term);return visible().filter(o=>!k||normalize(o.id+' '+getCustomer(o.customerId)?.name+' '+getCustomer(o.customerId)?.area).includes(k));}
+ function selectedOrderFilters(){return {...orderFacets,stage:tab==='all'?'':tab};}
+ function orderOptions(){return facetOptions(visible(),orderFields(),selectedOrderFilters(),{stage:o=>label(o.status),rep:o=>repName(o.repId||getCustomer(o.customerId)?.repId),customer:o=>getCustomer(o.customerId)?.name||o.customerId});}
+ function syncOrderFilters(patch={}){
+  const fields=orderFields(),next=reconcileFacets(visible(),fields,selectedOrderFilters(),patch);tab=next.stage||'all';orderFacets=Object.fromEntries(Object.entries(next).filter(([k])=>k!=='stage'));
+  const options=orderOptions();for(const select of host.querySelectorAll('[data-order-facet],#nw-stage')){const k=select.id==='nw-stage'?'stage':select.dataset.orderFacet;const list=[...(options[k]||[])];if(k==='stage'&&tab!=='all'&&!list.some(x=>x.id===tab))list.push({id:tab,name:label(tab)});select.innerHTML='<option value="'+(k==='stage'?'all':'')+'">All '+(k==='stage'?'orders':k==='rep'?'representatives':k==='area'?'areas':'pharmacies')+'</option>'+list.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('');select.value=k==='stage'?tab:orderFacets[k]||'';}
+  host.querySelector('#nw-order-list').innerHTML=listRows();
+ }
  function listRows(){
-  const k=normalize(term);
-  const matches=visible().filter(o=>(tab==='all'||o.status===tab)&&(!k||normalize(o.id+' '+getCustomer(o.customerId)?.name+' '+getCustomer(o.customerId)?.area).includes(k)));
+  const matches=facetRows(searchOrders(),orderFields(),selectedOrderFilters());
   return matches.length?matches.map(o=>{
    const c=getCustomer(o.customerId);
    return `<button class="nw-order-row" type="button" data-ow="open" data-value="${esc(o.id)}"><span class="nw-row-id">${esc(o.id)}<small>${esc(c?.area)}</small></span><span class="nw-row-account">${ar(c?.name||o.customerId)}<small>${esc(c?.id||o.customerId)} · ${esc(repName(c?.repId||o.repId))}</small></span>${pill(o.status)}<strong>${money(orderTotal(o))}</strong><span aria-hidden="true" class="nw-row-arrow">↗</span></button>`;
   }).join(''):'<div class="nw-empty"><strong>No orders here yet.</strong><p>Try another stage or clear your search.</p></div>';
  }
  function list(){
-  const buckets=[['all','All orders'],...stageList().map(([id,name])=>[id,name]),['rejected','Rejected']];
+  const options=orderOptions(),buckets=[['all','All orders'],...(options.stage||[]).map(x=>[x.id,x.name])];if(tab!=='all'&&!buckets.some(([id])=>id===tab))buckets.push([tab,label(tab)]);
   return `<section class="nw-paper"><div class="nw-section-head"><div><h2>${contextTitle[isRep(sessionRole)?'mr':sessionRole]}</h2><p>${stageCaption[isRep(sessionRole)?'mr':sessionRole]}</p></div>${isRep(sessionRole)?button('new','+ New order','primary'):''}</div>
-  <div class="nw-inbox-controls"><label><span class="sr-only">Search orders</span><input id="nw-search" type="search" placeholder="Search account, area or order ID" value="${esc(term)}"></label><label><span class="sr-only">Filter by stage</span><select id="nw-stage">${buckets.map(([id,name])=>`<option value="${id}" ${id===tab?'selected':''}>${esc(name)} (${visible().filter(o=>id==='all'||o.status===id).length})</option>`).join('')}</select></label></div>
+  <div class="nw-inbox-controls"><label><span class="sr-only">Search orders</span><input id="nw-search" type="search" placeholder="Search account, area or order ID" value="${esc(term)}"></label><label><span class="sr-only">Filter by stage</span><select id="nw-stage">${buckets.map(([id,name])=>`<option value="${id}" ${id===tab?'selected':''}>${esc(name)} (${visible().filter(o=>id==='all'||o.status===id).length})</option>`).join('')}</select></label>${Object.entries(options).filter(([k])=>k!=='stage').map(([k,rows])=>`<label><span>${k==='rep'?'Representative':k==='area'?'Area':'Pharmacy'}</span><select data-order-facet="${k}"><option value="">All</option>${rows.map(a=>`<option value="${esc(a.id)}" ${orderFacets[k]===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select></label>`).join('')}</div>
   <div id="nw-order-list">${listRows()}</div></section>`;
  }
  function timeline(o){
@@ -75,7 +84,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  }
  function choices(){
   const key=normalize(form.lookup);
-  const allowed=availableBuyers(sessionRole,data);
+  const allowed=availableBuyers(sessionRole,data).filter(c=>!form.area||c.area===form.area);
   let options=key?allowed.filter(c=>normalize(c.name+' '+c.area+' '+c.governorate).includes(key)):allowed.slice(0,6);
   return options.length?options.slice(0,8).map(c=>`<button type="button" class="nw-account-choice" data-ow="choose" data-value="${esc(c.id)}"><strong>${ar(c.name)}</strong><small>${esc(c.id)} · ${esc(c?.area)}</small></button>`).join(''):'<p>No matching pharmacies. Search your assigned accounts or add a new pharmacy if enabled.</p>';
  }
@@ -89,6 +98,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   const privateStock=state?.live&&isRep(sessionRole);
   const inventory=privateStock?new Map():new Map(stockRows(state,data,{excludeId:form.id}).map(x=>[x.id,x.available]));
   return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Choose a pharmacy, confirm payment terms and add products.</p></div>${button('cancel','Cancel')}</div>
+   <label class="nw-field"><span>Area (optional filter)</span><select id="nw-order-area"><option value="">All assigned areas</option>${[...new Set(availableBuyers(sessionRole,data).map(x=>x.area).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar')).map(a=>`<option value="${esc(a)}" ${form.area===a?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
    <label class="nw-field"><span>Pharmacy</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Search pharmacy name or area" value="${esc(form.lookup)}"></label>
    ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${esc(c.id)} · ${esc(c?.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
    ${canAddPharmacy()&&addPharmacy?button('new-pharmacy',form.newPharmacy?'Close new pharmacy':'+ Add new pharmacy','ghost')+(form.newPharmacy?`<section class="nw-paper"><h3>Register pharmacy</h3><p>No visit required. The pharmacy is assigned to you immediately.</p><label class="nw-field"><span>Pharmacy name</span><input id="nw-new-name" maxlength="120" value="${esc(form.newName)}" dir="auto"></label><label class="nw-field"><span>Area</span><select id="nw-new-area"><option value="">Choose an area</option>${assignedAreaOptions(data,data.roles?.find(r=>r.id===sessionRole)?.repId).map(a=>`<option value="${esc(a.id)}" ${form.newArea===a.id?'selected':''}>${esc(a.name||a.id)}</option>`).join('')}</select></label>${button('register-pharmacy','Add pharmacy and continue','primary')}</section>`:''):''}
@@ -172,7 +182,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   if(action==='new-pharmacy'&&canAddPharmacy()&&addPharmacy){form.newPharmacy=!form.newPharmacy;form.newName=form.newName||form.lookup;draw();return}
   if(action==='register-pharmacy'&&canAddPharmacy()&&addPharmacy){
    busy=true;b.disabled=true;
-   void (async()=>{try{const row=await addPharmacy({name:form.newName,area:form.newArea});form.customerId=row.id;form.lookup='';form.newPharmacy=false;form.newName='';form.newArea='';problem='';info='New pharmacy added. Continue your order; no visit is required.';draw();}
+   void (async()=>{try{const row=await addPharmacy({name:form.newName,area:form.newArea});form.customerId=row.id;form.area=row.area||'';form.lookup='';form.newPharmacy=false;form.newName='';form.newArea='';problem='';info='New pharmacy added. Continue your order; no visit is required.';draw();}
    catch(e){problem=e.message;draw();}finally{busy=false;b.disabled=false}})();return;
   }
   if(action==='save'||action==='decide')void submit(action,b);
@@ -190,10 +200,12 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  });
  host.addEventListener('change',e=>{
   if(e.target.id==='nw-new-area')form.newArea=e.target.value;
-  if(e.target.id==='nw-stage'){tab=e.target.value;host.querySelector('#nw-order-list').innerHTML=listRows()}
+  if(e.target.id==='nw-stage')syncOrderFilters({stage:e.target.value==='all'?'':e.target.value});
+  if(e.target.dataset.orderFacet)syncOrderFilters({[e.target.dataset.orderFacet]:e.target.value});
+  if(e.target.id==='nw-order-area'&&form){form.area=e.target.value;form.lookup='';if(form.customerId&&form.area&&getCustomer(form.customerId)?.area!==form.area)form.customerId='';draw();}
   if(e.target.id==='nw-payment'){form.payment=e.target.value;const cheque=form.payment==='cheque';host.querySelector('#nw-cheque-field').hidden=!cheque;host.querySelector('#nw-cheque-date').required=cheque;}
  });
- return {render(nextRole){if(sessionRole!==nextRole){sessionRole=nextRole;mode='list';selected='';term='';form=null;info='';problem='';tab=nextRole==='country'?'commercial':nextRole==='supervisor'?'supervisor':'all'}draw();if(!state&&!loading){loading=true;void load().finally(()=>loading=false)}},
+ return {render(nextRole){if(sessionRole!==nextRole){sessionRole=nextRole;mode='list';selected='';term='';orderFacets={};form=null;info='';problem='';tab=nextRole==='country'?'commercial':nextRole==='supervisor'?'supervisor':'all'}draw();if(!state&&!loading){loading=true;void load().finally(()=>loading=false)}},
   openPriority(asRole){
    if(sessionRole!==asRole||busy)return;
    if(isRep(sessionRole)){edit();return;}
@@ -208,7 +220,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
    if(title){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'nearest'})}
    return true;
   },
-  resetScope(){sessionRole='';mode='list';selected='';term='';form=null;problem='';info='';++refreshToken;},prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()},masterChanged(){if(host.querySelector('#nw-order-list')&&mode==='list'&&!busy)draw();else if(mode==='form'&&host.querySelector('#nw-account-options'))host.querySelector('#nw-account-options').innerHTML=choices()}};
+  resetScope(){sessionRole='';mode='list';selected='';term='';orderFacets={};form=null;problem='';info='';++refreshToken;},prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()},masterChanged(){if(host.querySelector('#nw-order-list')&&mode==='list'&&!busy)draw();else if(mode==='form'&&host.querySelector('#nw-account-options'))host.querySelector('#nw-account-options').innerHTML=choices()}};
 }
 
 export function buildNexStock({data,host,read,stockCommand,financeCommand,orderCommand}){
