@@ -1,8 +1,8 @@
-import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=3';
+import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=4';
 import {mountMigrationReview} from './nex-migration-review.mjs?v=4';
 import {mountBackup} from './nex-backup.mjs?v=4';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=9';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=11';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=10';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=12';
 const live=isLive();
 import {mountLiveOperations} from './live-operations.mjs?v=6';
 import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=1';
@@ -14,17 +14,17 @@ import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=3';
 import {createAnalytics} from './analytics.mjs?v=nex6';
 import {createOrderDB} from './order-db.mjs?v=12';
 import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=20';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=21';
 
 import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
 
 import {mountNexCrm,getVisits} from './nex-crm.mjs?v=7';
 import {mountField} from './nex-field.mjs?v=2';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=4';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=5';
 import {mountPeople} from './nex-people.mjs?v=4';
 import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
 import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
-import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=3';
+import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=4';
 
 const $=id=>document.getElementById(id);
 const kpiRoller=createKpiRoller($("view"));
@@ -168,7 +168,7 @@ let movementPage=1,movementMonth=0,exporting=false;
 let orderDB, orderStudio, stockStudio, notificationCenter, orderState, postedKey='',baseCustomers=[],basePrices=[];
 const specialtyPages=new Set(['orders','accounts','visits','stock','finance','catalog','settings','plan','gifts','online','forecast','targets','people','users','import','backup','migration']);
 const inboxPages=new Set(['dashboard','orders','accounts','stock','visits']);
-const demoContext=()=>({role,rep:roleEntry()?.repId,person:roleEntry()?.person,customers:data.customers,reps:data.reps,supervisorName:data.roles.find(x=>x.id==='supervisor')?.person,gmName:data.roles.find(x=>x.id==='country')?.person,demoExamples:!live,live,cloud,products:data.products,orders:orderState||{orders:[]},profiles:data.roles,salesRows:data.rows,postedRows:orderRows(orderState||{orders:[]}),entities:currentEntities().filter(x=>x.type!=='pharmacy')});
+const demoContext=()=>({role,rep:roleEntry()?.repId,person:roleEntry()?.person,customers:data.customers,reps:data.reps,supervisorName:data.roles.find(x=>x.id==='supervisor')?.person,gmName:data.roles.find(x=>x.id==='country')?.person,demoExamples:!live,live,cloud,products:data.products,orders:orderState||{orders:[]},profiles:data.roles,salesRows:data.rows,postedRows:orderRows(orderState||{orders:[]}),territoryAreas:data.territoryAreas,entities:currentEntities().filter(x=>x.type!=='pharmacy')});
 function legacyEntities(){const ids=new Set(baseCustomers.map(x=>x.id));return [...baseCustomers,...approvedPharmacies().filter(x=>!ids.has(x.id))];}
 function currentEntities(){if(live)return data?.entities||data?.customers||[];return directoryRows(readFoundation(),legacyEntities());}
 function foundationContext(){return {...demoContext(),legacy:legacyEntities(),products:data.products,orders:orderState||{orders:[]},profiles:data.roles};}
