@@ -2,7 +2,7 @@ import {productionStages} from './live-orders.mjs?v=5';
 import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=6';
 import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows} from './order-model.mjs?v=8';
 import {isRep} from './team.mjs?v=2';
-import {areaOptions} from './nex-foundation.mjs?v=3';
+import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=4';
 import {catalogForProduct} from './brand.mjs?v=3';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=f=>new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3}).format(f/1000);
@@ -91,7 +91,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Choose a pharmacy, confirm payment terms and add products.</p></div>${button('cancel','Cancel')}</div>
    <label class="nw-field"><span>Pharmacy</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Search pharmacy name or area" value="${esc(form.lookup)}"></label>
    ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${esc(c.id)} · ${esc(c?.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
-   ${canAddPharmacy()&&addPharmacy?button('new-pharmacy',form.newPharmacy?'Close new pharmacy':'+ Add new pharmacy','ghost')+(form.newPharmacy?`<section class="nw-paper"><h3>Register pharmacy</h3><p>No visit required. The pharmacy is assigned to you immediately.</p><label class="nw-field"><span>Pharmacy name</span><input id="nw-new-name" maxlength="120" value="${esc(form.newName)}" dir="auto"></label><label class="nw-field"><span>Area</span><select id="nw-new-area"><option value="">Choose an area</option>${areaOptions.map(a=>`<option value="${esc(a.id)}" ${form.newArea===a.id?'selected':''}>${esc(a.id)}</option>`).join('')}</select></label>${button('register-pharmacy','Add pharmacy and continue','primary')}</section>`:''):''}
+   ${canAddPharmacy()&&addPharmacy?button('new-pharmacy',form.newPharmacy?'Close new pharmacy':'+ Add new pharmacy','ghost')+(form.newPharmacy?`<section class="nw-paper"><h3>Register pharmacy</h3><p>No visit required. The pharmacy is assigned to you immediately.</p><label class="nw-field"><span>Pharmacy name</span><input id="nw-new-name" maxlength="120" value="${esc(form.newName)}" dir="auto"></label><label class="nw-field"><span>Area</span><select id="nw-new-area"><option value="">Choose an area</option>${assignedAreaOptions(data,data.roles?.find(r=>r.id===sessionRole)?.repId).map(a=>`<option value="${esc(a.id)}" ${form.newArea===a.id?'selected':''}>${esc(a.name||a.id)}</option>`).join('')}</select></label>${button('register-pharmacy','Add pharmacy and continue','primary')}</section>`:''):''}
    <fieldset class="nw-tender"><legend>Payment terms</legend><div class="nw-tender-fields">
      <label class="nw-field"><span>Payment method</span><select id="nw-payment"><option value="cash" ${form.payment==='cash'?'selected':''}>Cash</option><option value="cheque" ${form.payment==='cheque'?'selected':''}>Cheque</option></select></label>
      <label class="nw-field" id="nw-cheque-field" ${form.payment==='cheque'?'':'hidden'}><span>Cheque date</span><input type="date" id="nw-cheque-date" value="${esc(form.chequeDate)}" ${form.payment==='cheque'?'required':''}></label>
