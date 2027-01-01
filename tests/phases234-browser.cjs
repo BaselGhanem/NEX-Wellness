@@ -39,7 +39,7 @@ const root=path.resolve(__dirname,'..');
   await nav('plan');await p.getByText('Test Plan Pharmacy',{exact:true}).waitFor();
   await nav('gifts');let f=p.locator('[data-gift-form]');await first(f,'visitId');await fill(f,{name:'Test Gift',qty:2,cost:'3.5'});await f.getByRole('button',{name:'Record gift'}).click();await status('Gift recorded.');
   await p.getByText(/Internal total:/).getByText('JOD 7.000',{exact:true}).waitFor();
-  await nav('forecast');f=p.locator('[data-sales-form=forecast]');await choose(f,'forecastArea',JSON.stringify(['Amman','Amman']));await choose(f,'customerId',pharmacy);await first(f,'productId');await fill(f,{qty:7});await f.getByRole('button',{name:'Save forecast'}).click();await status('Forecast saved.');
+  await nav('forecast');f=p.locator('[data-sales-form=forecast]');await choose(f,'forecastArea',JSON.stringify(['Amman','Amman']));await choose(f,'customerId',pharmacy);await first(f,'productId');await fill(f,{qty:7});await f.getByRole('button',{name:'Save draft'}).click();await status('Forecast draft saved.');
   await nav('people');f=p.locator('[data-people-form=leave]');await choose(f,'type','Annual');await f.getByRole('button',{name:'Submit leave request'}).click();await status('Leave request submitted.');
   assert.equal(await p.locator('#sidebar-nav [data-page=online]').count(),0);
   await role('supervisor');await nav('gifts');assert.equal(await p.getByText('Test Gift',{exact:true}).count(),0);

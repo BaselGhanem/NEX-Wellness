@@ -1,5 +1,5 @@
-import {makeHistoricalSalesPlan,commitHistoricalSales} from './nex-historical-sales.mjs?v=1';
-import {loadLiveDataset} from './nex-live-data.mjs?v=13';
+import {makeHistoricalSalesPlan,commitHistoricalSales} from './nex-historical-sales.mjs?v=2027010101';
+import {loadLiveDataset} from './nex-live-data.mjs?v=2027010101';
 // Immutable source evidence; a separate owner-approved adoption can add
 // reporting sales only, without creating operational orders, stock or finance.
 export const ARCHIVE='migrationReview';

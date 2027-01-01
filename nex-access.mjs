@@ -8,7 +8,7 @@ export const supervisorScreens=Object.freeze({
 });
 export const ownerPages=new Set(['import','migration','backup']);
 export const repRoles=new Set(['mr','rep2','rep3','rep4']);
-export const repEntityTypes=new Set(['pharmacy','doctor']);
+export const repEntityTypes=new Set(['pharmacy','doctor','clinic']);
 export const repEntityEditing=actor=>!!actor&&repRoles.has(actor.role)&&actor.entityEditEnabled!==false;
 export const canManageRepEntityEditing=actor=>actor?.role==='country'||(actor?.role==='supervisor'&&normalizedPermissions(actor.permissions).accounts==='edit');
 export const validMode=(screen,mode)=>Object.hasOwn(supervisorScreens,screen)&&['hidden','view',...(supervisorScreens[screen][1]==='edit'?['edit']:[])].includes(mode);
@@ -22,7 +22,7 @@ const readDomains={
  sales:[...analytics,'forecast','targets','plan'],targets:[...analytics,'targets','forecast','plan'],
  orders:[...analytics,'orders','online','forecast','targets','finance'],inventory:['orders','online','stock'],
  visits:['visits','plan','targets','gifts','follow'],gifts:['gifts','visits'],forecasts:['forecast'],
- leaves:['people'],payroll:['people'],leaveBalances:['people'],inventoryPrivate:['stock'],inventoryLedger:['stock'],onlineRefs:['online'],financeAccounts:['finance'],financeLedger:['finance'],financeDocuments:['finance'],financeDocumentFiles:['finance'],audit:[],
+ leaves:['people'],payroll:['people'],leaveBalances:['people'],inventoryPrivate:['stock'],inventoryLedger:['stock'],onlineRefs:['online'],pharmacyCollections:['finance'],pharmacyReceipts:['finance'],financeAccounts:['finance'],financeLedger:['finance'],financeDocuments:['finance'],financeDocumentFiles:['finance'],audit:[],
  notifications:[...analytics,'orders','online','accounts','stock','visits']
 };
 export function screenMode(actor,screen){
@@ -40,16 +40,16 @@ export function canReadCollection(actor,c){
  if(c==='migrationReview')return actor.email===OWNER;
  if(actor.role==='country')return true;
  if(actor.role==='supervisor')return !!readDomains[c]?.some(s=>canReadScreen(actor,s));
- if(repRoles.has(actor.role))return ['repSlots','products','entities','sales','targets','forecasts','visits','gifts','orders','leaves','payroll','leaveBalances','notifications'].includes(c);
+ if(repRoles.has(actor.role))return ['repSlots','products','entities','sales','targets','forecasts','visits','gifts','orders','leaves','payroll','leaveBalances','notifications','pharmacyCollections','pharmacyReceipts'].includes(c);
  return false;
 }
-const writes={repSlots:'accounts',products:'settings',entities:'accounts',targets:'targets',orders:'orders',onlineRefs:'online',visits:'visits',gifts:'gifts',leaves:'people',inventory:'stock',inventoryPrivate:'stock',inventoryLedger:'stock',financeAccounts:'finance',financeLedger:'finance',financeDocuments:'finance',financeDocumentFiles:'finance'};
+const writes={repSlots:'accounts',products:'settings',entities:'accounts',targets:'targets',orders:'orders',onlineRefs:'online',visits:'visits',gifts:'gifts',leaves:'people',inventory:'stock',inventoryPrivate:'stock',inventoryLedger:'stock',pharmacyCollections:'finance',pharmacyReceipts:'finance',financeAccounts:'finance',financeLedger:'finance',financeDocuments:'finance',financeDocumentFiles:'finance'};
 export function canWriteCollection(actor,c,record){
  if(!actor)return false;
  if(actor.role==='country')return c!=='migrationReview'||actor.email===OWNER;
  if(repRoles.has(actor.role)&&c==='repSlots')return false;
  if(repRoles.has(actor.role)&&c==='entities')return repEntityEditing(actor)&&repEntityTypes.has(record?.type)&&record.repId===(actor.repId||actor.rep);
- if(repRoles.has(actor.role)&&['inventory','inventoryPrivate','inventoryLedger','financeAccounts','financeLedger','financeDocuments','financeDocumentFiles'].includes(c))return false;
+ if(repRoles.has(actor.role)&&['inventory','inventoryPrivate','inventoryLedger','financeAccounts','financeLedger','financeDocuments','financeDocumentFiles','pharmacyCollections','pharmacyReceipts'].includes(c))return false;
  if(actor.role!=='supervisor')return true; // representative scope remains Firestore enforced
  if(c==='orders'&&record?.source)return canWriteScreen(actor,'online');
  if(c==='notifications')return canReadCollection(actor,c);

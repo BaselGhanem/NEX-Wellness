@@ -1,7 +1,7 @@
-import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=4';
+import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=2027010101';
 export const isLive=()=>new URLSearchParams(location.search).get('demo')!=='1'&&(new URLSearchParams(location.search).get('live')==='1'||!['localhost','127.0.0.1','::1'].includes(location.hostname));
 const roles=['mr','rep2','rep3','rep4','supervisor','country'];
-const scopedRep=new Set(['entities','sales','targets','forecasts','visits','gifts','orders']);
+const scopedRep=new Set(['entities','sales','targets','forecasts','visits','gifts','orders','pharmacyCollections','pharmacyReceipts']);
 const scopedHR=new Set(['leaves','payroll','leaveBalances']);
 let auth, db, sdk, user, profile, preview=null, monitor, authMonitor, startup, generation=0;
 const emailOf=u=>(u?.email||'').trim().toLowerCase();

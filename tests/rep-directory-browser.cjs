@@ -41,7 +41,7 @@ const server=createServer((req,res)=>{try{
   assert.equal(await p.locator('[data-live="rep-toggle"]').count(),0);
   assert.equal(await p.locator('#sidebar-nav [data-page=stock]').count(),0);
   assert.equal(await p.locator('#mobile-nav [data-page=stock]').count(),0);
-  const add=p.locator('form[data-live="entity"]');assert.deepEqual(await add.locator('[name=entityType] option').evaluateAll(xs=>xs.map(x=>x.value)),['','pharmacy','doctor']);
+  const add=p.locator('form[data-live="entity"]');assert.deepEqual(await add.locator('[name=entityType] option').evaluateAll(xs=>xs.map(x=>x.value)),['','pharmacy','doctor','clinic']);
   await add.locator('[name=entityType]').selectOption('doctor');await add.locator('[name=area]').selectOption('Amman / Amman');await add.locator('[name=name]').fill('New doctor fixture');
   assert.equal(await add.locator('[name=repId]').inputValue(),'NE-01');await add.getByRole('button',{name:'Add entity'}).click();
   await p.getByText('Saved to cloud',{exact:true}).waitFor();
@@ -89,7 +89,7 @@ const server=createServer((req,res)=>{try{
   await p.locator('[data-nxcrm-entry] [name=customerId]').selectOption('__other__');
   await p.locator('[name=siteName]').fill('Unregistered pharmacy visit fixture');
   await p.locator('[name=objective]').selectOption('Routine follow-up');
-  await p.locator('form[data-nxcrm-entry] [name=outcome]').selectOption('Completed');
+  assert.equal(await p.locator('form[data-nxcrm-entry] [name=outcome]').count(),0);
   await p.getByRole('button',{name:'Save visit'}).click();
   await p.locator('[data-nxcrm-list]').getByText('Unregistered pharmacy visit fixture',{exact:true}).waitFor();
   assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.visits)[0].repId),'NE-01');
@@ -107,7 +107,7 @@ const server=createServer((req,res)=>{try{
   assert(!(await f.locator('[name=customerId] option').allTextContents()).includes('Other territory pharmacy'));
   await f.locator('[name=customerId]').selectOption('a');
   await f.locator('[name=productId]').selectOption('sku');await f.locator('[name=qty]').fill('3');
-  await f.getByRole('button',{name:'Save forecast'}).click();await p.getByText('Forecast saved.',{exact:true}).waitFor();
+  await f.getByRole('button',{name:'Save draft'}).click();await p.getByText('Forecast draft saved.',{exact:true}).waitFor();
   assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.forecasts)[0].customerId),'a');
   const before=await p.evaluate(()=>JSON.stringify([fixtureData.db.sales,fixtureData.db.visits,fixtureData.db.orders,fixtureData.db.inventory]));
   await f.locator('[name=forecastArea]').selectOption(JSON.stringify(['Amman','Empty territory']));
@@ -116,10 +116,10 @@ const server=createServer((req,res)=>{try{
   await f.locator('[name=newPharmacyName]').fill('New forecast pharmacy fixture');
   await f.locator('[name=productId]').selectOption('sku');
   assert.equal(await f.evaluate(form=>form.checkValidity()),false);
-  await f.getByRole('button',{name:'Save forecast'}).click();
+  await f.getByRole('button',{name:'Save draft'}).click();
   assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.entities).some(x=>x.name==='New forecast pharmacy fixture')),false);
   await f.locator('[name=qty]').fill('8');
-  await f.getByRole('button',{name:'Save forecast'}).click();await p.getByText('Forecast saved.',{exact:true}).waitFor();
+  await f.getByRole('button',{name:'Save draft'}).click();await p.getByText('Forecast draft saved.',{exact:true}).waitFor();
   assert.equal(await p.evaluate(()=>Object.keys(fixtureData.db.forecasts).length),2);
   assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.entities).filter(x=>x.name==='New forecast pharmacy fixture'&&x.repId==='NE-01'&&x.area==='Empty territory').length),1);
   assert.equal(await p.evaluate(()=>JSON.stringify([fixtureData.db.sales,fixtureData.db.visits,fixtureData.db.orders,fixtureData.db.inventory])),before);
@@ -138,7 +138,7 @@ const server=createServer((req,res)=>{try{
   await f.locator('[name=forecastArea]').selectOption(JSON.stringify(['Amman','Amman']));
   assert(!(await f.locator('[name=customerId] option').evaluateAll(xs=>xs.map(x=>x.value))).includes('__new_pharmacy__'));
   await f.locator('[name=customerId]').selectOption('a');await f.locator('[name=productId]').selectOption('sku');await f.locator('[name=qty]').fill('4');
-  await f.getByRole('button',{name:'Save forecast'}).click();await p.getByText('Forecast saved.',{exact:true}).waitFor();
+  await f.getByRole('button',{name:'Save draft'}).click();await p.getByText('Forecast draft saved.',{exact:true}).waitFor();
   assert.equal(await p.evaluate(()=>Object.keys(fixtureData.db.forecasts).length),1);
   await p.close();
   p=await load('sup');await open(p,'accounts');

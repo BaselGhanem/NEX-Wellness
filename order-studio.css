@@ -94,3 +94,12 @@
  .nw-product img{width:36px}
  .nw-tender-fields{grid-template-columns:1fr;gap:2px}
 }
+
+/* Explicit trade quote calculation (not a posted invoice). */
+.nw-tax-summary{display:grid;gap:5px;min-width:0;font-size:.8rem;color:#685352}
+.nw-tax-summary>span:not(.eyebrow){display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.nw-tax-summary b{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.nw-tax-summary .eyebrow{margin-top:4px}
+.nw-tax-summary small{font-size:.7rem}
+.nw-row-value small{white-space:normal}
+@media(max-width:600px){.nw-form-foot{align-items:flex-start;flex-wrap:wrap}.nw-tax-summary{max-width:100%}}

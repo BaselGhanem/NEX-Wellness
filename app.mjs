@@ -1,31 +1,32 @@
-import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=4';
-import {mountMigrationReview} from './nex-migration-review.mjs?v=4';
-import {mountBackup} from './nex-backup.mjs?v=4';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=10';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=13';
+import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=2027010101';
+import {mountMigrationReview} from './nex-migration-review.mjs?v=2027010101';
+import {mountBackup} from './nex-backup.mjs?v=2027010101';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2027010101';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=2027010101';
 const live=isLive();
-import {mountLiveOperations} from './live-operations.mjs?v=7';
-import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=1';
-import {createKpiRoller} from './kpi-roll.mjs?v=1';
-import {startProductCarousel} from './product-carousel.mjs?v=1';
-import {createNotifications} from './notifications.mjs?v=6';
-import {generateDataset} from './data.mjs?v=nex10';
-import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=3';
-import {createAnalytics} from './analytics.mjs?v=nex7';
-import {createOrderDB} from './order-db.mjs?v=12';
-import {orderRows,orderVisible} from './order-model.mjs?v=8';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=22';
+import {mountLiveOperations} from './live-operations.mjs?v=2027010101';
+import {pharmacyReceiptKpi,pharmacyCollectionPanel} from './nex-pharmacy-collections.mjs?v=2027010101';
+import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=2027010101';
+import {createKpiRoller} from './kpi-roll.mjs?v=2027010101';
+import {startProductCarousel} from './product-carousel.mjs?v=2027010101';
+import {createNotifications} from './notifications.mjs?v=2027010101';
+import {generateDataset} from './data.mjs?v=2027010101';
+import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=2027010101';
+import {createAnalytics} from './analytics.mjs?v=2027010101';
+import {createOrderDB} from './order-db.mjs?v=2027010101';
+import {orderRows,orderVisible} from './order-model.mjs?v=2027010101';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=2027010101';
 
-import {teamRoles,defaultNames,isRep} from './team.mjs?v=3';
+import {teamRoles,defaultNames,isRep} from './team.mjs?v=2027010101';
 
-import {mountNexCrm,getVisits} from './nex-crm.mjs?v=8';
-import {installAutocomplete} from './nex-filters.mjs?v=1';
-import {mountField} from './nex-field.mjs?v=3';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=7';
-import {mountPeople} from './nex-people.mjs?v=4';
-import {mountReleaseNotes} from './nex-whats-new.mjs?v=1';
-import {approvedPharmacies} from './nex-pharmacies.mjs?v=1';
-import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=4';
+import {mountNexCrm,getVisits} from './nex-crm.mjs?v=2027010101';
+import {installAutocomplete} from './nex-filters.mjs?v=2027010101';
+import {mountField} from './nex-field.mjs?v=2027010101';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2027010101';
+import {mountPeople} from './nex-people.mjs?v=2027010101';
+import {mountReleaseNotes} from './nex-whats-new.mjs?v=2027010101';
+import {approvedPharmacies} from './nex-pharmacies.mjs?v=2027010101';
+import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=2027010101';
 
 const $=id=>document.getElementById(id);
 const kpiRoller=createKpiRoller($("view"));
@@ -87,7 +88,7 @@ const canOpenOrders=()=>isRep(role)||['supervisor','country'].includes(role);
 const canViewPage=id=>canOpenOrders()&&(live?canReadScreen(cloud.identity(),id):(!['users','import','backup','migration','finance'].includes(id)&&(id!=='online'||['supervisor','country'].includes(role))));
 const firstPage=()=>pages.find(([id])=>canViewPage(id))?.[0]||'no-access';
 const readOnlyView=()=>live&&(cloud.previewing()||!canWriteScreen(cloud.identity(),page));
-const mutators='form[data-live],form[data-live-op],form[data-people-form],form[data-online-form],form[data-nxcrm-entry],form[data-gift-form],form[data-sales-form],[data-gift-issue],form#nx-new-user,[data-ow="new"],[data-ow="edit"],[data-ow="save"],[data-ow="decide"],[data-nxcrm-toggle],[data-online-edit],[data-action="edit"],[data-action="toggle"],[data-action="delete"],[data-action="restore"],[data-bind],#nua-add';
+const mutators='form[data-live],form[data-live-op],form[data-people-form],form[data-online-form],form[data-nxcrm-entry],form[data-gift-form],form[data-sales-form],[data-gift-issue],[data-pharmacy-sync],form#nx-new-user,[data-ow="new"],[data-ow="edit"],[data-ow="save"],[data-ow="decide"],[data-nxcrm-toggle],[data-online-edit],[data-action="edit"],[data-action="toggle"],[data-action="delete"],[data-action="restore"],[data-bind],#nua-add';
 function enforceReadOnly(){
  if(!readOnlyView())return;
  // View-only supervision removes mutation controls; owner preview retains
@@ -182,8 +183,10 @@ function syncFoundationProfiles(){if(live)return;
  data.products.forEach((p,i)=>p.price=Object.hasOwn(f.prices,p.id)?f.prices[p.id]/1000:basePrices[i]);
 }
 function mergeApprovedPharmacies(){if(live)return false;
- const next=currentEntities().filter(x=>x.type==='pharmacy'&&data.reps.some(r=>r.id===x.repId)).map(x=>({...x,segment:x.segment||'B',governorate:x.governorate||x.area}));
- if(JSON.stringify(data.customers)===JSON.stringify(next))return false;
+ const directory=currentEntities(),changedDirectory=JSON.stringify(data.orderEntities||[])!==JSON.stringify(directory);
+ data.orderEntities=directory;
+ const next=data.orderEntities.filter(x=>x.type==='pharmacy'&&data.reps.some(r=>r.id===x.repId)).map(x=>({...x,segment:x.segment||'B',governorate:x.governorate||x.area}));
+ if(!changedDirectory&&JSON.stringify(data.customers)===JSON.stringify(next))return false;
  data.customers.splice(0,data.customers.length,...next);
  postedKey='';
  reloadSales(orderState||{orders:[]});
@@ -234,7 +237,7 @@ async function initOrderStudio(){
   }
  });
  orderDB=createOrderDB(data,async()=>{
-  try{const state=await orderDB.read();const before=postedKey;reloadSales(state);orderStudio.remote(state);updateNotifications(state);if(!$('shell').hidden&&page==='stock')stockStudio.render(state);if(!$('shell').hidden&&['online','targets'].includes(page)&&(!live||page!=='online'||!$('view').querySelector('#nx-online-root[data-nx-dirty=true]')))render();if(before!==postedKey&&page!=='orders'&&!specialtyPages.has(page)&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
+  try{const state=await orderDB.read();const before=postedKey,collectionsChanged=live&&JSON.stringify([state.pharmacyCollections,state.pharmacyReceipts])!==JSON.stringify([orderState?.pharmacyCollections,orderState?.pharmacyReceipts]);reloadSales(state);orderStudio.remote(state);updateNotifications(state);if(!$('shell').hidden&&page==='stock')stockStudio.render(state);if(!$('shell').hidden&&['online','targets'].includes(page)&&(!live||page!=='online'||!$('view').querySelector('#nx-online-root[data-nx-dirty=true]')))render();if((before!==postedKey||collectionsChanged&&['dashboard','customer'].includes(page))&&page!=='orders'&&!specialtyPages.has(page)&&!$('shell').hidden)refresh()}catch{/* keep last successfully loaded view */}
  },{...data,customers:baseCustomers,products:data.products.map((p,i)=>({...p,price:basePrices[i]}))});
  orderStudio=buildOrderStudio({
   data,host:$('view'),read:()=>orderDB.read(),
@@ -545,7 +548,8 @@ function dashboard(){
  if(dashboardTab==='charts')return tabs+chartCollection();
  if(dashboardTab==='analysis')return tabs+roleMetrics(true)+roleAnalysis()+additionalRanking();
  if(dashboardTab==='movements')return tabs+movementPanel('Sales movements');
- return tabs+renderExecutiveDashboard({result,products:data.products,filters,role,live,permitted:canViewPage,kpi,metrics:roleMetrics,trend,coverage:coverageChart,plan:planChart});
+ const actual=live&&orderState?.pharmacyReceipts!==undefined&&(!['supervisor','country'].includes(role)||canViewPage('finance'))?pharmacyReceiptKpi({receipts:orderState?.pharmacyReceipts,summaries:orderState?.pharmacyCollections,orders:orderState?.orders,customers:data.customers,reps:data.reps,filters,start:result.periodStart,end:result.periodEnd,actor:cloud.identity()}):null;
+ return tabs+(actual?'<div class="summary-grid">'+kpi('Actual pharmacy collections',actual.value,actual.subtitle)+'</div>':'')+renderExecutiveDashboard({result,products:data.products,filters,role,live,permitted:canViewPage,kpi,metrics:roleMetrics,trend,coverage:coverageChart,plan:planChart});
 }
 function actionCard(){
  const below=result.groups.team.filter(x=>x.target>0&&x.net<x.target).length;
@@ -752,7 +756,7 @@ function customer(){
  if(!selected)return panel('Customer directory','Select an approved pharmacy by name.',select,`<button type="button" class="button primary" data-page="accounts">${isRep(role)?'Add a pharmacy':'Review pharmacy requests'}</button>`);
  const owner=data.reps.find(r=>r.id===selected.repId),k=result.kpis;
  return panel(selected.name,`${selected.area} · ${selected.governorate} · ${selected.segment} · ${owner?.name||''}`,select+`<div class="profile-summary summary-grid">${kpi('Net sales',money(k.net),'Selected period')}${kpi('Prior sales',money(k.previous),signed(k.growth))}${kpi('Purchase lines',units(k.transactions),'Returns included')}</div>`)
- +`<div class="dash-grid">${panel('Purchase trend','Matched-period sales.',trend(result.trend))}${panel('Products purchased','Performance ranked by product.',`<div class="rankings">${(result.groups.item||[]).slice(0,8).map(g=>`<div class="rank-row"><div><strong>${E(g.label)}</strong></div><b>${E(money(g.net))}</b></div>`).join('')||'<p class="empty">No purchases for this period.</p>'}</div>`)}</div>`+movementPanel('Pharmacy transaction history');
+ +`<div class="dash-grid">${panel('Purchase trend','Matched-period sales.',trend(result.trend))}${panel('Products purchased','Performance ranked by product.',`<div class="rankings">${(result.groups.item||[]).slice(0,8).map(g=>`<div class="rank-row"><div><strong>${E(g.label)}</strong></div><b>${E(money(g.net))}</b></div>`).join('')||'<p class="empty">No purchases for this period.</p>'}</div>`)}</div>`+(live&&orderState&&(!['country','supervisor'].includes(role)||canViewPage('finance'))?pharmacyCollectionPanel({customer:selected,orders:orderState.orders,summaries:orderState.pharmacyCollections,receipts:orderState.pharmacyReceipts,actor:cloud.identity()}):'')+movementPanel('Pharmacy transaction history');
 }
 function floatingControls(){
  const chips=facets.filter(k=>filters[k]).map(k=>{
@@ -856,7 +860,7 @@ async function exportExcel(kind){
  const buttons=()=>Array.from(document.querySelectorAll('[data-export]'));
  for(const b of buttons()){b.disabled=true;b.textContent='Preparing Excel…'}
  try{
-  const {buildWorkbook}=await import('./xlsx.mjs?v=2');
+  const {buildWorkbook}=await import('./xlsx.mjs?v=2027010101');
   const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows`,columns,rows,total});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
   a.href=url;a.download=`nex-wellness-${kind}-${yr}${month?`-${String(month).padStart(2,'0')}`:''}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
@@ -865,14 +869,19 @@ async function exportExcel(kind){
  finally{exporting=false;for(const b of buttons()){b.disabled=false;b.innerHTML='<span aria-hidden="true">↧</span> Export Excel'}}
 }
 function installHint(){
- const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- $('install-instructions').textContent=ios?'In Safari, tap Share, then Add to Home Screen. If shown, turn on Open as Web App.':'Open the browser menu, then choose Install app or Add to Home Screen. On desktop Chrome, check the install icon in the address bar.';
- $('install-dialog').showModal();
+ const ua=navigator.userAgent;
+ const ios=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const android=/Android/i.test(ua);
+ const tips=ios?['Open this site in Safari. Tap Share, then Add to Home Screen, and Add. If offered, keep Open as Web App enabled.','افتح الموقع من Safari، اضغط مشاركة (Share)، ثم إضافة إلى الشاشة الرئيسية (Add to Home Screen)، وبعدها إضافة (Add).']:android?['Open this site in Chrome. Tap the three-dot menu ⋮, then Install app or Add to home screen, and confirm.','افتح الموقع من Chrome، اضغط على الثلاث نقاط ⋮، ثم تثبيت التطبيق (Install app) أو إضافة إلى الشاشة الرئيسية، وأكد التثبيت.']:['In Chrome or Edge, use the app install icon in the address bar or the browser menu, then choose Install app.','من Chrome أو Edge، اضغط أيقونة التثبيت بجانب عنوان الموقع أو من قائمة المتصفح، واختر Install app.'];
+ $('install-instructions').textContent=tips[0];$('install-instructions-ar').textContent=tips[1];
+ if(!$('install-dialog').open)$('install-dialog').showModal();
 }
 async function install(){
+ if(standalone())return;
+ if($('nx-more-dialog').open)$('nx-more-dialog').close();
  if(!prompt)return installHint();
  const event=prompt;prompt=null;
- try{await event.prompt();await event.userChoice}catch{installHint()}
+ try{await event.prompt();const choice=await event.userChoice;if(choice?.outcome==='dismissed')installVisibility()}catch{installHint()}
 }
 let tipAnchor=null,tipNode=null,tipLeaveTimer=0,tipOrigin='';
 function clearSalesTipLeave(){clearTimeout(tipLeaveTimer);tipLeaveTimer=0;}
@@ -958,7 +967,7 @@ document.addEventListener('click',e=>{
    syncProfilePicker();
    return;
  }
- if(b.id==='install-app'){void install();return}
+ if(d.appInstall!==undefined){void install();return}
  if(d.installClose!==undefined){$('install-dialog').close();return}
  if(d.close!==undefined){$('filter-dialog').close();return}
  if(d.filterReset!==undefined&&filterDraft){filterDraft=periodOnly(filterDraft);filterView();return}
@@ -1081,9 +1090,10 @@ $('select-profile').addEventListener('submit',e=>{
 $('nx-more-close').addEventListener('click',()=>$('nx-more-dialog').close());
 window.addEventListener('storage',e=>{if(live)return;if(e.key===null||e.key===foundationKey||e.key==='nex.pharmacy.onboarding.v1'){if(data&&!$('shell').hidden&&!selectable(role)){logOut();return}refreshPharmacyWorkspace();if(data&&['accounts','settings','orders'].includes(page)&&!$('shell').hidden)render()}});
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-function installVisibility(){$('install-app').hidden=standalone()}
+function installVisibility(){const installed=standalone();for(const button of document.querySelectorAll('[data-app-install]'))button.hidden=installed;}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;installVisibility()});
-window.addEventListener('appinstalled',()=>{prompt=null;$('install-app').hidden=true;$('live-status').textContent='App installed.'});
+window.addEventListener('appinstalled',()=>{prompt=null;for(const button of document.querySelectorAll('[data-app-install]'))button.hidden=true;$('live-status').textContent='App installed.'});
+matchMedia('(display-mode: standalone)').addEventListener?.('change',installVisibility);
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 const requested=new URLSearchParams(location.search).get('role');
 if(!live&&roleSeeds.some(x=>x[0]===requested))role=requested;

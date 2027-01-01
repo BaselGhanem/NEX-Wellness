@@ -33,13 +33,16 @@ test('visit entry, cross-role persistence, team filtering and mobile fit',async(
   await p.goto(base+'?role='+role);
   await p.getByRole('button',{name:'Log visit',exact:true}).click();
   const area=p.locator('[name=visitArea]');const areaValue=await p.evaluate(()=>{const c=window.fixtureCustomers?.[0];return c?JSON.stringify([c.governorate||'',c.area]):null});
-  await p.locator('[data-nxcrm-entry] [name=visitArea]').selectOption(areaValue||await area.locator('option').nth(1).getAttribute('value'));
+  const available=await area.locator('option').evaluateAll(xs=>xs.map(x=>x.value));
+  const areas=available.includes(areaValue)?[areaValue]:available.filter(Boolean);
+  for(const choice of areas){await area.selectOption(choice);if(await p.locator('[name=customerId] option[data-type=pharmacy]').count()>1)break;}
   await p.locator('[data-nxcrm-entry] [name=type]').selectOption('pharmacy');
   const choices=p.locator('[name=customerId] option');
   assert((await choices.count())>1);
   const chosen=await choices.nth(1).getAttribute('value');
   await p.locator('[name=customerId]').selectOption(chosen);
-  await p.locator('[data-nxcrm-entry] [name=outcome]').selectOption(outcome);
+  assert.equal(await p.locator('[data-nxcrm-entry] [name=outcome]').count(),0);
+  assert.equal(await p.locator('[data-nxcrm-entry] [name=objective]').getAttribute('required'),null);
   await p.locator('[name=objective]').selectOption('Routine follow-up');
   await p.locator('[name=notes]').fill(notes);
   await p.getByRole('button',{name:'Save visit',exact:true}).click();

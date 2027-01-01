@@ -1,4 +1,4 @@
-import {orderVisible,orderTotal,stageForRole} from './order-model.mjs?v=8';
+import {orderVisible,orderTotal,stageForRole,orderAccountRows,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010101';
 
 const price=new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3});
 const descriptions={
@@ -8,7 +8,7 @@ const descriptions={
 export function orderNotifications(state,data,role){
  const stage=stageForRole[role];
  if(!stage)return [];
- const pharmacies=new Map(data.customers.map(c=>[c.id,c.name]));
+ const pharmacies=new Map(orderAccountRows(data).map(c=>[c.id,c.name]));
  const rows=[];
  for(const order of state?.orders??[]){
   if(!orderVisible(role,order,data))continue;
@@ -30,8 +30,8 @@ export function orderNotifications(state,data,role){
   if(!words)continue;
   rows.push({
    id:order.id,key:order.id+':'+order.version,
-   title:words[0],description:words[1],pharmacy:pharmacies.get(order.customerId)||'Pharmacy',
-   amount:price.format(orderTotal(order)/1000),action,at:last?.at||order.updatedAt||''
+   title:words[0],description:words[1],pharmacy:pharmacies.get(order.customerId)||order.customerId||'Account',
+   amount:price.format(orderTotal(order)/1000),amountWithTax:price.format(tradeTaxTotals(orderTotal(order)).totalWithTaxFils/1000),action,at:last?.at||order.updatedAt||''
   });
  }
  return rows.sort((a,b)=>Number(b.action)-Number(a.action)||(a.action?a.at.localeCompare(b.at):b.at.localeCompare(a.at))||a.id.localeCompare(b.id));
@@ -68,7 +68,7 @@ export function createNotifications({data,dialog,trigger,badge,summary,list,mark
   const key=document.activeElement?.dataset.noticeKey;
   list.innerHTML=items.length?items.map(n=>`<li><button type="button" class="nx-notice-row" data-order-notice="${escape(n.id)}" data-notice-key="${escape(n.key)}" data-unread="${!read.has(n.key)}">
    <span class="nx-notice-copy"><strong>${escape(n.title)}</strong>
-    <span class="nx-notice-summary"><bdi lang="ar">${escape(n.pharmacy)}</bdi><span>${escape(n.id)}</span><span>${escape(n.amount)}</span></span>
+    <span class="nx-notice-summary"><bdi lang="ar">${escape(n.pharmacy)}</bdi><span>${escape(n.id)}</span><span>${escape(n.amount)}${n.amountWithTax?" excl. tax":""}</span>${n.amountWithTax?`<span>Incl. ${TRADE_TAX_RATE}%: ${escape(n.amountWithTax)}</span>`:""}</span>
     <span class="nx-notice-description">${escape(n.description)}</span>
     ${read.has(n.key)?'':'<span class="sr-only">Unread</span>'}
    </span><svg class="nx-notice-arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>`).join(''):

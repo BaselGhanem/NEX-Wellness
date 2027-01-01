@@ -1,5 +1,5 @@
 // Production order and warehouse transitions. No demo data or browser persistence.
-import {validateDraft,orderTotal} from './order-model.mjs?v=8';
+import {validateDraft,orderTotal,isTradeBuyer,orderAccountRows} from './order-model.mjs?v=2027010101';
 export const productionStages=[['draft','Draft','Sales Representative'],['supervisor','Commercial Supervisor review','Commercial Supervisor'],['commercial','GM review','GM'],['approved','Approved · reserved','GM'],['delivered','Delivered · awaiting invoice','GM'],['posted','Invoiced','Sales dashboard']];
 const bad=m=>{throw Error(m)};
 const int=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
@@ -41,7 +41,7 @@ export function liveTransition(old,cmd,who,data,at,id){
   if(online&&(!recipient||!reference))bad('Enter a buyer and unique source reference.');
   if(!Array.isArray(cmd.lines)||cmd.lines.length>5)bad('Live orders support a maximum of five distinct products.');
   const d=online?{...data,customers:[{id:'ONLINE',repId:'ONLINE'}]}:data;
-  const fields=validateDraft({...cmd,customerId:online?'ONLINE':cmd.customerId},d);
+  const fields=validateDraft({...cmd,customerId:online?'ONLINE':cmd.customerId},d,{online});
   if(!online&&fields.repId!==rep)bad('This customer is not assigned to you.');
   if(fields.lines.some(l=>!int(l.priceFils,1)))bad('Set actual commercial prices before taking orders.');
   if(cmd.priceFils&&fields.lines.some(l=>cmd.priceFils[l.productId]!==l.priceFils))bad('Trade prices changed. Reopen the current quote before saving.');
@@ -53,7 +53,7 @@ export function liveTransition(old,cmd,who,data,at,id){
  if(isRep&&old.repId!==rep)bad('This order is outside your territory.');
  let status=old.status,action='',extra={},reason=clean(cmd.reason,240);
  switch(type){
- case 'submit':if(!isRep||status!=='draft')bad('Only the assigned representative can submit.');status='supervisor';break;
+ case 'submit':if(!isRep||status!=='draft')bad('Only the assigned representative can submit.');{const c=orderAccountRows(data).find(x=>x.id===old.customerId);if(!isTradeBuyer(c)||c.repId!==rep)bad('This pharmacy or clinic is no longer assigned to you.');}status='supervisor';break;
  case 'approve':if(supervisor&&status==='supervisor')status='commercial';else if(gm&&status==='commercial')status='approved';else bad('This approval is not permitted.');break;
  case 'return':if(!reason)bad('Enter a return reason.');if(supervisor&&status==='supervisor')status='draft';else if(gm&&status==='commercial'&&!old.source)status='supervisor';else bad('Cannot return this order.');break;
  case 'reject':if(!reason||!(supervisor&&status==='supervisor'||gm&&['commercial','approved'].includes(status)))bad('Only a reviewer can reject with a reason.');status='rejected';break;
