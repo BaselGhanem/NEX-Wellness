@@ -69,9 +69,9 @@ const server=createServer((req,res)=>{try{
   await add.getByRole('button',{name:'+ Add weekday / time'}).click();
   await add.locator('[name=visitAvailDay_0]').selectOption('1');await add.locator('[name=visitAvailFrom_0]').fill('10:00');await add.locator('[name=visitAvailTo_0]').fill('12:00');
   await add.getByRole('button',{name:'Add entity'}).click();
-  await p.getByText('Doctor with hours · doctor',{exact:true}).waitFor();
+  await p.locator('.nx-client-title strong').and(p.getByText('Doctor with hours',{exact:true})).waitFor();
   assert.deepEqual(await p.evaluate(()=>Object.values(fixtureData.db.entities).find(x=>x.name==='Doctor with hours').visitAvailability),[{weekday:1,from:'10:00',to:'12:00'}]);
-  const doc=p.locator('article.nf-entry').filter({has:p.getByText('Arabic doctor · doctor',{exact:true})});
+  const doc=p.locator('article.nf-entry').filter({has:p.locator('.nx-client-title strong').and(p.getByText('Arabic doctor',{exact:true}))});
   await doc.getByText('Edit client details',{exact:true}).click();
   await doc.getByRole('button',{name:'+ Add weekday / time'}).click();
   await doc.locator('[name=visitAvailDay_0]').selectOption('1');await doc.locator('[name=visitAvailFrom_0]').fill('13:00');await doc.locator('[name=visitAvailTo_0]').fill('16:00');
@@ -80,7 +80,7 @@ const server=createServer((req,res)=>{try{
   assert.deepEqual(await p.evaluate(()=>fixtureData.db.entities.c2.visitAvailability),[{weekday:1,from:'13:00',to:'16:00'}]);
   p.once('dialog',d=>d.accept());await doc.getByRole('button',{name:'Remove doctor'}).click();
   await p.getByText('Client removed from active directory.',{exact:true}).waitFor();
-  assert.equal(await p.getByText('Arabic doctor · doctor',{exact:true}).count(),0);
+  assert.equal(await p.locator('.nx-client-title strong').and(p.getByText('Arabic doctor',{exact:true})).count(),0);
   assert.equal(await p.evaluate(()=>fixtureData.db.entities.c2.active),false);
   assert.equal(await p.evaluate(()=>fixtureData.db.entities.c2.archivedByUid),'rep');
   await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page=visits]').click());await p.getByRole('button',{name:'Log visit'}).click();
