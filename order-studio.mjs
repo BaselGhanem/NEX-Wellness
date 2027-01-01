@@ -1,29 +1,34 @@
-import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010102';
-import {productionStages} from './live-orders.mjs?v=2027010102';
-import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2027010102';
-import {stages,label,person,orderTotal,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows,tradeBuyerLabel,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010102';
-import {isRep} from './team.mjs?v=2027010102';
-import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=2027010102';
-import {catalogForProduct} from './brand.mjs?v=2027010102';
+import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010201';
+import {ammanDate,productionStages} from './live-orders.mjs?v=2027010201';
+import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2027010201';
+import {stages,label,person,orderTotal,orderAccountRows,isTradeBuyer,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows,tradeBuyerLabel,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010201';
+import {isRep} from './team.mjs?v=2027010201';
+import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=2027010201';
+import {catalogForProduct} from './brand.mjs?v=2027010201';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=f=>new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3}).format(f/1000);
 const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f]/g,'').replace(/[أإآ]/g,'ا').trim();
 const dateTime=ts=>{const d=new Date(ts);return Number.isFinite(+d)?new Intl.DateTimeFormat('en-JO',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Amman'}).format(d):'Date unavailable';};
 const ar=v=>'<bdi lang="ar">'+esc(v)+'</bdi>';
 const button=(name,text,cls='ghost',value='')=>'<button type="button" class="button '+cls+'" data-ow="'+name+'" data-value="'+esc(value)+'">'+esc(text)+'</button>';
-export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()=>false,addPharmacy}){
+export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()=>false,addPharmacy,actor=()=>null,canManageOrders=()=>false}){
  const getCustomer=id=>(data.entities||data.orderEntities||[]).find(c=>c.id===id)||data.customers.find(c=>c.id===id);
  // Live snapshots can replace the master arrays after this studio is mounted.
  const getProduct=id=>data.products.find(p=>p.id===id), repName=id=>data.reps.find(r=>r.id===id)?.name||id;
  let state=null, sessionRole='mr', tab='all', orderFacets={}, selected='', mode='list', term='', problem='', info='', busy=false, form=null, loading=false, refreshToken=0, displayedVersion=null;
  const stageList=()=>state?.live?productionStages:stages;
- const visible=()=>state?.orders.filter(o=>orderVisible(sessionRole,o,data))||[];
+ const manager=()=>!!state?.live&&['supervisor','country'].includes(sessionRole)&&canManageOrders();
+ const canCreate=()=>isRep(sessionRole)||manager();
+ const ownDraft=o=>o?.status==='draft'&&(isRep(sessionRole)||manager()&&o.createdBy===actor()?.uid);
+ const buyersFor=()=>manager()?orderAccountRows(data).filter(c=>isTradeBuyer(c)&&(!form?.repId||c.repId===form.repId)):availableBuyers(sessionRole,data);
+ const today=()=>ammanDate(new Date().toISOString());
+ const visible=()=>state?.orders.filter(o=>orderVisible(sessionRole,o,data)||manager()&&!o.source&&o.status==='draft'&&o.createdBy===actor()?.uid)||[];
  const current=()=>visible().find(o=>o.id===selected);
  const orderQuote=o=>tradeTaxTotals(orderTotal(o));
  const pill=status=>'<span class="nw-state nw-'+esc(status)+'">'+esc(label(status))+'</span>';
  function openOrder(id,rerender=true){selected=id;mode='detail';problem='';info='';if(rerender)draw()}
  function edit(order){
-  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',lookup:'',buyerKind:'',area:order?getCustomer(order.customerId)?.area||'':'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),newPharmacy:false,newName:'',newArea:'',newType:'pharmacy',payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
+  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',repId:order?.repId||'',orderDate:order?.orderDate||today(),backdateReason:order?.backdateReason||'',lookup:'',buyerKind:'',area:order?getCustomer(order.customerId)?.area||'':'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),newPharmacy:false,newName:'',newArea:'',newType:'pharmacy',payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
   mode='form';problem='';info='';draw();
   host.querySelector('#nw-customer-search')?.focus();
  }
@@ -40,7 +45,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  const contextTitle={mr:'My orders',supervisor:'Team orders',country:'GM approval inbox'};
  const stageCaption={mr:'Only pharmacies and clinics assigned to you.',supervisor:'Submitted orders from the four NEX representatives.',country:'Review pricing, payment terms and stock before approving.'};
  const orderFields=()=>({stage:o=>o.status,...(!isRep(sessionRole)?{rep:o=>o.repId||getCustomer(o.customerId)?.repId}:{}),area:o=>getCustomer(o.customerId)?.area,customer:o=>o.customerId});
- function searchOrders(){const k=normalize(term);return visible().filter(o=>!k||normalize(o.id+' '+getCustomer(o.customerId)?.name+' '+getCustomer(o.customerId)?.area).includes(k));}
+ function searchOrders(){const k=normalize(term);return visible().filter(o=>!k||normalize(o.id+' '+getCustomer(o.customerId)?.name+' '+getCustomer(o.customerId)?.area+' '+(o.orderDate||'')+' '+(o.postedDate||'')).includes(k));}
  function selectedOrderFilters(){return {...orderFacets,stage:tab==='all'?'':tab};}
  function orderOptions(){return facetOptions(visible(),orderFields(),selectedOrderFilters(),{stage:o=>label(o.status),rep:o=>repName(o.repId||getCustomer(o.customerId)?.repId),customer:o=>getCustomer(o.customerId)?.name||o.customerId});}
  function syncOrderFilters(patch={}){
@@ -52,12 +57,12 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   const matches=facetRows(searchOrders(),orderFields(),selectedOrderFilters());
   return matches.length?matches.map(o=>{
    const c=getCustomer(o.customerId);
-   return `<button class="nw-order-row" type="button" data-ow="open" data-value="${esc(o.id)}"><span class="nw-row-id">${esc(o.id)}<small>${esc(c?.area)}</small></span><span class="nw-row-account">${ar(c?.name||o.customerId)}<small>${esc(c?.id||o.customerId)} · ${esc(repName(c?.repId||o.repId))}</small></span>${pill(o.status)}<strong class="nw-row-value">${money(orderTotal(o))}<small>Before tax</small><small>Incl. ${TRADE_TAX_RATE}%: ${money(orderQuote(o).totalWithTaxFils)}</small></strong><span aria-hidden="true" class="nw-row-arrow">↗</span></button>`;
+   return `<button class="nw-order-row" type="button" data-ow="open" data-value="${esc(o.id)}"><span class="nw-row-id">${esc(o.id)}<small>${esc(c?.area)}${o.orderDate?' · '+esc(o.orderDate):''}</small></span><span class="nw-row-account">${ar(c?.name||o.customerId)}<small>${esc(c?.id||o.customerId)} · ${esc(repName(c?.repId||o.repId))}</small></span>${pill(o.status)}<strong class="nw-row-value">${money(orderTotal(o))}<small>Before tax</small><small>Incl. ${TRADE_TAX_RATE}%: ${money(orderQuote(o).totalWithTaxFils)}</small></strong><span aria-hidden="true" class="nw-row-arrow">↗</span></button>`;
   }).join(''):'<div class="nw-empty"><strong>No orders here yet.</strong><p>Try another stage or clear your search.</p></div>';
  }
  function list(){
   const options=orderOptions(),buckets=[['all','All orders'],...(options.stage||[]).map(x=>[x.id,x.name])];if(tab!=='all'&&!buckets.some(([id])=>id===tab))buckets.push([tab,label(tab)]);
-  return `<section class="nw-paper"><div class="nw-section-head"><div><h2>${contextTitle[isRep(sessionRole)?'mr':sessionRole]}</h2><p>${stageCaption[isRep(sessionRole)?'mr':sessionRole]}</p></div>${isRep(sessionRole)?button('new','+ New order','primary'):''}</div>
+  return `<section class="nw-paper"><div class="nw-section-head"><div><h2>${contextTitle[isRep(sessionRole)?'mr':sessionRole]}</h2><p>${stageCaption[isRep(sessionRole)?'mr':sessionRole]}</p></div>${canCreate()?button('new','+ New order','primary'):''}</div>
   <div class="nw-inbox-controls"><label><span>Search orders</span><input id="nw-search" type="search" placeholder="Search account, area or order ID" value="${esc(term)}"></label><label><span>Stage</span><select id="nw-stage">${buckets.map(([id,name])=>`<option value="${id}" ${id===tab?'selected':''}>${esc(name)} (${visible().filter(o=>id==='all'||o.status===id).length})</option>`).join('')}</select></label>${Object.entries(options).filter(([k])=>k!=='stage').map(([k,rows])=>`<label><span>${k==='rep'?'Representative':k==='area'?'Area':'Account'}</span><select data-order-facet="${k}"><option value="">All</option>${rows.map(a=>`<option value="${esc(a.id)}" ${orderFacets[k]===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select></label>`).join('')}</div>
   <div id="nw-order-list">${listRows()}</div></section>`;
  }
@@ -68,17 +73,18 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  function detail(o){
   const c=getCustomer(o.customerId), active=stageForRole[sessionRole]===o.status, approval=['supervisor','commercial'].includes(o.status);
   const legal=['draft','supervisor','commercial'].includes(o.status);
-  const roleHint=!active&&legal?`<p>Next action belongs to <strong>${esc(person(o.status))}</strong>.</p>`:'';
+  const roleHint=!active&&!ownDraft(o)&&legal?`<p>Next action belongs to <strong>${esc(person(o.status))}</strong>.</p>`:'';
   const actions=active&&approval?`<label for="nw-reason">Decision note</label><textarea id="nw-reason" rows="2" maxlength="240" placeholder="Required for send back or reject"></textarea><div class="nw-actions">${button('decide',o.status==='commercial'?(state?.live?'Approve and reserve stock':'Approve and post to sales'):'Approve and send to GM','primary','approve')}${button('decide','Send back one stage','ghost','return')}${approval?button('decide','Reject order','ghost','reject'):''}</div>`:'';
   return `<section class="nw-paper nw-detail"><div class="nw-detail-top">${button('back','← Order inbox')} ${pill(o.status)}</div>
     <div class="nw-detail-title"><div><span class="eyebrow">${esc(o.id)} / TRADE ORDER</span><h2>${ar(c?.name||o.customerId)}</h2><p>${esc(c?.id||o.customerId)} · ${esc(tradeBuyerLabel(c))} · ${esc(c?.area)}, ${esc(c?.governorate)} · ${esc(repName(c?.repId||o.repId))}</p></div><div><div class="nw-tax-summary" aria-label="Order tax calculation"><span>Before tax: <b>${money(orderTotal(o))}</b></span><span>Tax (${TRADE_TAX_RATE}%): <b>${money(orderQuote(o).taxFils)}</b></span><span class="eyebrow">TOTAL INCL. TAX</span><strong>${money(orderQuote(o).totalWithTaxFils)}</strong><small>Calculated quote only</small></div></div></div>${timeline(o)}
     <div class="nw-payment-summary"><span><b>Payment:</b> ${o.payment==='cheque'?'Cheque':'Cash'}</span>${o.payment==='cheque'?`<span><b>Cheque date:</b> <time datetime="${esc(o.chequeDate)}">${esc(o.chequeDate)}</time></span>`:''}<span><b>Bonus units:</b> ${o.lines.reduce((sum,l)=>sum+(l.bonus||0),0)}</span></div>
+    ${state?.live&&o.orderDate?`<div class="nw-payment-summary"><span><b>Order date:</b> ${esc(o.orderDate)}</span>${o.backdateReason?`<span><b>Earlier date reason:</b> ${esc(o.backdateReason)}</span>`:''}<span><b>Entered:</b> ${esc(dateTime(o.history[0]?.at))}</span></div>`:''}
     ${o.note?`<p class="nw-order-note">${esc(o.note)}</p>`:''}
     <div class="nw-line-scroll"><table><thead><tr><th>Product</th><th>Paid units</th><th>Bonus units</th><th>Trade price excl. tax</th><th>Line total excl. tax</th></tr></thead><tbody>${o.lines.map(l=>`<tr><td>${esc(getProduct(l.productId)?.name||l.productId)}</td><td>${l.qty}</td><td>${l.bonus||0}</td><td>${money(l.priceFils)}</td><td>${money(l.qty*l.priceFils)}</td></tr>`).join('')}</tbody></table></div>
     <div class="nw-decision"><h3>${o.status==='posted'?'Recorded in sales':o.status==='rejected'?'Order closed':'Next action'}</h3>
-    ${roleHint}${active&&o.status==='draft'?'<div class="nw-actions">'+button('decide','Submit to Commercial Supervisor','primary','submit')+button('edit','Edit draft')+'</div>':''}${actions}
+    ${roleHint}${ownDraft(o)?'<div class="nw-actions">'+button('decide','Submit to Commercial Supervisor','primary','submit')+button('edit','Edit draft')+'</div>':''}${actions}
     ${state?.live&&sessionRole==='country'&&o.status==='approved'?'<div class="nw-actions">'+button('decide','Confirm delivery','primary','deliver')+'<input id="nw-reason" aria-label="Cancellation reason" placeholder="Cancellation reason">'+button('decide','Cancel reservation','ghost','reject')+'</div>':''}
-    ${state?.live&&sessionRole==='country'&&o.status==='delivered'?'<label for="nw-invoice">Issued invoice reference</label><input id="nw-invoice" maxlength="80">'+button('decide','Record issued invoice','primary','post'):''}
+    ${state?.live&&sessionRole==='country'&&o.status==='delivered'?'<div class="nw-tender-fields"><label for="nw-invoice">Issued invoice reference<input id="nw-invoice" maxlength="80"></label><label for="nw-invoice-date">Actual invoice date<input type="date" id="nw-invoice-date" value="'+today()+'" max="'+today()+'" min="'+esc(o.orderDate||'2000-01-01')+'"></label></div><p class="nw-entry-note">Use the date on the issued invoice. Sales are recorded on this date, not the order-entry date. Do not re-enter invoices already included in the historical sales import.</p><label for="nw-reason">Reason (required for a previous invoice date)</label><textarea id="nw-reason" rows="2" maxlength="240"></textarea>'+button('decide','Record issued invoice','primary','post'):''}
     ${o.status==='posted'?'<p>These lines are included exactly once in the sales dashboard on '+esc(o.postedDate)+'.</p>'+((isRep(sessionRole)||['supervisor','country'].includes(sessionRole))?button('sales','View this order in sales','primary'):''):''}
     ${o.status==='rejected'?'<p>No sales movement was recorded.</p>':''}
     ${state?.live&&['approved','delivered','posted'].includes(o.status)?button('print','Print internal summary','ghost'):''}</div>
@@ -86,7 +92,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  }
  function choices(){
   const key=normalize(form.lookup);
-  const allowed=availableBuyers(sessionRole,data).filter(c=>(!form.area||c.area===form.area)&&(!form.buyerKind||(form.buyerKind==='pharmacy')===((c.type||'pharmacy')==='pharmacy')));
+  const allowed=buyersFor().filter(c=>(!form.area||c.area===form.area)&&(!form.buyerKind||(form.buyerKind==='pharmacy')===((c.type||'pharmacy')==='pharmacy')));
   let options=key?allowed.filter(c=>normalize(c.name+' '+c.area+' '+c.governorate).includes(key)):allowed.slice(0,6);
   return options.length?options.slice(0,8).map(c=>`<button type="button" class="nw-account-choice" data-ow="choose" data-value="${esc(c.id)}"><strong>${ar(c.name)}</strong><small>${esc(c.id)} · ${esc(tradeBuyerLabel(c))} · ${esc(c?.area)}</small></button>`).join(''):'<p>No matching pharmacies or clinics. Search your assigned accounts or add a new account if enabled.</p>';
  }
@@ -97,16 +103,18 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  }
  function updateTotals(){const q=totals();host.querySelector('#nw-total').textContent=money(q.subtotalFils);host.querySelector('#nw-tax').textContent=money(q.taxFils);host.querySelector('#nw-total-tax').textContent=money(q.totalWithTaxFils);}
  function formView(){
-  const c=availableBuyers(sessionRole,data).find(x=>x.id===form.customerId);if(form.customerId&&!c)form.customerId='';
-  const buyers=availableBuyers(sessionRole,data),areaBuyers=buyers.filter(x=>!form.buyerKind||(form.buyerKind==='pharmacy')===((x.type||'pharmacy')==='pharmacy')),typeBuyers=buyers.filter(x=>!form.area||x.area===form.area);
+  const c=buyersFor().find(x=>x.id===form.customerId);if(form.customerId&&!c)form.customerId='';
+  const buyers=buyersFor(),areaBuyers=buyers.filter(x=>!form.buyerKind||(form.buyerKind==='pharmacy')===((x.type||'pharmacy')==='pharmacy')),typeBuyers=buyers.filter(x=>!form.area||x.area===form.area);
   const privateStock=state?.live&&isRep(sessionRole);
   const inventory=privateStock?new Map():new Map(stockRows(state,data,{excludeId:form.id}).map(x=>[x.id,x.available]));
   return `<section class="nw-paper nw-edit"><div class="nw-section-head"><div><h2>${form.id?'Edit draft':'Build a trade order'}</h2><p>Choose a pharmacy or clinic, confirm payment terms and add products.</p></div>${button('cancel','Cancel')}</div>
-   <div class="nx-order-buyer-fields"><label class="nw-field"><span>Area (optional filter)</span><select id="nw-order-area"><option value="">All assigned areas</option>${[...new Set([...areaBuyers.map(x=>x.area),form.area].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar')).map(a=>`<option value="${esc(a)}" ${form.area===a?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
+   ${manager()?`<label class="nw-field"><span>Enter order for representative</span><select id="nw-order-rep" ${form.id?'disabled':''}><option value="">All representatives</option>${data.reps.filter(r=>orderAccountRows(data).some(c=>isTradeBuyer(c)&&c.repId===r.id)).map(r=>`<option value="${esc(r.id)}" ${form.repId===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>`:''}
+    ${state?.live?`<fieldset class="nw-tender"><legend>Order date</legend><div class="nw-tender-fields"><label class="nw-field"><span>Actual order date</span><input type="date" id="nw-order-date" required min="2000-01-01" max="${today()}" value="${esc(form.orderDate)}"></label><label class="nw-field"><span>Reason (required for previous date)</span><input id="nw-backdate-reason" maxlength="240" value="${esc(form.backdateReason)}" placeholder="Late entry / actual document reference"></label></div><p class="nw-entry-note">Keep the actual order date. The audit trail records when this entry was made. Sales only appear after GM records the issued invoice.</p></fieldset>`:''}
+    <div class="nx-order-buyer-fields"><label class="nw-field"><span>Area (optional filter)</span><select id="nw-order-area"><option value="">All assigned areas</option>${[...new Set([...areaBuyers.map(x=>x.area),form.area].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar')).map(a=>`<option value="${esc(a)}" ${form.area===a?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
    <label class="nw-field"><span>Account type (optional filter)</span><select id="nw-buyer-kind"><option value="">All pharmacies and clinics</option>${(form.buyerKind==='pharmacy'||typeBuyers.some(x=>(x.type||'pharmacy')==='pharmacy'))?'<option value="pharmacy" '+(form.buyerKind==='pharmacy'?'selected':'')+'>Pharmacy</option>':''}${(form.buyerKind==='clinic'||typeBuyers.some(x=>(x.type||'pharmacy')!=='pharmacy'))?'<option value="clinic" '+(form.buyerKind==='clinic'?'selected':'')+'>Clinic / Doctor / Medical center</option>':''}</select></label>
    <label class="nw-field"><span>Pharmacy or clinic</span><input type="search" id="nw-customer-search" autocomplete="off" placeholder="Search pharmacy or clinic name" value="${esc(form.lookup)}"></label></div>
    ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${esc(c.id)} · ${esc(tradeBuyerLabel(c))} · ${esc(c?.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
-   ${canAddPharmacy()&&addPharmacy?'<div class="nx-order-add-actions">'+button('new-pharmacy',form.newPharmacy&&form.newType==='pharmacy'?'Close new pharmacy':'+ Add new pharmacy','ghost')+button('new-clinic',form.newPharmacy&&form.newType==='clinic'?'Close new clinic':'+ Add new clinic','ghost')+'</div>'+(form.newPharmacy?`<section class="nw-paper"><h3>Register ${form.newType==='clinic'?'clinic':'pharmacy'}</h3><p>No visit required. The account is assigned to you immediately.</p><label class="nw-field"><span>${form.newType==='clinic'?'Clinic':'Pharmacy'} name</span><input id="nw-new-name" maxlength="120" value="${esc(form.newName)}" dir="auto"></label><label class="nw-field"><span>Area</span><select id="nw-new-area"><option value="">Choose an area</option>${assignedAreaOptions(data,data.roles?.find(r=>r.id===sessionRole)?.repId).map(a=>`<option value="${esc(a.id)}" ${form.newArea===a.id?'selected':''}>${esc(a.name||a.id)}</option>`).join('')}</select></label>${button('register-pharmacy',form.newType==='clinic'?'Add clinic and continue':'Add pharmacy and continue','primary')}</section>`:''):''}
+   ${isRep(sessionRole)&&canAddPharmacy()&&addPharmacy?'<div class="nx-order-add-actions">'+button('new-pharmacy',form.newPharmacy&&form.newType==='pharmacy'?'Close new pharmacy':'+ Add new pharmacy','ghost')+button('new-clinic',form.newPharmacy&&form.newType==='clinic'?'Close new clinic':'+ Add new clinic','ghost')+'</div>'+(form.newPharmacy?`<section class="nw-paper"><h3>Register ${form.newType==='clinic'?'clinic':'pharmacy'}</h3><p>No visit required. The account is assigned to you immediately.</p><label class="nw-field"><span>${form.newType==='clinic'?'Clinic':'Pharmacy'} name</span><input id="nw-new-name" maxlength="120" value="${esc(form.newName)}" dir="auto"></label><label class="nw-field"><span>Area</span><select id="nw-new-area"><option value="">Choose an area</option>${assignedAreaOptions(data,data.roles?.find(r=>r.id===sessionRole)?.repId).map(a=>`<option value="${esc(a.id)}" ${form.newArea===a.id?'selected':''}>${esc(a.name||a.id)}</option>`).join('')}</select></label>${button('register-pharmacy',form.newType==='clinic'?'Add clinic and continue':'Add pharmacy and continue','primary')}</section>`:''):''}
    <fieldset class="nw-tender"><legend>Payment terms</legend><div class="nw-tender-fields">
      <label class="nw-field"><span>Payment method</span><select id="nw-payment"><option value="cash" ${form.payment==='cash'?'selected':''}>Cash</option><option value="cheque" ${form.payment==='cheque'?'selected':''}>Cheque</option></select></label>
      <label class="nw-field" id="nw-cheque-field" ${form.payment==='cheque'?'':'hidden'}><span>Cheque date</span><input type="date" id="nw-cheque-date" value="${esc(form.chequeDate)}" ${form.payment==='cheque'?'required':''}></label>
@@ -161,9 +169,9 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
      if(changed){form.priceFils=Object.fromEntries(data.products.map(p=>[p.id,Math.round(p.price*1000)]));problem='Trade prices changed while this draft was open. Review the updated amounts, then save again.';draw();return;}
     }
     cmd={...form,type:form.id?'edit':'create',lines};
-   }else{if(!o||o.version!==displayedVersion){problem='The order changed while you were reviewing it. Reopen and review the latest state.';draw();return;}cmd={type:b.dataset.value,id:o.id,version:displayedVersion,reason:host.querySelector('#nw-reason')?.value||'',invoiceRef:host.querySelector('#nw-invoice')?.value||''};}
+   }else{if(!o||o.version!==displayedVersion){problem='The order changed while you were reviewing it. Reopen and review the latest state.';draw();return;}cmd={type:b.dataset.value,id:o.id,version:displayedVersion,reason:host.querySelector('#nw-reason')?.value||'',invoiceRef:host.querySelector('#nw-invoice')?.value||'',invoiceDate:host.querySelector('#nw-invoice-date')?.value||''};}
    const result=await save(cmd);
-   ++refreshToken; state=result.state;openOrder(result.order.id,false);
+   ++refreshToken; state=result.state;if(manager()&&result.order.status==='draft')tab='all';openOrder(result.order.id,false);
    info=result.order.status==='posted'?'Order posted. Sales and movement totals are updated.':result.order.history.at(-1).action+' · '+label(result.order.status);
    if(host.querySelector('.nw-studio'))draw();
   }catch(error){
@@ -175,11 +183,11 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   const b=e.target.closest('button[data-ow]');if(!b||busy)return;
   const action=b.dataset.ow,v=b.dataset.value;
   if(action==='retry'){problem='';draw();void load();return}
-  if(action==='new'&&isRep(sessionRole)){edit();return}
+  if(action==='new'&&canCreate()){edit();return}
   if(action==='open'&&visible().some(o=>o.id===v)){openOrder(v);return}
   if(action==='back'||action==='cancel'){mode=action==='cancel'&&form?.id?'detail':'list';problem='';info='';draw();return}
-  if(action==='edit'&&isRep(sessionRole)&&current()?.status==='draft'){edit(current());return}
-  if(action==='choose'&&availableBuyers(sessionRole,data).some(c=>c.id===v&&(!form.area||c.area===form.area))){form.customerId=v;form.lookup='';draw();host.querySelector('.nw-chosen')?.scrollIntoView({block:'nearest'});return}
+  if(action==='edit'&&ownDraft(current())){edit(current());return}
+  if(action==='choose'&&buyersFor().some(c=>c.id===v&&(!form.area||c.area===form.area))){form.customerId=v;if(manager())form.repId=getCustomer(v)?.repId||'';form.lookup='';draw();host.querySelector('.nw-chosen')?.scrollIntoView({block:'nearest'});return}
   if(action==='sales'&&current()?.status==='posted'&&(isRep(sessionRole)||['supervisor','country'].includes(sessionRole))){showSale(current());return}
   if(action==='print'&&state?.live&&current()&&['approved','delivered','posted'].includes(current().status)){
     printInternalOrderSummary(current(),data);return;
@@ -199,11 +207,15 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   if(t.id==='nw-new-name')form.newName=t.value;
   if(t.id==='nw-new-area')form.newArea=t.value;
   if(t.id==='nw-order-note')form.note=t.value;
+  if(t.id==='nw-order-date')form.orderDate=t.value;
+  if(t.id==='nw-backdate-reason')form.backdateReason=t.value;
   if(t.id==='nw-cheque-date')form.chequeDate=t.value;
   if(t.dataset.nwQty){form.qty[t.dataset.nwQty]=t.value;updateTotals();checkInputs()}
   if(t.dataset.nwBonus){form.bonus[t.dataset.nwBonus]=t.value;checkInputs()}
  });
  host.addEventListener('change',e=>{
+  if(e.target.id==='nw-order-rep'&&form){form.repId=e.target.value;form.customerId='';form.area='';form.lookup='';form.buyerKind='';draw();}
+  if(e.target.id==='nw-order-date'&&form)form.orderDate=e.target.value;
   if(e.target.id==='nw-new-area')form.newArea=e.target.value;
   if(e.target.id==='nw-stage')syncOrderFilters({stage:e.target.value==='all'?'':e.target.value});
   if(e.target.dataset.orderFacet)syncOrderFilters({[e.target.dataset.orderFacet]:e.target.value});

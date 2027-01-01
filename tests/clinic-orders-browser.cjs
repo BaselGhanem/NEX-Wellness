@@ -6,7 +6,7 @@ const profiles={
  'rep@example.invalid':{email:'rep@example.invalid',uid:'rep',role:'mr',repId:'NE-01',person:'Representative One',active:true,...(params.get('disabled')==='1'?{entityEditEnabled:false}:{})},
  'rep2@example.invalid':{email:'rep2@example.invalid',uid:'rep2',role:'rep2',repId:'NE-02',person:'Representative Two',active:true},
  'gm@example.invalid':{email:'gm@example.invalid',uid:'gm',role:'country',repId:'',person:'Manager fixture',active:true},
- 'sup@example.invalid':{email:'sup@example.invalid',uid:'sup',role:'supervisor',repId:'',person:'Supervisor fixture',active:true,permissions:params.has('mode')?{accounts:params.get('mode')}:{accounts:'edit'}}
+ 'sup@example.invalid':{email:'sup@example.invalid',uid:'sup',role:'supervisor',repId:'',person:'Supervisor fixture',active:true,permissions:params.has('ordersMode')?{orders:params.get('ordersMode')}:params.has('mode')?{accounts:params.get('mode')}:{accounts:'edit'}}
 };
 const auth={currentUser:{...profiles[actor+'@example.invalid'],emailVerified:true},authStateReady:async()=>{}};
 const db={users:profiles,repSlots:{'NE-01':{repId:'NE-01',email:'rep@example.invalid',coverageAreas:'Amman / Amman | Amman\\nAmman / Empty territory | Empty territory'},'NE-02':{repId:'NE-02',email:'rep2@example.invalid'}},products:{sku:{id:'sku',name:'Fixture SKU',price:3,active:true}},entities:{a:{id:'a',name:'Assigned pharmacy',repId:'NE-01',type:'pharmacy',area:'Amman',active:true,sourceSample:'Historical source'},c:{id:'c',name:'Assigned doctor',repId:'NE-01',type:'doctor',area:'Amman',active:true},b:{id:'b',name:'Other territory pharmacy',repId:'NE-02',type:'pharmacy',area:'Amman',active:true},cl:{id:'cl',name:'Assigned clinic',repId:'NE-01',type:'clinic',area:'Amman',active:true},ce:{id:'ce',name:'Assigned medical center',repId:'NE-01',type:'center',area:'Amman',active:true},w:{id:'w',name:'Assigned warehouse',repId:'NE-01',type:'warehouse',area:'Amman',active:true},other:{id:'other',name:'Other territory clinic',repId:'NE-02',type:'clinic',area:'Amman',active:true},inactive:{id:'inactive',name:'Inactive clinic',repId:'NE-01',type:'clinic',area:'Amman',active:false}},sales:{},targets:{},inventory:{sku:{productId:'sku',onHand:77,reserved:2,available:75}},inventoryPrivate:{},inventoryLedger:{},orders:{},gifts:{},visits:{},leaves:{},payroll:{},leaveBalances:{},financeLedger:{},financeAccounts:{},orderPrivate:{}};
@@ -74,6 +74,27 @@ const server=createServer((req,res)=>{try{
   assert.equal(await p.getByRole('button',{name:'+ Add new clinic',exact:true}).count(),0);
   await p.locator('#nw-buyer-kind').selectOption('clinic');assert(await p.locator('[data-ow=choose][data-value=cl]').isVisible());
   await p.close();}
+  if(process.env.NEX_BACKDATE==='1'){
+   for(const who of ['rep','sup','gm']){
+    const p=await load(who,'',true);await openOrders(p);
+    if(who!=='rep')await p.locator('#nw-order-rep').selectOption('NE-02');
+    const buyer=who==='rep'?'a':'other';
+    await p.locator('[data-ow=choose][data-value='+buyer+']').click();
+    await p.locator('#nw-order-date').fill('2026-12-31');
+    await p.locator('#nw-backdate-reason').fill('December entry');
+    await p.getByRole('spinbutton',{name:'Fixture SKU paid units'}).fill('2');
+    await p.getByRole('button',{name:'Save draft'}).click();await p.locator('.nw-detail').waitFor();
+    assert.match(await p.locator('.nw-detail').innerText(),/2026-12-31/);
+    const stored=await p.evaluate(()=>Object.values(fixtureData.db.orders)[0]);
+    assert.equal(stored.orderDate,'2026-12-31');assert.equal(stored.repId,who==='rep'?'NE-01':'NE-02');assert.equal(stored.createdBy,who);
+    await p.getByRole('button',{name:'Submit to Commercial Supervisor'}).click();await p.getByText('Submitted',{exact:true}).first().waitFor();
+    assert.equal(await p.evaluate(()=>Object.values(fixtureData.db.orders)[0].status),'supervisor');
+    assert.equal(await p.evaluate(()=>Object.keys(fixtureData.db.sales).length),0);assert(await p.evaluate(()=>document.scrollingElement.scrollWidth<=innerWidth+1));
+    await p.close();
+   }
+   const p=await load('sup','&ordersMode=view',true);await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page=orders]').click());await p.locator('.nw-studio').waitFor();
+   assert.equal(await p.getByRole('button',{name:'+ New order',exact:true}).count(),0);await p.close();
+  }
   assert.deepEqual(errors,[]);console.log('Clinic orders verified (mock only):',process.env.NEX_DISABLED==='1'?'disabled directory':process.env.NEX_MOBILE==='1'?'mobile':'desktop');
  }finally{await b.close();server.close()}
 })().catch(e=>{server.close();console.error(e);process.exitCode=1});

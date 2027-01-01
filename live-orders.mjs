@@ -1,5 +1,6 @@
 // Production order and warehouse transitions. No demo data or browser persistence.
-import {validateDraft,orderTotal,isTradeBuyer,orderAccountRows} from './order-model.mjs?v=2027010102';
+import {canWriteScreen} from './nex-access.mjs?v=2027010201';
+import {validateDraft,orderTotal,isTradeBuyer,orderAccountRows} from './order-model.mjs?v=2027010201';
 export const productionStages=[['draft','Draft','Sales Representative'],['supervisor','Commercial Supervisor review','Commercial Supervisor'],['commercial','GM review','GM'],['approved','Approved · reserved','GM'],['delivered','Delivered · awaiting invoice','GM'],['posted','Invoiced','Sales dashboard']];
 const bad=m=>{throw Error(m)};
 const int=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
@@ -33,32 +34,40 @@ export function liveTransition(old,cmd,who,data,at,id){
  const role=who.role,rep=who.rep,gm=role==='country',supervisor=role==='supervisor',isRep=!!rep;
  const online=cmd.type.startsWith('online-'),create=['create','online-create'].includes(cmd.type),edit=['edit','online-edit'].includes(cmd.type);
  const type=cmd.type.replace(/^online-/,'');
+ const manager=gm||supervisor&&canWriteScreen(who,'orders');
+ const canDraft=o=>isRep&&o.repId===rep||manager&&o.createdBy===who.uid;
+ const today=ammanDate(at);
+ const effective=(value,label)=>{if(!day(value)||value<'2000-01-01'||value>today)bad('Enter a valid '+label+', no later than today.');return value;};
+
  if(create||edit){
-  if(online&&!supervisor||!online&&!isRep)bad('This role cannot create the order.');
-  if(edit&&(!old||old.version!==cmd.version||old.status!==(online?'commercial':'draft')||(!online&&old.repId!==rep)))bad('The order changed or is not editable.');
+  if(online&&!supervisor||!online&&!isRep&&!manager)bad('This role cannot create the order.');
+  if(edit&&(!old||old.version!==cmd.version||old.status!==(online?'commercial':'draft')||(!online&&!canDraft(old))))bad('The order changed or is not editable.');
   if(online&&!['instagram','website'].includes(cmd.source))bad('Select the source.');
   const recipient=clean(cmd.recipient),reference=clean(cmd.reference,80);
   if(online&&(!recipient||!reference))bad('Enter a buyer and unique source reference.');
   if(!Array.isArray(cmd.lines)||cmd.lines.length>5)bad('Live orders support a maximum of five distinct products.');
   const d=online?{...data,customers:[{id:'ONLINE',repId:'ONLINE'}]}:data;
   const fields=validateDraft({...cmd,customerId:online?'ONLINE':cmd.customerId},d,{online});
-  if(!online&&fields.repId!==rep)bad('This customer is not assigned to you.');
+  if(!online&&(isRep&&fields.repId!==rep||manager&&(!fields.repId||cmd.repId&&fields.repId!==cmd.repId)||edit&&fields.repId!==old.repId))bad('This customer is not assigned to the selected representative.');
+  const orderDate=online?undefined:effective(cmd.orderDate??old?.orderDate??today,'order date');
+  const backdateReason=online?undefined:clean(cmd.backdateReason??old?.backdateReason,240);
+  if(!online&&orderDate<today&&(orderDate!==old?.orderDate||old?.backdateReason)&&!backdateReason)bad('Enter a reason for the earlier order date.');
   if(fields.lines.some(l=>!int(l.priceFils,1)))bad('Set actual commercial prices before taking orders.');
   if(cmd.priceFils&&fields.lines.some(l=>cmd.priceFils[l.productId]!==l.priceFils))bad('Trade prices changed. Reopen the current quote before saving.');
   // Draft amendments quote current prices; once approved they become immutable.
   const status=online?'commercial':'draft';
-  return {...fields,id,status,repId:online?'ONLINE':rep,createdBy:old?.createdBy||who.uid,version:(old?.version||0)+1,updatedAt:at,...(online?{source:cmd.source,recipient,reference}:{}),history:[...(old?.history||[]),{action:edit?'Updated':'Created',role,from:old?.status??null,to:status,at}]};
+  return {...fields,id,status,repId:online?'ONLINE':fields.repId,...(!online?{orderDate,backdateReason}:{}),createdBy:old?.createdBy||who.uid,version:(old?.version||0)+1,updatedAt:at,...(online?{source:cmd.source,recipient,reference}:{}),history:[...(old?.history||[]),{action:edit?'Updated':'Created',role,from:old?.status??null,to:status,at}]};
  }
  if(!old||old.version!==cmd.version)bad('Order changed. Reopen and try again.');
  if(isRep&&old.repId!==rep)bad('This order is outside your territory.');
  let status=old.status,action='',extra={},reason=clean(cmd.reason,240);
  switch(type){
- case 'submit':if(!isRep||status!=='draft')bad('Only the assigned representative can submit.');{const c=orderAccountRows(data).find(x=>x.id===old.customerId);if(!isTradeBuyer(c)||c.repId!==rep)bad('This pharmacy or clinic is no longer assigned to you.');}status='supervisor';break;
- case 'approve':if(supervisor&&status==='supervisor')status='commercial';else if(gm&&status==='commercial')status='approved';else bad('This approval is not permitted.');break;
- case 'return':if(!reason)bad('Enter a return reason.');if(supervisor&&status==='supervisor')status='draft';else if(gm&&status==='commercial'&&!old.source)status='supervisor';else bad('Cannot return this order.');break;
- case 'reject':if(!reason||!(supervisor&&status==='supervisor'||gm&&['commercial','approved'].includes(status)))bad('Only a reviewer can reject with a reason.');status='rejected';break;
+ case 'submit':if(!canDraft(old)||status!=='draft')bad('Only the assigned representative or manager who entered this draft can submit.');{const c=orderAccountRows(data).find(x=>x.id===old.customerId);if(!isTradeBuyer(c)||c.repId!==old.repId)bad('This pharmacy or clinic is no longer assigned to the representative.');}status='supervisor';break;
+ case 'approve':if(supervisor&&manager&&status==='supervisor')status='commercial';else if(gm&&status==='commercial')status='approved';else bad('This approval is not permitted.');break;
+ case 'return':if(!reason)bad('Enter a return reason.');if(supervisor&&manager&&status==='supervisor')status='draft';else if(gm&&status==='commercial'&&!old.source)status='supervisor';else bad('Cannot return this order.');break;
+ case 'reject':if(!reason||!(supervisor&&manager&&status==='supervisor'||gm&&['commercial','approved'].includes(status)))bad('Only a reviewer can reject with a reason.');status='rejected';break;
  case 'deliver':if(!gm||status!=='approved')bad('Only GM can confirm delivery of approved orders.');status='delivered';extra.deliveredAt=at;break;
- case 'post':if(!gm||status!=='delivered'||!clean(cmd.invoiceRef,80))bad('Enter the issued invoice number for a delivered order.');status='posted';extra.postedDate=ammanDate(at);extra.invoiceRef=clean(cmd.invoiceRef,80);break;
+ case 'post':if(!gm||status!=='delivered'||!clean(cmd.invoiceRef,80))bad('Enter the issued invoice number for a delivered order.');status='posted';extra.postedDate=old.source?today:effective(cmd.invoiceDate??today,'invoice date');if(old.orderDate&&extra.postedDate<old.orderDate)bad('Invoice date cannot precede the order date.');if(extra.postedDate<today&&!reason)bad('Enter the reason for recording an earlier issued invoice.');extra.invoiceRef=clean(cmd.invoiceRef,80);break;
  case 'return-stock':if(!gm||status!=='posted')bad('Only GM can register a posted order return.');break;
  default:bad('Unknown operation.');
  }

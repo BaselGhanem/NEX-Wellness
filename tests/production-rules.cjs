@@ -124,6 +124,14 @@ test('five-line order and valid draft edits respect current products, sample iss
  await assertSucceeds(setDoc(ref(rep,'orders',r.id),r));
  const edit={...advance(r,'mr','draft','Updated'),lines:r.lines.map(x=>({...x,qty:x.qty+1}))};
  await assertSucceeds(setDoc(ref(rep,'orders',r.id),edit));
+ const dated={...r,id:'five-lines-dated',orderDate:'2026-12-31',backdateReason:'Late entry'};
+ await assertSucceeds(setDoc(ref(rep,'orders',dated.id),dated));
+ await assertSucceeds(setDoc(ref(rep,'orders',dated.id),{...advance(dated,'mr','draft','Updated'),lines:dated.lines.map(x=>({...x,qty:x.qty+1}))}));
+ for(const [db,actor,uid] of [[sup,'supervisor',ids.sup],[owner,'country',ids.owner]]){
+  const managed={...dated,id:'five-lines-'+actor,createdBy:uid,history:[history(actor,null,'draft','Created')]};
+  await assertSucceeds(setDoc(ref(db,'orders',managed.id),managed));
+  await assertSucceeds(setDoc(ref(db,'orders',managed.id),{...advance(managed,actor,'draft','Updated'),lines:managed.lines.map(x=>({...x,qty:x.qty+1}))}));
+ }
  const bad={...edit,id:'six-lines',version:1,history:[history('mr',null,'draft','Created')],lines:[...edit.lines,{productId:'p1',qty:2,bonus:0,priceFils:1250}]};
  await assertFails(setDoc(ref(rep,'orders','six-lines'),bad));
  const v={id:'v-sample',repId:'NE-01',ownerUid:ids.rep,deliveredSample:{productId:'p1',qty:2},sampleStockStatus:'pending'};

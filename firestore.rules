@@ -208,7 +208,7 @@ service cloud.firestore {
    let path=/databases/$(db)/documents/orders/$(d.orderRef);
    return !d.get('historical',false) && !d.keys().hasAny(['sourceArchiveId','historicalSource','sourceArchiveIds']) && d.orderRef is string && exists(path) && existsAfter(path) && getAfter(path).data.status=='posted' &&
     getAfter(path).data.version==get(path).data.version+1 && d.repId==getAfter(path).data.repId &&
-    d.customerId==getAfter(path).data.customerId;
+    d.customerId==getAfter(path).data.customerId && (get(path).data.status!='delivered' || (d.date==getAfter(path).data.postedDate && d.year==int(d.date.split('-')[0])));
   }
   match /sales/{id}{allow read: if salesRead() || ownRep(resource.data); allow create: if owner() || (gm() && finalizedSale(request.resource.data));}
   match /targets/{id}{allow read: if salesRead() || ownRep(resource.data); allow create, update: if gm() || supEdit('targets');}
@@ -366,9 +366,9 @@ service cloud.firestore {
    let bonus=l.bonus;
    let fils=l.priceFils;
    let p=get(/databases/$(db)/documents/products/$(sku)).data;
-   return l.keys().hasOnly(['productId','qty','bonus','priceFils']) && sku is string &&
+   return sku is string && l=={'productId':sku,'qty':qty,'bonus':bonus,'priceFils':int(p.price*1000+0.5)} &&
     qty is int && qty>=1 && qty<=999 && bonus is int && bonus>=0 && bonus<=999 &&
-    p.get('active',true)==true && fils is int && fils>0 && fils==int(p.price*1000+0.5);
+    p.get('active',true)==true && fils is int && fils>0;
   }
   function validLines(l){
    let n=l.size();
@@ -401,8 +401,13 @@ service cloud.firestore {
     h==before.concat([event]) &&
     eventOK(event,resource.data.status,request.resource.data.status,actions,role);
   }
+  function validTradeDay(v){return v is string && v.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && parsedDate(v)<=localDay();}
+  function orderDateFields(d){return !d.keys().hasAny(['orderDate','backdateReason']) ||
+   (d.keys().hasAll(['orderDate','backdateReason']) && validTradeDay(d.orderDate) && d.backdateReason is string && d.backdateReason.size()<=240);}
+  function backdateAllowed(d,previous,previousReason){return !d.keys().hasAny(['orderDate']) ? previous=='' :
+   (d.backdateReason.matches('.*[^\\s].*') || parsedDate(d.orderDate)==localDay() || (d.orderDate==previous && previousReason==''));}
   function repDraftFields(d){
-   return d.keys().hasOnly(['id','repId','createdBy','customerId','lines','payment','chequeDate','note','status','version','updatedAt','history']) &&
+   return d.keys().hasOnly(['id','repId','createdBy','customerId','lines','payment','chequeDate','note','status','version','updatedAt','history','orderDate','backdateReason']) &&
     d.note is string && d.note.size()<=240;
   }
   function repDraft(id,d){return d.id==id && repDraftFields(d) && ownTradeBuyer(d) && validLines(d.lines) && validTerms(d);}
@@ -416,7 +421,7 @@ service cloud.firestore {
     (d.status=='commercial' && updatedHistory(['Approved'],'supervisor')) ||
     (d.status=='rejected' && updatedHistory(['Rejected'],'supervisor'));
   }
-  function sameCommercial(){return keep('lines') && keep('customerId') && keep('payment') && keep('chequeDate') && keep('repId') && keep('createdBy');}
+  function sameCommercial(){return keep('lines') && keep('customerId') && keep('payment') && keep('chequeDate') && keep('repId') && keep('createdBy') && request.resource.data.get('orderDate','')==resource.data.get('orderDate','') && request.resource.data.get('backdateReason','')==resource.data.get('backdateReason','');}
   function orderAccount(){
    return email()=='baselghanem21@gmail.com'?{'role':'country','active':true,'email':email(),'uid':request.auth.uid,'repId':''}:get(userpath()).data;
   }
@@ -426,31 +431,47 @@ service cloud.firestore {
   function orderRep(a,d){
    return a.role in ['mr','rep2','rep3','rep4'] && a.repId==d.repId && get(slotPath(a.repId)).data.email==email();
   }
+  function tradeManager(a){return a.role=='country' || (a.role=='supervisor' && a.get('permissions',{}).get('orders','edit')=='edit');}
+  function ownManagerDraft(a,d){return tradeManager(a) && d.createdBy==request.auth.uid && d.repId!='ONLINE';}
+  function validInvoiceDate(old,d){
+   return old.status=='delivered' && d.status=='posted'?
+    (validTradeDay(d.postedDate) && d.postedDate>=old.get('orderDate','2000-01-01') && d.invoiceRef is string && d.invoiceRef.size()>0 && d.invoiceRef.size()<=80 &&
+    (parsedDate(d.postedDate)==localDay() || (!old.keys().hasAny(['source']) && d.history[d.history.size()-1].get('note','').size()>0))):
+    d.get('postedDate','')==old.get('postedDate','') && d.get('invoiceRef','')==old.get('invoiceRef','');
+  }
   function orderCreate(id,d){
    let a=orderAccount();
    return isOrderUser(a) && d.version==1 && d.createdBy==request.auth.uid && initialHistory(d,a.role) && (
-    (d.status=='draft' && orderRep(a,d) && repDraft(id,d)) ||
+    (d.status=='draft' && (a.role in ['country','supervisor'] ? tradeManager(a) && d.get('orderDate','')!='' && d.repId!='ONLINE' : orderRep(a,d)) && orderDateFields(d) && backdateAllowed(d,'','') && repDraft(id,d)) ||
     (a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' && d.source in ['instagram','website'] && d.id==id && onlineDraftFields(d) && validLines(d.lines) && validTerms(d))
    );
+  }
+  function orderDraftEdit(id,d){
+   let a=orderAccount();
+   let old=resource.data;
+   let changed=d.diff(old).affectedKeys();
+   return isOrderUser(a) && d.version==old.version+1 && d.id==id &&
+    (a.role in ['country','supervisor']?ownManagerDraft(a,old):orderRep(a,old)) &&
+    changed.hasOnly(['lines','payment','chequeDate','note','customerId','version','updatedAt','history','orderDate','backdateReason']) &&
+    updatedHistory(['Updated'],a.role) && d.note is string && d.note.size()<=240 &&
+    (!changed.hasAny(['orderDate','backdateReason']) || (orderDateFields(d) && backdateAllowed(d,old.get('orderDate',''),old.get('backdateReason','')))) &&
+    (!changed.hasAny(['payment','chequeDate']) || validTerms(d)) && ownTradeBuyer(d) && validLines(d.lines);
   }
   function orderEdit(id,d){
    let a=orderAccount();
    let old=resource.data;
    let change=d.diff(old).affectedKeys();
    return isOrderUser(a) && d.version==old.version+1 && d.id==old.id && d.repId==old.repId && d.createdBy==old.createdBy && (
-    (old.status=='draft' && orderRep(a,old) && (
-     (d.status=='draft' && repDraft(id,d) && updatedHistory(['Updated'],a.role)) ||
-     (d.status=='supervisor' && sameCommercial() && ownTradeBuyer(d) && change.hasOnly(['status','version','updatedAt','history']) && updatedHistory(['Submitted'],a.role))
-    )) ||
+    (old.status=='draft' && (orderRep(a,old) || ownManagerDraft(a,old)) && d.status=='supervisor' && sameCommercial() && ownTradeBuyer(d) && change.hasOnly(['status','version','updatedAt','history']) && updatedHistory(['Submitted'],a.role)) ||
     (a.role=='supervisor' && a.get('permissions',{}).get('orders','edit')=='edit' && old.status=='supervisor' && d.status in ['draft','commercial','rejected'] && sameCommercial() && change.hasOnly(['status','version','updatedAt','history']) && supervisorTransition(d)) ||
     (a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && old.status=='commercial' && old.repId=='ONLINE' && d.status=='commercial' && d.source==old.source && d.reference==old.reference && d.customerId==old.customerId && onlineDraftFields(d) && change.hasOnly(['lines','payment','chequeDate','note','recipient','version','updatedAt','history']) && validLines(d.lines) && validTerms(d) && updatedHistory(['Updated'],a.role)) ||
-    (a.role=='country' && ((old.status=='commercial' && d.status in ['approved','supervisor','rejected']) || (old.status=='approved' && d.status in ['delivered','rejected']) || (old.status=='delivered' && d.status=='posted') || (old.status=='posted' && d.status=='posted')) && sameCommercial() && d.get('source',null)==old.get('source',null) && d.get('reference',null)==old.get('reference',null) && updatedHistory(['Approved','Returned to previous stage','Rejected','Delivered','Invoice recorded','Return recorded'],a.role))
+    (a.role=='country' && ((old.status=='commercial' && d.status in ['approved','supervisor','rejected']) || (old.status=='approved' && d.status in ['delivered','rejected']) || (old.status=='delivered' && d.status=='posted') || (old.status=='posted' && d.status=='posted')) && sameCommercial() && validInvoiceDate(old,d) && d.get('source',null)==old.get('source',null) && d.get('reference',null)==old.get('reference',null) && updatedHistory(['Approved','Returned to previous stage','Rejected','Delivered','Invoice recorded','Return recorded'],a.role))
    );
   }
   match /orders/{id}{
    allow read: if orderRead() || ownRep(resource.data);
    allow create: if verified() && orderCreate(id,request.resource.data);
-   allow update: if verified() && orderEdit(id,request.resource.data);
+   allow update: if verified() && (resource.data.status=='draft' && request.resource.data.status=='draft'?orderDraftEdit(id,request.resource.data):orderEdit(id,request.resource.data));
   }
   function inventoryShape(d,id){
    return d.keys().hasOnly(['productId','onHand','reserved','available']) && d.productId==id && d.onHand is int && d.reserved is int && d.available is int &&

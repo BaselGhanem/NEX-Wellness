@@ -142,3 +142,18 @@ test('gift rules reject forged issues and wrong territory; atomic GM product gif
  await assert.rejects(owner.stockCommand({type:'gift-issue',giftId:ext.id}));
  assert.equal((await owner.read()).stock.p1.onHand,stock0.onHand-2);
 });
+
+test('late trade orders, actual December invoice date, audit time and no duplicate posting',async()=>{
+ const {owner,rep,sup}=actors;
+ await owner.stockCommand({type:'receipt',productId:'p1',lot:'BACKDATE-LOT',expiry:'2099-12-31',qty:12,costFils:1000});
+ const step=async(db,o,type,more={})=>(await db.mutate({id:o.id,version:o.version,type,...more})).order;
+ let o=(await sup.mutate({type:'create',customerId:'ph1',repId:'NE-01',orderDate:'2026-12-31',backdateReason:'Actual December order',lines:[{productId:'p1',qty:2}],payment:'cash'})).order;
+ assert.equal(o.createdBy,participants.sup.uid);assert.equal(o.orderDate,'2026-12-31');
+ o=await step(sup,o,'submit');o=await step(sup,o,'approve');o=await step(owner,o,'approve');o=await step(owner,o,'deliver');
+ await assert.rejects(step(owner,o,'post',{invoiceRef:'LATEINV-1',invoiceDate:'2026-12-31'}),/reason/);
+ o=await step(owner,o,'post',{invoiceRef:'LATEINV-1',invoiceDate:'2026-12-31',reason:'Actual December issued invoice'});
+ assert.equal(o.postedDate,'2026-12-31');const sale=(await getDocFromServer(doc(dbs.owner,'sales',o.id+'_p1'))).data();
+ assert.equal(sale.date,'2026-12-31');assert.equal(sale.year,2026);assert.equal(sale.repId,'NE-01');assert.equal(sale.units,2);
+ assert.notEqual(o.history.at(-1).at.slice(0,10),'2026-12-31');
+ await assert.rejects(step(owner,o,'post',{invoiceRef:'LATEINV-2',invoiceDate:'2026-12-31',reason:'Duplicate'}));
+});
