@@ -439,12 +439,19 @@ service cloud.firestore {
     (parsedDate(d.postedDate)==localDay() || (!old.keys().hasAny(['source']) && d.history[d.history.size()-1].get('note','').size()>0))):
     d.get('postedDate','')==old.get('postedDate','') && d.get('invoiceRef','')==old.get('invoiceRef','');
   }
+  function newDateHistory(d,role){
+   return d.get('orderDate','')=='' ? initialHistory(d,role) :
+    d.updatedAt is string && d.updatedAt.size()<=40 &&
+    d.history==[{'action':'Created','role':role,'from':null,'to':'draft','at':d.updatedAt}];
+  }
   function orderCreate(id,d){
    let a=orderAccount();
-   return isOrderUser(a) && d.version==1 && d.createdBy==request.auth.uid && initialHistory(d,a.role) && (
-    (d.status=='draft' && (a.role in ['country','supervisor'] ? tradeManager(a) && d.get('orderDate','')!='' && d.repId!='ONLINE' : orderRep(a,d)) && orderDateFields(d) && backdateAllowed(d,'','') && repDraft(id,d)) ||
-    (a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' && d.source in ['instagram','website'] && d.id==id && onlineDraftFields(d) && validLines(d.lines) && validTerms(d))
-   );
+   return isOrderUser(a) && d.version==1 && d.createdBy==request.auth.uid &&
+    (d.status=='draft' ?
+      (a.role in ['country','supervisor'] ? tradeManager(a) && d.get('orderDate','')!='' && d.repId!='ONLINE' : orderRep(a,d)) &&
+      newDateHistory(d,a.role) && orderDateFields(d) && backdateAllowed(d,'','') && repDraft(id,d) :
+      a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' &&
+      d.source in ['instagram','website'] && d.id==id && initialHistory(d,a.role) && onlineDraftFields(d) && validLines(d.lines) && validTerms(d));
   }
   function orderDraftEdit(id,d){
    let a=orderAccount();
