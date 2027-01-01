@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {updateFoundation,readAvailabilityForm,directoryRows} from '../nex-foundation.mjs';
+import {repEntityPatch,updateRepEntity,updateManagerVisitAvailability} from '../nex-live-data.mjs';
+const rep={role:'mr',rep:'NE-01',repId:'NE-01',uid:'rep',person:'Fixture rep',reps:[{id:'NE-01',name:'Rep'}],areaOptions:[{id:'Amman / Khalda',governorate:'Amman',area:'Khalda'}]};
+const range=[{weekday:1,from:'10:00',to:'12:00'},{weekday:2,from:'14:00',to:'16:30'}];
+const fields={visitAvailabilityProvided:'1',visitAvailDay_0:'1',visitAvailFrom_0:'10:00',visitAvailTo_0:'12:00',visitAvailDay_1:'2',visitAvailFrom_1:'14:00',visitAvailTo_1:'16:30'};
+const row={id:'fixture',name:'Legacy doctor',rep:'NE-01',repId:'NE-01',type:'doctor',bestTime:'11:00',area:'Khalda',active:true};
+test('optional structured weekdays are parsed, normalized, and preserve legacy best time',()=>{
+ assert.equal(readAvailabilityForm({}),undefined);
+ assert.deepEqual(readAvailabilityForm(fields),range);
+ assert.throws(()=>readAvailabilityForm({...fields,visitAvailDay_1:'1',visitAvailFrom_1:'11:00'}),/day|weekday/);
+ assert.throws(()=>readAvailabilityForm({...fields,visitAvailTo_1:''}),/valid visiting time/);
+ assert.deepEqual(readAvailabilityForm({visitAvailabilityProvided:'1'}),[]);
+ const state={entities:[],assignments:{},audit:[]};
+ const next=updateFoundation(state,{type:'add',entityType:'doctor',area:'Amman / Khalda',name:'Doctor fixture',bestTime:'11:00',...fields},rep,{id:()=> 'id'});
+ assert.equal(next.entities[0].bestTime,'11:00');assert.deepEqual(next.entities[0].visitAvailability,range);
+ const oldWithout=updateFoundation(state,{type:'add',entityType:'doctor',area:'Amman / Khalda',name:'No range fixture'},rep,{id:()=> 'id'});
+ assert.ok(!Object.hasOwn(oldWithout.entities[0],'visitAvailability'));
+ assert.throws(()=>updateFoundation(state,{type:'add',entityType:'warehouse',area:'Amman / Khalda',name:'Warehouse fixture',...fields},rep),/not available/);
+ const demo=updateFoundation(state,{type:'availability',id:row.id,...fields},{...rep,legacy:[row]});
+ assert.deepEqual(directoryRows(demo,[row])[0].visitAvailability,range);
+ assert.equal(directoryRows(demo,[row])[0].bestTime,'11:00');
+});
+test('representative availability patch is scoped, preserves legacy and concurrent source fields, can clear',async()=>{
+ assert.deepEqual(repEntityPatch(rep,row,fields),{visitAvailability:range});
+ assert.deepEqual(repEntityPatch(rep,{...row,visitAvailability:range},{name:'Renamed doctor'}),{name:'Renamed doctor'});
+ assert.deepEqual(repEntityPatch(rep,{...row,visitAvailability:range},{visitAvailabilityProvided:'1'}),{visitAvailability:[]});
+ assert.throws(()=>repEntityPatch({...rep,entityEditEnabled:false},row,fields),/assigned territory/);
+ assert.throws(()=>repEntityPatch(rep,{...row,repId:'NE-02'},fields),/assigned territory/);
+ let current={...row,phone:'Concurrent phone'};const cloud={identity:()=>rep,transaction:fn=>fn({get:async()=>current,put:(_,__,data)=>current=data})};
+ await updateRepEntity(cloud,row,{visitAvailability:range});assert.deepEqual(current.visitAvailability,range);assert.equal(current.bestTime,'11:00');assert.equal(current.phone,'Concurrent phone');
+ await assert.rejects(()=>updateRepEntity(cloud,row,{visitAvailability:[{weekday:2,from:'12:00',to:'13:00'}]}),/Another user/);
+ await updateRepEntity(cloud,current,{visitAvailability:[]});assert.deepEqual(current.visitAvailability,[]);
+});
+test('GM and supervisor edit authorized weekly ranges, view-only supervisor denied',async()=>{
+ let actor={role:'supervisor',uid:'sup',permissions:{accounts:'view'}},current=row;
+ const cloud={identity:()=>actor,transaction:fn=>fn({get:async()=>current,put:(_,__,d)=>current=d})};
+ await assert.rejects(()=>updateManagerVisitAvailability(cloud,row,range),/edit access/);
+ actor={role:'supervisor',uid:'sup',permissions:{accounts:'edit'}};
+ await updateManagerVisitAvailability(cloud,row,range);assert.deepEqual(current.visitAvailability,range);assert.equal(current.bestTime,'11:00');
+});

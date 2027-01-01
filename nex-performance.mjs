@@ -1,9 +1,9 @@
-import {facetRows,facetOptions,reconcileFacets} from './nex-filters.mjs?v=1';
-import {visitAreaOptions,visitDestinations} from './nex-crm.mjs?v=8';
-import {assignedAreaOptions} from './nex-foundation.mjs?v=4';
-import {canWriteScreen} from './nex-access.mjs?v=4';
-import {onlineSources,orderTotal,stockRows} from './order-model.mjs?v=8';
-import {esc,today,jod,management,options,readLocal,writeLocal,cloudLive,putShared,loadForPage,positiveInt,fils,monthOK,field,submit,panel,heading,table} from './nex-field.mjs?v=3';
+import {facetRows,facetOptions,reconcileFacets} from './nex-filters.mjs?v=2027010101';
+import {visitAreaOptions,visitDestinations} from './nex-crm.mjs?v=2027010101';
+import {assignedAreaOptions} from './nex-foundation.mjs?v=2027010101';
+import {canWriteScreen} from './nex-access.mjs?v=2027010101';
+import {onlineSources,orderTotal,stockRows} from './order-model.mjs?v=2027010101';
+import {esc,today,jod,management,options,readLocal,writeLocal,cloudLive,putShared,loadForPage,positiveInt,fils,monthOK,field,submit,panel,heading,table} from './nex-field.mjs?v=2027010101';
 const FORECAST='nex-wellness.forecast.v1',TARGETS='nex-wellness.targets.v1';
 function upsert(rows,row,keys){return [...rows.filter(x=>!keys.every(k=>x[k]===row[k])),row];}
 const NEW_PHARMACY='__new_pharmacy__';
@@ -19,11 +19,50 @@ function forecastValues(x,c){
  if(!c.rep||!product||!monthOK(x.month)||qty===null)throw Error('Choose a product, month and whole forecast quantity.');
  return {product,qty};
 }
-export function recordForecast(rows,x,c){
+// The monthly submission is a single immutable lock document in forecasts.
+// A missing status on pre-existing rows means Final (never silently make history editable).
+const forecastRep=r=>r.repId||r.rep;
+const isSubmission=r=>r?.kind==='submission';
+export const forecastSubmissionId=(rep,month)=>['submission',rep,month].join('__');
+export function forecastRowId(rep,month,customer,product){return [rep,month,customer,product].join('__');}
+const sameForecast=(r,x,rep)=>!isSubmission(r)&&forecastRep(r)===rep&&r.month===x.month&&r.customerId===x.customerId&&r.productId===x.productId;
+export function forecastLocked(rows,rep,month){return rows.some(r=>isSubmission(r)&&forecastRep(r)===rep&&r.month===month&&r.status==='final'&&r.id===forecastSubmissionId(rep,month));}
+export function forecastStatus(rows,r){if(isSubmission(r)||r.status==='deleted')return 'deleted';return r.status==='draft'&&!forecastLocked(rows,forecastRep(r),r.month)?'draft':'final';}
+export function forecastLines(rows,month,rep=''){return rows.filter(r=>!isSubmission(r)&&r.status!=='deleted'&&r.month===month&&(!rep||forecastRep(r)===rep));}
+function assertForecastOpen(rows,rep,month){if(forecastLocked(rows,rep,month))throw Error('This monthly forecast is final. No changes can be made.');}
+const forecastActor=(c,actorUid)=>actorUid||c.actorUid||('demo:'+c.rep);
+const forecastNow=value=>value||new Date().toISOString();
+export function recordForecast(rows,x,c,at,actorUid){
  const customer=forecastPharmacies(c,x.forecastArea).find(p=>p.id===x.customerId);
  const {product,qty}=forecastValues(x,c);
  if(!customer)throw Error('Choose the assigned area first, then an assigned pharmacy.');
- return upsert(rows,{rep:c.rep,customerId:customer.id,customerName:customer.name,productId:product.id,productName:product.name,month:x.month,qty},['rep','customerId','productId','month']);
+ assertForecastOpen(rows,c.rep,x.month);
+ const old=rows.find(r=>sameForecast(r,x,c.rep));
+ if(old&&old.status!=='draft'&&old.status!=='deleted')throw Error('This forecast row is already final and cannot be changed.');
+ if(x.editId&&(!old||old.id!==x.editId||old.status!=='draft'))throw Error('This draft changed. Refresh before editing.');
+ const id=forecastRowId(c.rep,x.month,customer.id,product.id);
+ if(id.length>=200||id.includes('/')||rows.some(r=>r.id===id&&!sameForecast(r,x,c.rep)))throw Error('This forecast key conflicts with an existing record.');
+ const now=forecastNow(at),actor=forecastActor(c,actorUid);
+ const row={id,kind:'line',rep:c.rep,repId:c.rep,customerId:customer.id,customerName:customer.name,productId:product.id,productName:product.name,month:x.month,qty,status:'draft',version:(old?.version||0)+1,createdAt:old?.createdAt||now,createdBy:old?.createdBy||actor,updatedAt:now,updatedBy:actor,...(old?.deletedAt?{deletedAt:old.deletedAt,deletedBy:old.deletedBy}: {})};
+ return [...rows.filter(r=>!sameForecast(r,x,c.rep)),row];
+}
+export function removeForecastDraft(rows,id,c,at,actorUid){
+ const row=rows.find(r=>r.id===id&&!isSubmission(r)&&forecastRep(r)===c.rep);
+ if(!c.rep||!row||row.status!=='draft')throw Error('Only your own saved draft may be deleted.');
+ assertForecastOpen(rows,c.rep,row.month);
+ const now=forecastNow(at),actor=forecastActor(c,actorUid);
+ const deleted={...row,status:'deleted',version:row.version+1,updatedAt:now,updatedBy:actor,deletedAt:now,deletedBy:actor};
+ return [...rows.filter(r=>r.id!==id),deleted];
+}
+export function submitForecastMonth(rows,rep,month,at,actorUid){
+ if(!rep||!monthOK(month))throw Error('Choose a valid reporting month.');
+ assertForecastOpen(rows,rep,month);
+ const draft=forecastLines(rows,month,rep).find(r=>r.status==='draft');
+ if(!draft?.id)throw Error('Save at least one draft before final submission.');
+ const id=forecastSubmissionId(rep,month);
+ if(rows.some(r=>r.id===id))throw Error('A conflicting submission exists; refresh this page.');
+ const final={id,kind:'submission',rep,repId:rep,month,status:'final',anchorId:draft.id,submittedAt:forecastNow(at),submittedBy:actorUid||('demo:'+rep)};
+ return [...rows,final];
 }
 export function recordTarget(rows,x,c){
  const sales=fils(x.sales),visits=positiveInt(x.visits,0,99999);
@@ -70,7 +109,7 @@ export function repMetrics(c,visits,forecasts,targets,month){
  }));
  for(const row of commercialSales(c)){const x=by.get(row.repId);if(x&&row.date?.startsWith(month)){x.sales+=Math.round(row.value*1000);x.units+=Number(row.units)||0;}}
  for(const row of visits){const x=by.get(row.rep);if(x&&!row.sample&&row.date?.startsWith(month))x.visits++;}
- for(const row of forecasts){const x=by.get(row.rep);if(x&&row.month===month)x.forecast+=row.qty;}
+ for(const row of forecastLines(forecasts,month)){const x=by.get(forecastRep(row));if(x&&forecastStatus(forecasts,row)==='final')x.forecast+=Number(row.qty)||0;}
  return [...by.values()];
 }
 const select=(name,rows,placeholder,selected='')=>`<select required name="${name}">${options(rows,placeholder,selected)}</select>`;
@@ -88,7 +127,7 @@ export function mountPerformance(root,{context,visits,kind,canAddPharmacy=()=>fa
   input.closest('label').hidden=!show;input.required=show;input.disabled=!show;
   if(!show)input.value='';
  }
- let month=today().slice(0,7),flash='',selectedRep='',selectedArea='',selectedProduct='',targetEdit=false,reportFilters={};
+ let month=today().slice(0,7),flash='',selectedRep='',selectedArea='',selectedProduct='',targetEdit=false,reportFilters={},forecastEdit='',forecastBusy=false;
  function render(){
   const c=context(), forecasts=readLocal(FORECAST),targets=readLocal(TARGETS),team=management(c), canEdit=team&&(!cloudLive()||(!globalThis.NexCloud.previewing?.()&&canWriteScreen(globalThis.NexCloud.identity(),'targets'))), rows=repMetrics(c,visits(),forecasts,targets,month);
   const filterControls=(items,fields,labels={})=>{
@@ -99,12 +138,16 @@ export function mountPerformance(root,{context,visits,kind,canAddPharmacy=()=>fa
   const period=field('Reporting month',`<input data-sales-month type="month" value="${month}">`);
   let body='';
   if(kind==='forecast'){
-   const list=forecasts.filter(f=>f.month===month&&(team||f.rep===c.rep)),fields={...(team?{rep:f=>f.rep}:{}),area:f=>c.customers.find(x=>x.id===f.customerId)?.area,customer:f=>f.customerId,product:f=>f.productId};
-   const report=filterControls(list,fields,{rep:f=>c.reps.find(r=>r.id===f.rep)?.name||f.rep,customer:f=>f.customerName,product:f=>f.productName});
-   const areas=c.rep?visitAreaOptions(c):[];
-   body=(c.rep?panel('Enter monthly forecast',`<form data-sales-form="forecast"><div class="nf-grid">${field('Month',`<input type="month" required name="month" value="${month}">`)}${field('Area',select('forecastArea',areas,'Choose assigned area first'))}${field('Pharmacy','<select required disabled name="customerId"><option value="">Choose area first</option></select>')}${field('New pharmacy name (adds to directory on save)','<input name="newPharmacyName" maxlength="120" minlength="3" dir="auto" disabled>')}${field('Product',select('productId',c.products.filter(p=>p.active!==false),'Choose product'))}${field('Expected sales units','<input name="qty" type="number" step="1" min="0" max="999999" required>')}</div>${submit('Save forecast')}</form>`):'')
-    +panel('Forecast detail',period+report+table(['Representative','Pharmacy','Product','Expected quantities'],facetRows(list,fields,reportFilters).map(f=>[c.reps.find(r=>r.id===f.rep)?.name||f.rep,f.customerName,f.productName,f.qty])));
-   root.innerHTML=`<div class="nf">${heading('Sales forecast','Choose an area first, then any assigned pharmacy, including those with no previous sales. Forecasts do not change actual sales.')}<p class="nf-feedback" role="status">${esc(flash)}</p>${body}</div>`;
+   const list=forecastLines(forecasts,month,team?'':c.rep),fields={...(team?{rep:forecastRep}:{}),area:f=>c.customers.find(x=>x.id===f.customerId)?.area,customer:f=>f.customerId,product:f=>f.productId};
+   const report=filterControls(list,fields,{rep:f=>c.reps.find(r=>r.id===forecastRep(f))?.name||forecastRep(f),customer:f=>f.customerName,product:f=>f.productName});
+   const areas=c.rep?visitAreaOptions(c):[],locked=forecastLocked(forecasts,c.rep,month), canDraft=!!c.rep&&!team&&!locked&&(!cloudLive()||(!globalThis.NexCloud.previewing?.()&&canWriteScreen(globalThis.NexCloud.identity(),'forecast')));
+   const edit=canDraft?list.find(f=>f.id===forecastEdit&&forecastStatus(forecasts,f)==='draft'):null;
+   const filtered=facetRows(list,fields,reportFilters),drafts=list.filter(f=>forecastStatus(forecasts,f)==='draft');
+   const lineTable=filtered.length?'<div class="nf-scroll" tabindex="0" role="region" aria-label="Forecast detail"><table class="nf-table"><thead><tr>'+['Representative','Pharmacy','Product','Expected quantities','Status',...(canDraft?['Actions']:[])].map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+filtered.map(f=>{const status=forecastStatus(forecasts,f);return '<tr>'+[c.reps.find(r=>r.id===forecastRep(f))?.name||forecastRep(f),f.customerName,f.productName,f.qty,status==='final'?'Final':'Draft'].map(x=>'<td><bdi>'+esc(x)+'</bdi></td>').join('')+(canDraft?'<td>'+ (status==='draft'?'<div class="nf-tabs"><button type="button" class="button ghost" data-forecast-edit="'+esc(f.id)+'">Edit</button><button type="button" class="button ghost" data-forecast-delete="'+esc(f.id)+'">Delete</button></div>':'—')+'</td>':'')+'</tr>'}).join('')+'</tbody></table></div>':'<p class="nf-muted">No records for this selection.</p>';
+   const form=canDraft?(edit?panel('Edit forecast draft','<p class="nf-muted">'+esc(edit.customerName)+' · '+esc(edit.productName)+' · '+esc(edit.month)+'</p><form data-sales-form="forecast-edit"><div class="nf-grid">'+field('Expected sales units','<input name="qty" type="number" step="1" min="0" max="999999" required value="'+esc(edit.qty)+'">')+'</div><div class="nf-tabs">'+submit('Save changes')+'<button type="button" class="button ghost" data-forecast-cancel>Cancel</button></div></form><p class="nf-muted">To change pharmacy, product or month, delete this draft and add a new one.</p>'):panel('Enter monthly forecast','<p class="nf-muted">Save each pharmacy and SKU as a draft. You can change or remove draft lines before submitting the entire month.</p><form data-sales-form="forecast"><div class="nf-grid">'+field('Month','<input type="month" required name="month" value="'+month+'">')+field('Area',select('forecastArea',areas,'Choose assigned area first'))+field('Pharmacy','<select required disabled name="customerId"><option value="">Choose area first</option></select>')+field('New pharmacy name (adds to directory on save)','<input name="newPharmacyName" maxlength="120" minlength="3" dir="auto" disabled>')+field('Product',select('productId',c.products.filter(p=>p.active!==false),'Choose product'))+field('Expected sales units','<input name="qty" type="number" step="1" min="0" max="999999" required>')+'</div>'+submit('Save draft')+'</form>')):'';
+   const finalAction=c.rep&&!team?(locked?'<p class="nf-muted" role="status"><strong>Final submission locked</strong> · This month can no longer be edited or reopened by the representative.</p>':canDraft?'<div class="nf-tabs"><button type="button" class="button primary" data-forecast-submit '+(drafts.length?'':'disabled')+'>Submit final forecast ('+drafts.length+' draft'+(drafts.length===1?'':'s')+')</button></div><p class="nf-muted">Final submission locks all records for the reporting month, including lines outside the current filters.</p>':''):'<p class="nf-muted">Final forecasts count toward performance; draft lines are for review only.</p>';
+   body=panel('Reporting period',period)+form+panel('Forecast detail',report+lineTable+finalAction);
+   root.innerHTML=`<div class="nf">${heading('Sales forecast','Draft, edit and remove forecast lines, then submit the complete month. Previously finalized rows remain locked. Forecasts do not change actual sales.')}<p class="nf-feedback" role="status">${esc(flash)}</p>${body}</div>`;
    const f=root.querySelector('[data-sales-form=forecast]');if(f)syncNewPharmacy(f);
   } else {
    const online=(c.orders?.orders||[]).filter(o=>o.source&&o.status==='posted'&&o.postedDate?.startsWith(month));
@@ -126,8 +169,8 @@ export function mountPerformance(root,{context,visits,kind,canAddPharmacy=()=>fa
   }
  }
  root.onchange=e=>{
-  if(e.target.hasAttribute('data-sales-month')&&monthOK(e.target.value)){month=e.target.value;targetEdit=false;render();return;}
-  if(e.target.dataset.salesFacet){const c=context(),team=management(c),list=kind==='forecast'?readLocal(FORECAST).filter(f=>f.month===month&&(team||f.rep===c.rep)):detailMetrics(c,readLocal(TARGETS),month),fields=kind==='forecast'?{...(team?{rep:f=>f.rep}:{}),area:f=>c.customers.find(x=>x.id===f.customerId)?.area,customer:f=>f.customerId,product:f=>f.productId}:{...(team?{rep:t=>t.rep}:{}),area:t=>areaKey(t.governorate,t.area),product:t=>t.productId};reportFilters=reconcileFacets(list,fields,reportFilters,{[e.target.dataset.salesFacet]:e.target.value});render();return;}
+  if(e.target.hasAttribute('data-sales-month')&&monthOK(e.target.value)){month=e.target.value;targetEdit=false;forecastEdit='';render();return;}
+  if(e.target.dataset.salesFacet){const c=context(),team=management(c),list=kind==='forecast'?forecastLines(readLocal(FORECAST),month,team?'':c.rep):detailMetrics(c,readLocal(TARGETS),month),fields=kind==='forecast'?{...(team?{rep:forecastRep}:{}),area:f=>c.customers.find(x=>x.id===f.customerId)?.area,customer:f=>f.customerId,product:f=>f.productId}:{...(team?{rep:t=>t.rep}:{}),area:t=>areaKey(t.governorate,t.area),product:t=>t.productId};reportFilters=reconcileFacets(list,fields,reportFilters,{[e.target.dataset.salesFacet]:e.target.value});render();return;}
   if(e.target.name==='forecastArea'){syncForecastPharmacies(e.target.form);return;}
   if(e.target.name==='customerId'&&e.target.form?.dataset.salesForm==='forecast'){syncNewPharmacy(e.target.form);return;}
   const f=e.target.closest('[data-sales-form=detail]');if(!f)return;
@@ -135,13 +178,44 @@ export function mountPerformance(root,{context,visits,kind,canAddPharmacy=()=>fa
   if(e.target.name==='areaKey')selectedArea=e.target.value;
   if(e.target.name==='productId')selectedProduct=e.target.value;
  };
- root.onclick=e=>{const b=e.target.closest('[data-target-edit]');if(!b)return;const c=context();if(!management(c)||cloudLive()&&(!canWriteScreen(globalThis.NexCloud.identity(),'targets')||globalThis.NexCloud.previewing?.()))return;const t=detailMetrics(c,readLocal(TARGETS),month)[Number(b.dataset.targetEdit)];if(!t)return;selectedRep=t.rep;selectedArea=areaKey(t.governorate,t.area);selectedProduct=t.productId;targetEdit=true;render();root.querySelector('[data-sales-form=detail]')?.scrollIntoView({block:'nearest'});};
- root.onsubmit=async e=>{const mode=e.target.dataset.salesForm;if(!mode)return;e.preventDefault();const x=Object.fromEntries(new FormData(e.target)),btn=e.submitter;let c=context();if(btn?.disabled)return;if(btn)btn.disabled=true;try{
- const key=mode==='forecast'?FORECAST:TARGETS;
- if(mode==='forecast'&&cloudLive()&&globalThis.NexCloud.previewing?.())throw Error('Preview is read-only.');
- if(mode!=='forecast'&&cloudLive()&&(!canWriteScreen(globalThis.NexCloud.identity(),'targets')||globalThis.NexCloud.previewing?.()))throw Error('You have viewing access only.');
+ function forecastWriteAllowed(c){return c.rep&&!management(c)&&(!cloudLive()||(!globalThis.NexCloud.previewing?.()&&canWriteScreen(globalThis.NexCloud.identity(),'forecast')));}
+ async function persistForecast(rows){const row=rows.at(-1);if(cloudLive())await putShared(FORECAST,row);else writeLocal(FORECAST,rows);}
+ const actorUid=()=>cloudLive()?globalThis.NexCloud.identity()?.uid:undefined;
+ function showForecastError(err){const el=root.querySelector('.nf-feedback');if(el){el.textContent=err.message;el.setAttribute('role','alert');}}
+ root.onclick=async e=>{
+  const f=e.target.closest('[data-forecast-edit],[data-forecast-delete],[data-forecast-submit],[data-forecast-cancel]');
+  if(f){const c=context();if(!forecastWriteAllowed(c)||forecastBusy)return;
+   try{
+    if(f.hasAttribute('data-forecast-cancel')){forecastEdit='';render();return;}
+    const rows=readLocal(FORECAST);assertForecastOpen(rows,c.rep,month);
+    if(f.hasAttribute('data-forecast-edit')){const line=rows.find(r=>r.id===f.dataset.forecastEdit&&forecastRep(r)===c.rep&&r.month===month&&r.status==='draft');if(!line)throw Error('Draft not found; refresh.');forecastEdit=line.id;render();root.querySelector('[data-sales-form=forecast-edit]')?.scrollIntoView({block:'nearest'});return;}
+    if(f.hasAttribute('data-forecast-delete')){
+     const line=rows.find(r=>r.id===f.dataset.forecastDelete&&forecastRep(r)===c.rep&&r.month===month&&r.status==='draft');
+     if(!line)throw Error('Draft not found; refresh.');
+     if(!confirm('Delete this draft forecast for '+line.customerName+' / '+line.productName+'?'))return;
+     forecastBusy=true;f.disabled=true;await persistForecast(removeForecastDraft(rows,line.id,c,undefined,actorUid()));if(forecastEdit===line.id)forecastEdit='';flash='Draft deleted.';render();return;
+    }
+    if(!confirm('Submit the entire forecast for '+month+'? All draft lines will become final. You cannot edit, delete or add rows to this month afterwards.'))return;
+    forecastBusy=true;f.disabled=true;await persistForecast(submitForecastMonth(rows,c.rep,month,undefined,actorUid()));forecastEdit='';flash='Final forecast submitted. This month is locked.';render();return;
+   }catch(err){showForecastError(err)}finally{forecastBusy=false;f.disabled=false}return;
+  }
+  const b=e.target.closest('[data-target-edit]');if(!b)return;const c=context();if(!management(c)||cloudLive()&&(!canWriteScreen(globalThis.NexCloud.identity(),'targets')||globalThis.NexCloud.previewing?.()))return;const t=detailMetrics(c,readLocal(TARGETS),month)[Number(b.dataset.targetEdit)];if(!t)return;selectedRep=t.rep;selectedArea=areaKey(t.governorate,t.area);selectedProduct=t.productId;targetEdit=true;render();root.querySelector('[data-sales-form=detail]')?.scrollIntoView({block:'nearest'});
+ };
+ root.onsubmit=async e=>{const mode=e.target.dataset.salesForm;if(!mode)return;e.preventDefault();const x=Object.fromEntries(new FormData(e.target)),btn=e.submitter;let c=context();if(btn?.disabled||forecastBusy)return;if(btn)btn.disabled=true;const isForecast=mode.startsWith('forecast');if(isForecast)forecastBusy=true;try{
+ const key=isForecast?FORECAST:TARGETS;
+ if(isForecast&&!forecastWriteAllowed(c))throw Error('You have viewing access only.');
+ if(!isForecast&&cloudLive()&&(!canWriteScreen(globalThis.NexCloud.identity(),'targets')||globalThis.NexCloud.previewing?.()))throw Error('You have viewing access only.');
+ if(mode==='forecast-edit'){
+  const rows=readLocal(FORECAST),line=rows.find(r=>r.id===forecastEdit&&forecastRep(r)===c.rep&&r.month===month&&r.status==='draft');
+  if(!line)throw Error('Draft changed. Refresh before editing.');
+  const area=visitAreaOptions(c).find(a=>forecastPharmacies(c,a.id).some(p=>p.id===line.customerId));if(!area)throw Error('This pharmacy is no longer assigned; delete the draft instead.');
+  Object.assign(x,{editId:line.id,month:line.month,forecastArea:area.id,customerId:line.customerId,productId:line.productId});
+ }
+ if(isForecast){
+  // Validate the complete input and month before any directory side effect.
+  forecastValues(x,c);assertForecastOpen(readLocal(FORECAST),c.rep,x.month);
+ }
  if(mode==='forecast'&&x.customerId===NEW_PHARMACY){
-  forecastValues(x,c);
   const area=forecastRegistrationArea(c,x.forecastArea);
   if(!area||!canAddPharmacy()||!addPharmacy)throw Error('You cannot add a pharmacy in this area. Ask your supervisor.');
   if(String(x.newPharmacyName||'').trim().length<3)throw Error('Enter the new pharmacy name (at least 3 characters).');
@@ -150,10 +224,10 @@ export function mountPerformance(root,{context,visits,kind,canAddPharmacy=()=>fa
   // If saving the forecast fails, keep the real pharmacy selected for a safe retry.
   if(root.isConnected&&e.target.isConnected){syncForecastPharmacies(e.target);e.target.elements.customerId.value=created.id;e.target.elements.customerId.dispatchEvent(new Event('change',{bubbles:true}));}
  }
- const rows=mode==='forecast'?recordForecast(readLocal(key),x,c):mode==='detail'?recordDetailedTarget(readLocal(key),x,c):recordTarget(readLocal(key),x,c);
- if(cloudLive()){const r=rows.at(-1);const id=r.id||[r.rep,r.month,...(mode==='forecast'?[r.customerId,r.productId]:[])].join('__');await putShared(key,{...r,id,repId:r.rep});}else writeLocal(key,rows);
- month=x.month;targetEdit=false;flash=mode==='forecast'?'Forecast saved.':mode==='detail'?'SKU target saved.':'Targets saved.';render();
- }catch(err){const s=root.querySelector('.nf-feedback');s.textContent=err.message;s.setAttribute('role','alert');}finally{if(btn)btn.disabled=false;}};
+ if(isForecast){const rows=recordForecast(readLocal(FORECAST),x,c,undefined,actorUid());await persistForecast(rows);forecastEdit='';flash='Forecast draft saved.';}
+ else{const rows=mode==='detail'?recordDetailedTarget(readLocal(key),x,c):recordTarget(readLocal(key),x,c);if(cloudLive()){const r=rows.at(-1);await putShared(key,{...r,id:r.id||[r.rep,r.month].join('__'),repId:r.rep});}else writeLocal(key,rows);flash=mode==='detail'?'SKU target saved.':'Targets saved.';}
+ month=x.month;targetEdit=false;render();
+ }catch(err){showForecastError(err)}finally{forecastBusy=false;if(btn)btn.disabled=false;}};
  loadForPage(root,[FORECAST,TARGETS,'nex-wellness.field-visits.v1'],render);
 }
 export function mountOnline(root,{context,save}){

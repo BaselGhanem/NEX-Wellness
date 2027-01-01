@@ -1,8 +1,9 @@
 // Live master and history loading. No demo seed, no local cache.
-import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=1';
-import {recordDetailedTarget} from './nex-performance.mjs?v=6';
-import {areaOptions,parseCoverage,assignedAreaOptions,entityTypes,updateFoundation} from './nex-foundation.mjs?v=4';
-import {repEntityEditing,repEntityTypes,canManageRepEntityEditing,canWriteScreen} from './nex-access.mjs?v=4';
+import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010101';
+import {recordDetailedTarget} from './nex-performance.mjs?v=2027010101';
+import {areaOptions,parseCoverage,assignedAreaOptions,entityTypes,updateFoundation,availabilityEditorMarkup,readAvailabilityForm,bindAvailabilityEditors,syncAvailabilityEditors} from './nex-foundation.mjs?v=2027010101';
+import {visitAvailabilityTypes,normalizeVisitAvailability,visitAvailabilityRows,visitAvailabilityText} from './nex-visit-availability.mjs?v=2027010101';
+import {repEntityEditing,repEntityTypes,canManageRepEntityEditing,canWriteScreen} from './nex-access.mjs?v=2027010101';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const idOK=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(v);
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -219,8 +220,8 @@ export function mountLiveImport(root,{cloud=globalThis.NexCloud,onChanged=()=>{}
  q('kind').onchange=()=>{q('file').value='';q('text').value='';reset();};q('text').oninput=()=>{q('file').value='';reset();};reset();
  const download=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);};
  q('download').onclick=()=>{const k=q('kind').value;download(new Blob(['\uFEFF'+importFields[k].join(',')+'\r\n'],{type:'text/csv;charset=utf-8'}),'NEX-'+k+'-template.csv');};
- q('excel').onclick=async()=>{const k=q('kind').value;try{const {buildWorkbook}=await import('./xlsx.mjs?v=2');const cols=importFields[k].map(x=>({label:x,kind:['price','value','sales'].includes(x)?'money':['units','bonus','visits','frequency','targetUnits'].includes(x)?'int':'text',width:20}));download(await buildWorkbook({title:'NEX · '+k,subtitle:'Enter values under the exact headers. IDs, phone and dates as text.',columns:cols,rows:[],template:true}),'NEX-'+k+'-template.xlsx');}catch(e){status.textContent=e.message;}};
- q('file').onchange=async()=>{const f=q('file').files[0],k=q('kind').value;q('text').value='';reset();if(!f)return;const rev=revision;lock(true);try{check(f.size<=2e6,'File exceeds 2 MB');let value;if(/\.xlsx$/i.test(f.name)){const {readXlsxRows}=await import('./nex-excel-import.mjs?v=1');const x=await readXlsxRows(await f.arrayBuffer(),importFields[k]);check(importFields[k].filter(h=>!optionalFields[k].includes(h)).every(h=>x.headers.includes(h)),'Missing required Excel columns.');value=JSON.stringify(x.rows,null,2);}else{check(/\.(csv|json)$/i.test(f.name),'Choose XLSX, CSV or JSON.');value=await f.text();}if(rev!==revision)return;q('text').value=value;status.textContent='File read locally. Run Dry run to validate before saving.';}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);}};
+ q('excel').onclick=async()=>{const k=q('kind').value;try{const {buildWorkbook}=await import('./xlsx.mjs?v=2027010101');const cols=importFields[k].map(x=>({label:x,kind:['price','value','sales'].includes(x)?'money':['units','bonus','visits','frequency','targetUnits'].includes(x)?'int':'text',width:20}));download(await buildWorkbook({title:'NEX · '+k,subtitle:'Enter values under the exact headers. IDs, phone and dates as text.',columns:cols,rows:[],template:true}),'NEX-'+k+'-template.xlsx');}catch(e){status.textContent=e.message;}};
+ q('file').onchange=async()=>{const f=q('file').files[0],k=q('kind').value;q('text').value='';reset();if(!f)return;const rev=revision;lock(true);try{check(f.size<=2e6,'File exceeds 2 MB');let value;if(/\.xlsx$/i.test(f.name)){const {readXlsxRows}=await import('./nex-excel-import.mjs?v=2027010101');const x=await readXlsxRows(await f.arrayBuffer(),importFields[k]);check(importFields[k].filter(h=>!optionalFields[k].includes(h)).every(h=>x.headers.includes(h)),'Missing required Excel columns.');value=JSON.stringify(x.rows,null,2);}else{check(/\.(csv|json)$/i.test(f.name),'Choose XLSX, CSV or JSON.');value=await f.text();}if(rev!==revision)return;q('text').value=value;status.textContent='File read locally. Run Dry run to validate before saving.';}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);}};
  q('check').onclick=async()=>{if(busy)return;reset();const rev=revision,k=q('kind').value,input=q('text').value;lock(true);status.textContent='Validating against current cloud records…';try{const d=await loadLiveDataset(cloud),old=k==='entityAliases'?[]:await cloud.list(k),p=parseImport(input,k,d,old);if(rev!==revision)return;plan=p;status.textContent=[p.records.length+' new, '+p.skip+' unchanged, '+p.preserved+' preserved (existing corrections), '+p.errors.length+' invalid',...p.errors].join('\n');}catch(e){if(rev===revision)status.textContent=e.message;}finally{lock(false);if(rev===revision&&plan)save.disabled=!!plan.errors.length||!plan.records.length;}};
  save.onclick=async()=>{if(busy||!plan)return;const p=plan;lock(true);status.textContent='Saving validated records…';try{const count=await commitImport(cloud,p);status.textContent=count+' records saved. Re-import is safe for identical IDs.';plan=null;await onChanged();}catch(e){plan=null;status.textContent='Import stopped: '+e.message+'; run dry validation again. Previously confirmed rows remain.';}finally{lock(false);}};
 }
@@ -235,7 +236,7 @@ export async function updateMasterFields(cloud,kind,id,expected,patch){
  check(Object.keys(patch).length>0&&Object.keys(patch).every(k=>fields.includes(k)&&Object.hasOwn(expected,k)),'Invalid master correction');
  return cloud.transaction(async tx=>{
   const row=await tx.get(kind,id);
-  check(!Object.hasOwn(patch,'name')||(kind==='entities'&&cloud.identity()?.role==='country'&&required(patch.name,120)===patch.name),'Valid GM client name required');
+  check(!Object.hasOwn(patch,'name')||(kind==='entities'&&manager(cloud.identity()?.role)&&canWriteScreen(cloud.identity(),'accounts')&&required(patch.name,120)===patch.name),'Valid client name and manager directory edit access required');
   check(row && !row.aliasOf && (kind!=='entities'||row.active!==false),'Master record is no longer available');
   for(const k of Object.keys(patch)){
    const old=k==='price'?Number(row[k]):['area','governorate'].includes(k)?row[k]||'':row[k]??null,prior=['area','governorate'].includes(k)?expected[k]||'':expected[k]??null;
@@ -244,15 +245,17 @@ export async function updateMasterFields(cloud,kind,id,expected,patch){
   tx.put(kind,id,{...row,...patch});
  });
 }
-const editableEntityFields=['name','contact','phone','address','bestTime','frequency','interval','specialty'];
-const entityValue=(row,k)=>k==='frequency'?(row[k]==null||row[k]===''?null:Number(row[k])):String(row[k]??'');
+const editableEntityFields=['name','contact','phone','address','bestTime','frequency','interval','specialty','visitAvailability'];
+const entityValue=(row,k)=>k==='visitAvailability'?JSON.stringify(visitAvailabilityRows(row)):k==='frequency'?(row[k]==null||row[k]===''?null:Number(row[k])):String(row[k]??'');
 const repOwnsEntity=(actor,row)=>repEntityEditing(actor)&&row&&row.repId===(actor.repId||actor.rep)&&repEntityTypes.has(row.type)&&row.active!==false&&!row.aliasOf;
 const cleanText=(v,max)=>{const text=String(v??'').trim().replace(/\s+/g,' ');check(text.length<=max,'Field exceeds maximum length.');return text;};
 export function repEntityPatch(actor,row,form){
- check(repOwnsEntity(actor,row),'You may only edit active pharmacies and doctors in your assigned territory.');
- const fields=editableEntityFields.filter(k=>k!=='specialty'||row.type==='doctor');
+ check(repOwnsEntity(actor,row),'You may only edit active pharmacies, doctors and clinics in your assigned territory.');
+ const fields=editableEntityFields.filter(k=>k!=='visitAvailability'&&(k!=='specialty'||row.type==='doctor'));
  const values={name:cleanText(form.name,120),contact:cleanText(form.contact,100),phone:cleanText(form.phone,32),address:cleanText(form.address,160),bestTime:cleanText(form.bestTime,5),frequency:form.frequency===''||form.frequency==null?null:Number(form.frequency),interval:String(form.interval??''),specialty:cleanText(form.specialty,120)};
  const patch={};for(const k of fields)if(Object.hasOwn(form,k)&&values[k]!==entityValue(row,k))patch[k]=values[k];
+ const availability=readAvailabilityForm(form);
+ if(availability!==undefined){check(visitAvailabilityTypes.has(row.type),'Weekly visiting hours are not available for this client type.');if(JSON.stringify(availability)!==entityValue(row,'visitAvailability'))patch.visitAvailability=availability;}
  if(Object.hasOwn(patch,'name'))check(patch.name.length>=3,'Enter a valid client name.');
  if(Object.hasOwn(patch,'contact'))check(!patch.contact||patch.contact.length>=2,'Enter at least two characters for contact.');
  if(Object.hasOwn(patch,'phone'))check(!patch.phone||(/^\+?[0-9 ()-]{7,24}$/.test(patch.phone)&&patch.phone.replace(/\D/g,'').length>=7),'Enter a valid phone number.');
@@ -260,23 +263,63 @@ export function repEntityPatch(actor,row,form){
  if(Object.hasOwn(patch,'frequency')||Object.hasOwn(patch,'interval'))check((values.frequency===null&&!values.interval)||(Number.isInteger(values.frequency)&&values.frequency>=1&&values.frequency<=99&&['week','month'].includes(values.interval)),'Enter a visit frequency and its period, or leave both blank.');
  return patch;
 }
+const archiveEntityTypes=new Set(['doctor','pharmacy','clinic','center']);
+export const canArchiveEntity=(actor,row)=>Boolean(row&&archiveEntityTypes.has(row.type)&&row.active!==false&&!row.aliasOf&&(repOwnsEntity(actor,row)||(manager(actor?.role)&&canWriteScreen(actor,'accounts'))));
+export const canRestoreEntity=(actor,row)=>Boolean(row?.active===false&&row.archivedAt&&!row.aliasOf&&archiveEntityTypes.has(row.type)&&manager(actor?.role)&&canWriteScreen(actor,'accounts'));
+export async function archiveEntity(cloud,expected,{now=new Date()}={}){
+ const actor=cloud.identity();
+ check(!cloud.previewing?.()&&actor?.uid&&canArchiveEntity(actor,expected),'Client removal is disabled or unavailable in this territory.');
+ // Removal must not interrupt an order awaiting approval/delivery/invoicing.
+ // Query only the actor's allowed orders; security rules still enforce ownership.
+ check(typeof cloud.readAllowed!=='function'||cloud.readAllowed('orders'),'Ask the GM to remove this client because open orders cannot be verified with your current access.');
+ const orders=await cloud.list('orders');
+ check(!orders.some(o=>o.customerId===expected.id&&!['posted','rejected'].includes(o.status)),'This client has an unfinished order. Complete or reject the order before removing the client.');
+ return cloud.transaction(async tx=>{
+  const row=await tx.get('entities',expected.id),fresh=cloud.identity();
+  check(fresh?.uid===actor.uid&&canArchiveEntity(fresh,row)&&row.repId===expected.repId,'This client is no longer available in your territory. Refresh and review.');
+  tx.put('entities',expected.id,{...row,active:false,archivedAt:now.toISOString(),archivedByUid:actor.uid});return true;
+ });
+}
+export async function restoreEntity(cloud,expected,{now=new Date()}={}){
+ const actor=cloud.identity();
+ check(!cloud.previewing?.()&&actor?.uid&&canRestoreEntity(actor,expected),'Manager directory edit access is required to restore a client.');
+ return cloud.transaction(async tx=>{
+  const row=await tx.get('entities',expected.id),fresh=cloud.identity();
+  check(fresh?.uid===actor.uid&&canRestoreEntity(fresh,row)&&row.repId===expected.repId,'This client is no longer archived. Refresh and review.');
+  tx.put('entities',expected.id,{...row,active:true,restoredAt:now.toISOString(),restoredByUid:actor.uid});return true;
+ });
+}
 export async function updateRepEntity(cloud,expected,patch){
  const me=cloud.identity();
  check(!cloud.previewing?.()&&repOwnsEntity(me,expected),'Client-directory edits are disabled or unavailable for this account.');
- check(Object.keys(patch).every(k=>editableEntityFields.includes(k)&&(k!=='specialty'||expected.type==='doctor')),'This client field cannot be changed.');
+ check(Object.keys(patch).every(k=>editableEntityFields.includes(k)&&(k!=='specialty'||expected.type==='doctor')&&(k!=='visitAvailability'||visitAvailabilityTypes.has(expected.type))),'This client field cannot be changed.');
+ if(Object.hasOwn(patch,'visitAvailability'))patch={...patch,visitAvailability:normalizeVisitAvailability(patch.visitAvailability)};
  if(!Object.keys(patch).length)return false;
  return cloud.transaction(async tx=>{
   const row=await tx.get('entities',expected.id);
   check(repOwnsEntity(cloud.identity(),row)&&row.type===expected.type,'This client is no longer available in your territory.');
-  for(const k of Object.keys(patch))check(entityValue(row,k)===entityValue(expected,k)||entityValue(row,k)===patch[k],'Another user changed this client. Review the latest value before saving.');
+  for(const k of Object.keys(patch))check(entityValue(row,k)===entityValue(expected,k)||entityValue(row,k)===(k==='visitAvailability'?JSON.stringify(patch[k]):patch[k]),'Another user changed this client. Review the latest value before saving.');
   tx.put('entities',expected.id,{...row,...patch});return true;
+ });
+}
+export async function updateManagerVisitAvailability(cloud,expected,availability){
+ const actor=cloud.identity();
+ check(!cloud.previewing?.()&&manager(actor?.role)&&canWriteScreen(actor,'accounts')&&expected?.active!==false&&visitAvailabilityTypes.has(expected?.type),'Manager directory edit access required.');
+ const ranges=normalizeVisitAvailability(availability);
+ return cloud.transaction(async tx=>{
+  const row=await tx.get('entities',expected.id),fresh=cloud.identity();
+  check(row&&row.active!==false&&!row.aliasOf&&row.type===expected.type&&fresh?.uid===actor.uid&&manager(fresh.role)&&canWriteScreen(fresh,'accounts'),'This client is no longer available. Refresh and review.');
+  check(entityValue(row,'visitAvailability')===entityValue(expected,'visitAvailability')||entityValue(row,'visitAvailability')===JSON.stringify(ranges),'Another user changed the weekly visiting hours. Review the latest values before saving.');
+  tx.put('entities',row.id,{...row,visitAvailability:ranges});return true;
  });
 }
 // A new client can be registered directly from an order. No visit is required or created.
 export async function createOrderPharmacy(cloud,form,dataset,{id=()=>crypto.randomUUID()}={}){
  const me=cloud.identity(),rep=me?.repId||me?.rep;
  check(!cloud.previewing?.()&&repEntityEditing(me)&&rep,'Client-directory additions are disabled for this representative.');
- const draft=updateFoundation({entities:[],audit:[],assignments:{}},{type:'add',entityType:'pharmacy',name:form.name,area:form.area},{role:me.role,rep,reps:dataset.reps,legacy:dataset.entities||dataset.customers,person:me.person,areaOptions:assignedAreaOptions(dataset,rep)},{id});
+ const entityType=form.entityType||'pharmacy';
+ check(['pharmacy','clinic'].includes(entityType),'Choose Pharmacy or Clinic for a trade account.');
+ const draft=updateFoundation({entities:[],audit:[],assignments:{}},{type:'add',entityType,name:form.name,area:form.area},{role:me.role,rep,reps:dataset.reps,legacy:dataset.entities||dataset.customers,person:me.person,areaOptions:assignedAreaOptions(dataset,rep)},{id});
  const row=draft.entities[0];
  await cloud.create('entities',row.id,row);return row;
 }
@@ -307,11 +350,11 @@ const clientFields=(row={})=>formInput('Client name','name',row.name||'','requir
  formInput('Contact','contact',row.contact||'','maxlength="100" dir="auto"')+
  formInput('Phone','phone',row.phone||'','maxlength="32" type="tel"')+
  formInput('Address','address',row.address||'','maxlength="160" dir="auto"')+visitFields(row);
-const repEditForm=row=>'<details class="nf-card"><summary>Edit client details</summary><p>Territory, type and historical records are protected.</p><form class="nf-grid" data-live="edit-entity"><input type="hidden" name="id" value="'+esc(row.id)+'">'+clientFields(row)+(row.type==='doctor'?formInput('Specialty','specialty',row.specialty||'','maxlength="120" dir="auto"'):'')+'<button class="button primary">Save client details</button></form></details>';
+const repEditForm=row=>'<details class="nf-card"><summary>Edit client details</summary><p>Territory, type and historical records are protected.</p><form class="nf-grid" data-live="edit-entity"><input type="hidden" name="id" value="'+esc(row.id)+'">'+clientFields(row)+availabilityEditorMarkup(row)+(row.type==='doctor'?formInput('Specialty','specialty',row.specialty||'','maxlength="120" dir="auto"'):'')+'<button class="button primary">Save client details</button></form></details>';
 const toggleMarkup=(u,editable)=>{
  const enabled=repEntityEditing(u);
  const state=enabled?'Enabled':'Disabled';
- return '<article class="nf-entry"><strong>'+esc(u.person||u.email)+'</strong><small>'+esc(u.repId)+' · Client & doctor additions and edits</small>'+
+ return '<article class="nf-entry"><strong>'+esc(u.person||u.email)+'</strong><small>'+esc(u.repId)+' · Client, doctor & clinic additions and edits</small>'+
  (editable?'<form data-live="rep-toggle" class="nf-inline"><input type="hidden" name="email" value="'+esc(u.email)+'"><input type="hidden" name="enabled" value="'+(!enabled)+'"><button type="submit" role="switch" class="button '+(enabled?'primary':'ghost')+'" aria-label="Allow '+esc(u.person||u.email)+' to add and edit clients" aria-checked="'+enabled+'"><span aria-hidden="true">'+(enabled?'●':'○')+'</span> '+state+'</button></form>':'<p>'+state+'</p>')+'</article>';
 };
 export function mountLiveMaster(root,{cloud=globalThis.NexCloud,onChanged=()=>{},settings=false}={}){
@@ -325,25 +368,31 @@ export function mountLiveMaster(root,{cloud=globalThis.NexCloud,onChanged=()=>{}
    const allowedTypes=Object.entries(entityTypes).filter(([k])=>adminEdit||repEntityTypes.has(k));
    const productForm=adminEdit?'<form data-live="product" class="nf-grid">'+field('SKU / ID','<input required name="id" maxlength="100">')+field('Product name','<input required name="name" maxlength="120">')+field('Category','<input required name="category">')+field('Commercial unit','<input required name="unit">')+field('Trade price (JOD)','<input required type="number" min="0.001" step="0.001" name="price">')+'<button class="button primary">Create product</button></form>':'';
    const mayAdd=adminEdit||repId&&repEntityEditing(me);
-   const entityForm=mayAdd?'<section class="nf-card"><h2>Add entity</h2><form data-live="entity" class="nf-grid">'+field('Type','<select required name="entityType">'+opts(allowedTypes.map(([id,name])=>({id,name})))+'</select>')+field('Area','<select required name="area">'+opts(adminEdit?[]:assignedAreaOptions(data,repId))+'</select>')+field('Representative',adminEdit?'<select required name="repId">'+opts(rs)+'</select>':'<input readonly value="'+esc(repId)+'" name="repId">')+clientFields()+'<button class="button primary">Add entity</button></form></section>':(!admin?'<section class="nf-card"><h2>Directory access</h2><p>View only · Your supervisor has disabled adding and editing clients. Existing records remain available.</p></section>':'');
+   const entityForm=mayAdd?'<section class="nf-card"><h2>Add entity</h2><form data-live="entity" class="nf-grid">'+field('Type','<select required name="entityType">'+opts(allowedTypes.map(([id,name])=>({id,name})))+'</select>')+field('Area','<select required name="area">'+opts(adminEdit?[]:assignedAreaOptions(data,repId))+'</select>')+field('Representative',adminEdit?'<select required name="repId">'+opts(rs)+'</select>':'<input readonly value="'+esc(repId)+'" name="repId">')+clientFields()+availabilityEditorMarkup({},true)+'<button class="button primary">Add entity</button></form></section>':(!admin?'<section class="nf-card"><h2>Directory access</h2><p>View only · Your supervisor has disabled adding and editing clients. Existing records remain available.</p></section>':'');
    const products=data.products.map(p=>'<article class="nf-entry"><strong>'+esc(p.name)+' · '+esc(p.id)+'</strong><small>'+esc(p.category)+'</small>'+(adminEdit?'<form class="nf-inline" data-live="price"><input type="hidden" name="id" value="'+esc(p.id)+'"><label>JOD <input required name="price" type="number" min="0.001" step="0.001" value="'+esc(p.price)+'"></label><button class="button ghost">Update price</button></form>':'<p>JOD '+esc(p.price)+'</p>')+'</article>').join('');
    const directoryFields={...(admin?{rep:x=>x.repId}:{}),governorate:x=>x.governorate,area:x=>x.area,type:x=>x.type};
-   const directoryRows=data.entities.filter(x=>[x.name,x.area,x.governorate,x.contact,x.phone].join(' ').toLowerCase().includes(query.toLowerCase()));
-   directoryFilter=reconcileFacets(data.entities,directoryFields,directoryFilter);
-   const directoryOptions=facetOptions(data.entities,directoryFields,directoryFilter,{rep:x=>rs.find(r=>r.id===x.repId)?.name||x.repId,type:x=>entityTypes[x.type]||x.type});
+   const activeDirectory=data.entities.filter(x=>x.active!==false);
+   const matchesSearch=x=>nameKey([x.name,x.area,x.governorate,x.contact,x.phone].join(' ')).includes(nameKey(query));
+   const directoryRows=activeDirectory.filter(matchesSearch);
+   directoryFilter=reconcileFacets(activeDirectory,directoryFields,directoryFilter);
+   const directoryOptions=facetOptions(activeDirectory,directoryFields,directoryFilter,{rep:x=>rs.find(r=>r.id===x.repId)?.name||x.repId,type:x=>entityTypes[x.type]||x.type});
    const directoryControls='<div class="nf-grid">'+Object.entries(directoryOptions).map(([k,items])=>field({rep:'Representative',governorate:'Governorate',area:'Area',type:'Entity type'}[k],'<select data-directory-facet="'+k+'"><option value="">All</option>'+items.map(a=>'<option value="'+esc(a.id)+'" '+(a.id===directoryFilter[k]?'selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select>')).join('')+'</div>';
-   const entities=facetRows(directoryRows,directoryFields,directoryFilter).map(e=>'<article class="nf-entry"><strong>'+esc(e.name)+' · '+esc(e.type)+'</strong><small>'+esc(e.area)+' · '+esc(rs.find(r=>r.id===e.repId)?.name||e.repId)+'</small><p>'+[e.contact,e.phone].filter(Boolean).map(esc).join(' · ')+'</p>'+([e.address,e.bestTime,e.frequency?e.frequency+' / '+e.interval:'',e.specialty,e.sourceStatus,e.sourceSample,e.notes].filter(Boolean).map(x=>'<p dir="auto">'+esc(x)+'</p>').join(''))+((e.aliasDetails||[]).map(a=>'<details><summary>Source alias: '+esc(a.name)+'</summary>'+[a.contact,a.phone,a.address,a.specialty,a.sourceStatus,a.sourceSample,a.notes].filter(Boolean).map(v=>'<p dir="auto">'+esc(v)+'</p>').join('')+'</details>').join(''))+(me.role==='country'?'<form class="nf-inline" data-live="rename"><input type="hidden" name="id" value="'+esc(e.id)+'"><label>Client name <input name="name" required maxlength="120" value="'+esc(e.name)+'"></label><button class="button ghost">Save name</button></form>':'')+(adminEdit&&e.active!==false?'<details class="nf-card"><summary>Edit territory / assignment</summary><form class="nf-grid" data-live="assign"><input type="hidden" name="id" value="'+esc(e.id)+'">'+formInput('Governorate','governorate',e.governorate||e.area||'','required maxlength="100" dir="auto"')+formInput('Area','area',e.area,'required maxlength="100" dir="auto"')+field('Assigned representative','<select required name="repId">'+rs.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===e.repId?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>')+'<button class="button primary">Save territory</button></form><small>Existing orders and historical sales stay with their original representative.</small></details>':'')+(repOwnsEntity(me,e)?repEditForm(e):'')+'</article>').join('');
+   const renderClients=rows=>facetRows(rows,directoryFields,directoryFilter).map(e=>'<article class="nf-entry"><strong>'+esc(e.name)+' · '+esc(e.type)+'</strong><small>'+esc(e.area)+' · '+esc(rs.find(r=>r.id===e.repId)?.name||e.repId)+'</small><p>'+[e.contact,e.phone].filter(Boolean).map(esc).join(' · ')+'</p>'+([e.address,e.bestTime,visitAvailabilityText(e),e.frequency?e.frequency+' / '+e.interval:'',e.specialty,e.sourceStatus,e.sourceSample,e.notes].filter(Boolean).map(x=>'<p dir="auto">'+esc(x)+'</p>').join(''))+((e.aliasDetails||[]).map(a=>'<details><summary>Source alias: '+esc(a.name)+'</summary>'+[a.contact,a.phone,a.address,a.specialty,a.sourceStatus,a.sourceSample,a.notes].filter(Boolean).map(v=>'<p dir="auto">'+esc(v)+'</p>').join('')+'</details>').join(''))+(adminEdit?'<form class="nf-inline" data-live="rename"><input type="hidden" name="id" value="'+esc(e.id)+'"><label>Client name <input name="name" required maxlength="120" value="'+esc(e.name)+'"></label><button class="button ghost">Save name</button></form>':'')+(adminEdit&&e.active!==false?'<details class="nf-card"><summary>Edit territory / assignment</summary><form class="nf-grid" data-live="assign"><input type="hidden" name="id" value="'+esc(e.id)+'">'+formInput('Governorate','governorate',e.governorate||e.area||'','required maxlength="100" dir="auto"')+formInput('Area','area',e.area,'required maxlength="100" dir="auto"')+field('Assigned representative','<select required name="repId">'+rs.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===e.repId?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>')+'<button class="button primary">Save territory</button></form><small>Existing orders and historical sales stay with their original representative.</small></details>':'')+(repOwnsEntity(me,e)?repEditForm(e):'')+(adminEdit&&visitAvailabilityTypes.has(e.type)?'<details class="nf-card"><summary>Edit weekly visiting hours</summary><form data-live="availability"><input type="hidden" name="id" value="'+esc(e.id)+'">'+availabilityEditorMarkup(e)+'<button class="button primary">Save visiting hours</button></form></details>':'')+(canArchiveEntity(me,e)&&!cloud.previewing?.()?'<form class="nf-inline" data-live="archive-entity"><input type="hidden" name="id" value="'+esc(e.id)+'"><button type="submit" class="button ghost">Remove '+esc(entityTypes[e.type]?.toLowerCase()||e.type)+'</button></form>':'')+'</article>').join('');
+   const entities=renderClients(directoryRows),archivedClients=admin?data.entities.filter(x=>x.active===false&&x.archivedAt):[];
+   const archivePanel=archivedClients.length?'<details class="nf-card"><summary>Archived clients ('+archivedClients.length+')</summary><p>Removed from the active directory. Original records and linked history are retained.</p>'+archivedClients.map(x=>'<article class="nf-entry"><strong><bdi>'+esc(x.name)+'</bdi> · '+esc(entityTypes[x.type]||x.type)+'</strong><small>'+esc(x.area)+' · '+esc(rs.find(r=>r.id===x.repId)?.name||x.repId)+'</small>'+(canRestoreEntity(me,x)&&!cloud.previewing?.()?'<form class="nf-inline" data-live="restore-entity"><input type="hidden" name="id" value="'+esc(x.id)+'"><button type="submit" class="button ghost">Restore client</button></form>':'')+'</article>').join('')+'</details>':'';
    const boundUsers=admin?input.collections.users.filter(u=>repRole(u.role)&&u.active&&!u.deleted&&input.collections.repSlots.some(s=>s.repId===u.repId&&s.email===u.email)):[];
    const groups=territoryGroups(data.entities).filter(g=>rs.some(r=>r.id===g.repId));
    const territoryPanel=adminEdit?'<section class="nf-card"><h2>Representative territories</h2><p>Transfer existing clients by area to another representative. Historical orders and sales are not changed. Review any pending orders before transferring clients. For individual corrections use Edit territory / assignment below.</p><form data-live="territory-transfer" class="nf-grid">'+field('Current representative / area','<select required name="group">'+opts(groups.map(g=>({id:g.key,name:(rs.find(r=>r.id===g.repId)?.name||g.repId)+' · '+(g.governorate||'—')+' / '+(g.area||'—')+' ('+g.rows.length+')'})))+'</select>')+field('New representative','<select required name="repId">'+opts(rs)+'</select>')+'<button class="button primary">Transfer area clients</button></form></section>':'';
    const coveragePanel='<section class="nf-card"><h2>Assigned areas</h2><p>Official coverage list, including areas without existing customers. Historical client assignments are unchanged.</p>'+rs.filter(r=>admin||r.id===repId).map(r=>{const slot=input.collections.repSlots?.find(s=>s.repId===r.id),configured=data.territoryAreas[r.id];return '<article class="nf-entry"><strong>'+esc(r.name)+'</strong><small>'+ (configured?configured.length+' assigned areas':'No coverage list configured')+'</small>'+(configured?'<p dir="auto">'+configured.map(x=>esc(x.name)).join(' · ')+'</p>':'')+(adminEdit&&slot?'<details><summary>Edit assigned areas</summary><form data-live="coverage"><input type="hidden" name="repId" value="'+esc(r.id)+'"><label>Governorate / Area, one per line; optional display label after |<textarea name="areas" rows="8" maxlength="6000" dir="auto">'+esc(slot.coverageAreas||'')+'</textarea></label><button class="button primary">Save assigned areas</button></form></details>':'')+'</article>'}).join('')+'</section>';
    const accessPanel=admin?'<section class="nf-card"><h2>Representative directory editing</h2><p>Enable or disable each representative’s permission to add and edit their own clients and doctors. Their existing records remain visible.</p><div class="nf-list">'+boundUsers.map(u=>toggleMarkup(u,canManageRepEntityEditing(me))).join('')+'</div></section>':'';
-   root.innerHTML='<div class="nf"><header class="nf-head"><h1>'+(settings?'Product master':'Client directory')+'</h1><p>Shared live data · no demo records</p></header><p role="status" aria-live="polite">'+esc(flash)+'</p>'+(settings?'<section class="nf-card"><h2>Products</h2>'+productForm+products+'</section>':coveragePanel+territoryPanel+accessPanel+entityForm+'<section class="nf-card"><label>Search <input id="nx-live-search" value="'+esc(query)+'"></label>'+directoryControls+'<div class="nf-list">'+(entities||'<p>No matching clients.</p>')+'</div></section>')+'</div>';
+   root.innerHTML='<div class="nf"><header class="nf-head"><h1>'+(settings?'Product master':'Client directory')+'</h1><p>Shared live data · no demo records</p></header><p role="status" aria-live="polite">'+esc(flash)+'</p>'+(settings?'<section class="nf-card"><h2>Products</h2>'+productForm+products+'</section>':coveragePanel+territoryPanel+accessPanel+entityForm+'<section class="nf-card"><h2>Find and manage clients</h2><p>Search or filter by name, type or area. Select Edit client details (or Save name for managers) to rename an existing client. Remove archives the client instead of erasing its history.</p><label>Search <input type="search" id="nx-live-search" placeholder="Name, area or contact" dir="auto" value="'+esc(query)+'"></label>'+directoryControls+'<div class="nf-list" data-client-list>'+(entities||'<p>No matching clients.</p>')+'</div></section>'+archivePanel)+'</div>';
    const addForm=q('[data-live="entity"]');if(adminEdit&&addForm){const repSelect=addForm.elements.repId,areaSelect=addForm.elements.area;repSelect.onchange=()=>{areaSelect.innerHTML=opts(assignedAreaOptions(data,repSelect.value));};}
-   const search=q('#nx-live-search');if(search)search.onchange=()=>{query=search.value;void render({cached:true})};
-   for(const select of root.querySelectorAll('[data-directory-facet]'))select.onchange=()=>{directoryFilter=reconcileFacets(data.entities,directoryFields,directoryFilter,{[select.dataset.directoryFacet]:select.value});void render({cached:true});};
+   syncAvailabilityEditors(root);
+   const search=q('#nx-live-search');if(search)search.oninput=()=>{query=search.value;q('[data-client-list]').innerHTML=renderClients(activeDirectory.filter(matchesSearch))||'<p>No matching clients.</p>';};
+   for(const select of root.querySelectorAll('[data-directory-facet]'))select.onchange=()=>{directoryFilter=reconcileFacets(activeDirectory,directoryFields,directoryFilter,{[select.dataset.directoryFacet]:select.value});void render({cached:true});};
   }catch(e){root.textContent='Live data not loaded: '+e.message;}
  }
+ bindAvailabilityEditors(root);
  root.onsubmit=async e=>{
   const action=e.target.dataset.live;if(!action)return;e.preventDefault();if(busy)return;
   busy=true;const f=Object.fromEntries(new FormData(e.target));const button=e.submitter;if(button)button.disabled=true;
@@ -364,6 +413,14 @@ export function mountLiveMaster(root,{cloud=globalThis.NexCloud,onChanged=()=>{}
     const patch=repEntityPatch(me,row,f);
     if(Object.hasOwn(patch,'name'))check(!data.entities.some(x=>x.id!==row.id&&x.type===row.type&&(x.type==='pharmacy'?pharmacyKey(x.name)===pharmacyKey(patch.name):nameKey(x.name)===nameKey(patch.name))&&nameKey(x.area)===nameKey(row.area)&&(!x.governorate||nameKey(x.governorate)===nameKey(row.governorate))),'An entity with this type, name and area already exists.');
     await updateRepEntity(cloud,row,patch);
+   }else if(action==='availability'){
+    const row=pick(data.entities,f.id),availability=readAvailabilityForm(f);check(adminEdit&&row&&availability!==undefined,'Manager directory edit access required.');
+    await updateManagerVisitAvailability(cloud,row,availability);flash='Weekly visiting hours saved.';await onChanged();await render();return;
+   }else if(action==='archive-entity'||action==='restore-entity'){
+    const row=pick(data.entities,f.id),restore=action==='restore-entity';check(restore?canRestoreEntity(me,row):canArchiveEntity(me,row),'This directory action is disabled or unavailable.');
+    if(!confirm(restore?'Restore '+row.name+' to the active directory?':'Remove '+row.name+' from the active directory? Existing sales, orders and visits stay in the history.')){if(button)button.disabled=false;return;}
+    if(restore){await restoreEntity(cloud,row);flash='Client restored to active directory.';}else{await archiveEntity(cloud,row);flash='Client removed from active directory.';}
+    await onChanged();await render();return;
    }else if(action==='rep-toggle'){
     check(canManageRepEntityEditing(me)&&['true','false'].includes(f.enabled),'Not authorized to manage directory access.');
     const current=input.collections.users.find(u=>u.email===f.email&&repRole(u.role)&&u.active&&!u.deleted);check(current,'Representative unavailable');
@@ -371,7 +428,7 @@ export function mountLiveMaster(root,{cloud=globalThis.NexCloud,onChanged=()=>{}
     flash=(current.person||current.email)+': client-directory editing '+(f.enabled==='true'?'enabled.':'disabled.');
     await onChanged();await render();return;
    }else if(action==='rename'){
-    const row=pick(data.entities,f.id);check(me.role==='country'&&row&&required(f.name,120),'Valid GM client name required');await updateMasterFields(cloud,'entities',row.id,{name:row.name},{name:f.name.trim()});
+    const row=pick(data.entities,f.id);check(adminEdit&&row&&required(f.name,120),'Valid client name and manager directory edit access required');await updateMasterFields(cloud,'entities',row.id,{name:row.name},{name:f.name.trim()});
    }else if(action==='coverage'){
     check(adminEdit&&canManageRepEntityEditing(me),'Manager directory edit access required.');
     const slot=input.collections.repSlots.find(s=>s.repId===f.repId);check(slot&&slot.email,'Choose an active bound representative.');

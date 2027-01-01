@@ -117,3 +117,20 @@
  #gate.nx-cinema .nx-launch-head,#gate.nx-cinema .nx-launch-action,#gate.nx-cinema .nx-launch-copy h1 span,#gate.nx-cinema .nx-launch-copy h1 em,#gate.nx-cinema .nx-launch-stage{animation:none}
  .nx-stage-art::after{transition:none}
 }
+
+/* PWA install is discoverable before and after sign-in. */
+#gate.nx-cinema .nx-install-gate{display:flex;align-items:center;gap:8px;justify-content:center;width:min(100%,305px);padding:8px 10px;min-height:42px;border:1px solid #f4bfad45;border-radius:11px;background:#271620;color:#ffe5db;font-size:.79rem;font-weight:690;box-shadow:none;white-space:nowrap}
+#gate.nx-cinema .nx-install-gate small{font:600 .72rem var(--sans);color:#f1c6b6;margin-left:auto}
+#gate.nx-cinema .nx-install-gate svg{flex:none;color:#f4ae97}
+#gate.nx-cinema .nx-install-gate[hidden],.nx-install-more[hidden]{display:none!important}
+#gate.nx-cinema .nx-install-gate:hover{background:#412532;border-color:#eea58b}
+#install-dialog .nx-install-body{display:grid;gap:14px;padding:4px 0;line-height:1.55}
+#install-dialog .nx-install-brand{display:flex;gap:12px;align-items:center;padding:12px;border-radius:14px;background:#faefec;color:#402529}
+#install-dialog .nx-install-brand img{border-radius:12px;flex:none}
+#install-dialog .nx-install-brand div{display:grid;gap:3px;min-width:0}
+#install-dialog .nx-install-brand small{font-size:.78rem;color:#78585a;line-height:1.3}
+#install-dialog .nx-install-body p{margin:0;overflow-wrap:break-word}
+#install-dialog .nx-install-note{padding:10px 12px;border:1px solid #eac9bf;border-radius:12px;background:#fff9f7;color:#71483f;font-size:.85rem}
+#nx-more-dialog .nx-install-more{display:flex;gap:8px;justify-content:space-between;width:100%;margin-top:12px;min-height:44px}
+@media(max-width:760px) and (orientation:portrait){#gate.nx-cinema .nx-install-gate{width:100%;min-height:42px;padding:5px 10px}#gate.nx-cinema .nx-launch-action{gap:5px}}
+@media(max-height:490px) and (orientation:landscape){#gate.nx-cinema .nx-install-gate{min-height:34px;padding:4px 8px}}

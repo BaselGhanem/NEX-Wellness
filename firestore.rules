@@ -60,16 +60,32 @@ service cloud.firestore {
     isRepRole(a) && a.get('entityEditEnabled',true)==true && d.repId==a.repId &&
     exists(slotPath(a.repId)) && get(slotPath(a.repId)).data.email==email();
   }
-  function legalRepType(d){return d.type in ['pharmacy','doctor'];}
+  function legalRepType(d){return d.type in ['pharmacy','doctor','clinic'];}
   function textSize(d,k,max){let v=d.get(k,'');return v is string && v.size()<=max;}
   function validDirectoryName(d){return d.name is string && d.name.size()>=3 && d.name.size()<=120;}
   function validVisitFrequency(d){
    let f=d.get('frequency',null);let p=d.get('interval','');
    return (f==null && p=='') || (f is int && f>=1 && f<=99 && p in ['week','month']);
   }
+  // Weekly visiting preferences are not reservations. The form and reader
+  // enforce one interval per day; ordered unique weekdays are also checked
+  // at the database boundary together with every range's shape and time.
+  function validAvailabilityRow(r){
+   return r.keys().hasOnly(['weekday','from','to']) && r.weekday is int && r.weekday in [0,1,2,3,4,5,6] &&
+    r.from.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') && r.to.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') &&
+    r.from<r.to;
+  }
+  function availabilityAt(a,n,i){return n<=i || (validAvailabilityRow(a[i]) && (i==0 || a[i-1].weekday<a[i].weekday));}
+  function validVisitAvailability(d){
+   let a=d.get('visitAvailability',[]);
+   let n=a.size();
+   return a is list && n<=7 && (n==0 || d.type in ['doctor','clinic','center','pharmacy']) &&
+    availabilityAt(a,n,0) && availabilityAt(a,n,1) && availabilityAt(a,n,2) && availabilityAt(a,n,3) &&
+    availabilityAt(a,n,4) && availabilityAt(a,n,5) && availabilityAt(a,n,6);
+  }
   function safeRepEntityCreate(d,id){
    return legalRepType(d) && d.id==id && id.matches('^NX-ENTITY-[a-f0-9-]{36}$') &&
-    d.keys().hasOnly(['id','type','name','contact','phone','address','bestTime','frequency','interval','area','governorate','repId','rep','segment','createdAt']) &&
+    d.keys().hasOnly(['id','type','name','contact','phone','address','bestTime','frequency','interval','visitAvailability','area','governorate','repId','rep','segment','createdAt']) &&
     d.rep==d.repId && d.segment=='' && validDirectoryName(d) &&
     d.area is string && d.area.size()>0 && d.area.size()<=100 &&
     d.governorate is string && d.governorate.size()>0 && d.governorate.size()<=100 &&
@@ -79,7 +95,7 @@ service cloud.firestore {
   function safeRepEntityEdit(before,after){
    let c=after.diff(before).affectedKeys();
    return legalRepType(before) && before.get('active',true)==true &&
-    c.hasOnly(['name','contact','phone','address','bestTime','frequency','interval','specialty']) &&
+    c.hasOnly(['name','contact','phone','address','bestTime','frequency','interval','specialty','visitAvailability']) &&
     (!c.hasAny(['name']) || validDirectoryName(after)) &&
     (!c.hasAny(['contact']) || textSize(after,'contact',100)) &&
     (!c.hasAny(['phone']) || textSize(after,'phone',32)) &&
@@ -87,6 +103,17 @@ service cloud.firestore {
     (!c.hasAny(['bestTime']) || textSize(after,'bestTime',5)) &&
     (!c.hasAny(['frequency','interval']) || validVisitFrequency(after)) &&
     (!c.hasAny(['specialty']) || (before.type=='doctor' && textSize(after,'specialty',120)));
+  }
+  function archiveEntity(before,after){
+   let changed=after.diff(before).affectedKeys();
+   return before.type in ['doctor','pharmacy','clinic','center'] && before.get('active',true)==true && !before.keys().hasAny(['aliasOf']) &&
+    after.active==false && changed.hasOnly(['active','archivedAt','archivedByUid']) &&
+    after.archivedByUid==request.auth.uid && after.archivedAt is string && after.archivedAt.size()>=20 && after.archivedAt.size()<=40;
+  }
+  function restoreEntity(before,after){
+   return before.type in ['doctor','pharmacy','clinic','center'] && before.get('active',true)==false && before.get('archivedAt','')!='' && !before.keys().hasAny(['aliasOf']) &&
+    after.active==true && after.diff(before).affectedKeys().hasOnly(['active','restoredAt','restoredByUid']) &&
+    after.restoredByUid==request.auth.uid && after.restoredAt is string && after.restoredAt.size()>=20 && after.restoredAt.size()<=40;
   }
   function isRepRole(d){return d.role in ['mr','rep2','rep3','rep4'];}
   function maySetRepEntityEditing(id){
@@ -164,10 +191,17 @@ service cloud.firestore {
   }
   match /entities/{id}{
    allow read: if entityRead() || ownRep(resource.data);
-   allow create: if ((verified() && exists(userpath()) && repDirectoryOwn(request.resource.data) && safeRepEntityCreate(request.resource.data,id)) || gm() || supEdit('accounts')) && !request.resource.data.keys().hasAny(['aliasOf','aliasDetails']);
-   allow update: if ((verified() && exists(userpath()) && repDirectoryOwn(resource.data) && keep('repId') && safeRepEntityEdit(resource.data,request.resource.data)) || gm() || supEdit('accounts')) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aliasOf','aliasDetails']) && !resource.data.keys().hasAny(['aliasOf']) ||
-    (owner() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasDetails']) && request.resource.data.aliasDetails is list && request.resource.data.aliasDetails.size()<=30) ||
-    (owner() && !resource.data.keys().hasAny(['aliasOf']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasOf','active']) && request.resource.data.active==false && request.resource.data.aliasOf is string && request.resource.data.aliasOf!=id && exists(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)) && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.repId==resource.data.repId && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.type=='pharmacy' && resource.data.type=='pharmacy' && !get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.keys().hasAny(['aliasOf']));
+   allow create: if ((verified() && exists(userpath()) && repDirectoryOwn(request.resource.data) && safeRepEntityCreate(request.resource.data,id)) || gm() || supEdit('accounts')) && !request.resource.data.keys().hasAny(['aliasOf','aliasDetails','archivedAt','archivedByUid','restoredAt','restoredByUid']) && (!request.resource.data.keys().hasAny(['visitAvailability']) || validVisitAvailability(request.resource.data));
+   allow update: if resource.data.get('active',true)==true && !resource.data.keys().hasAny(['aliasOf']) &&
+    request.resource.data.diff(resource.data).affectedKeys().hasAny(['visitAvailability']) &&
+    ((verified() && exists(userpath()) && repDirectoryOwn(resource.data) && keep('repId') && safeRepEntityEdit(resource.data,request.resource.data)) ||
+     ((gm() || supEdit('accounts')) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visitAvailability']))) &&
+    validVisitAvailability(request.resource.data);
+   allow update: if ((verified() && exists(userpath()) && repDirectoryOwn(resource.data) && keep('repId') && safeRepEntityEdit(resource.data,request.resource.data)) || gm() || supEdit('accounts')) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aliasOf','aliasDetails','archivedAt','archivedByUid','restoredAt','restoredByUid']) && !resource.data.keys().hasAny(['aliasOf']) && (resource.data.get('archivedAt','')=='' || resource.data.get('active',true)==true && keep('active')) && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['visitAvailability']) || validVisitAvailability(request.resource.data)) ||
+    (((verified() && exists(userpath()) && repDirectoryOwn(resource.data) && legalRepType(resource.data)) || gm() || supEdit('accounts')) && archiveEntity(resource.data,request.resource.data)) ||
+    ((gm() || supEdit('accounts')) && restoreEntity(resource.data,request.resource.data)) ||
+    (owner() && !resource.data.keys().hasAny(['aliasOf','archivedAt']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasDetails']) && request.resource.data.aliasDetails is list && request.resource.data.aliasDetails.size()<=30) ||
+    (owner() && !resource.data.keys().hasAny(['aliasOf','archivedAt']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasOf','active']) && request.resource.data.active==false && request.resource.data.aliasOf is string && request.resource.data.aliasOf!=id && exists(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)) && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.repId==resource.data.repId && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.type=='pharmacy' && resource.data.type=='pharmacy' && !get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.keys().hasAny(['aliasOf']));
   }
   match /products/{id}{allow read: if productRead() || rep(); allow create, update: if gm() || supEdit('settings');}
   function finalizedSale(d){
@@ -178,18 +212,67 @@ service cloud.firestore {
   }
   match /sales/{id}{allow read: if salesRead() || ownRep(resource.data); allow create: if owner() || (gm() && finalizedSale(request.resource.data));}
   match /targets/{id}{allow read: if salesRead() || ownRep(resource.data); allow create, update: if gm() || supEdit('targets');}
+  // An immutable month marker finalizes all draft lines with one write. A rep
+  // cannot bypass the lock via another device, direct API, or bulk transaction.
+  function forecastMonth(d){return d.month is string && d.month.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$');}
+  function forecastLockPath(d){return /databases/$(db)/documents/forecasts/$(('submission__'+d.repId+'__'+d.month));}
+  function forecastUnlocked(d){return !exists(forecastLockPath(d)) && !existsAfter(forecastLockPath(d));}
+  function forecastLineKey(d,id){
+   return d.id==id && d.rep==d.repId && d.kind=='line' && forecastMonth(d) &&
+    d.customerId is string && d.customerId.size()>0 && d.productId is string && d.productId.size()>0 &&
+    id==(d.repId+'__'+d.month+'__'+d.customerId+'__'+d.productId) && id.size()<200;
+  }
+  function forecastActorTime(d,k){return d[k] is string && d[k].size()>0 && d[k].size()<=40;}
+  function forecastLineFields(d,id){
+   return d.keys().hasOnly(['id','kind','rep','repId','customerId','customerName','productId','productName','month','qty','status','version','createdAt','createdBy','updatedAt','updatedBy','deletedAt','deletedBy']) &&
+    forecastLineKey(d,id) && d.qty is int && d.qty>=0 && d.qty<=999999 && d.version is int &&
+    textSize(d,'customerName',200) && textSize(d,'productName',200) &&
+    forecastActorTime(d,'createdAt') && forecastActorTime(d,'updatedAt') && d.updatedBy==request.auth.uid;
+  }
+  function forecastValidBuyer(d){
+   let b=get(/databases/$(db)/documents/entities/$(d.customerId)).data;
+   let p=get(/databases/$(db)/documents/products/$(d.productId)).data;
+   return b.repId==d.repId && b.get('type','pharmacy')=='pharmacy' && b.get('active',true)==true && !('aliasOf' in b) &&
+    b.name==d.customerName && p.get('active',true)==true && p.name==d.productName;
+  }
+  function forecastDraftUpdate(before,after,id){
+   let diff=after.diff(before).affectedKeys();
+   return before.get('kind','')=='line' && before.status in ['draft','deleted'] && forecastLineFields(after,id) &&
+    after.version==before.version+1 && forecastUnlocked(after) &&
+    ((after.status=='draft' && diff.hasOnly(['qty','customerName','productName','status','version','updatedAt','updatedBy']) && forecastValidBuyer(after)) ||
+     (before.status=='draft' && after.status=='deleted' && diff.hasOnly(['status','version','updatedAt','updatedBy','deletedAt','deletedBy']) &&
+      after.deletedBy==request.auth.uid && forecastActorTime(after,'deletedAt')));
+  }
+  function forecastSubmission(d,id){
+   let anchor=get(/databases/$(db)/documents/forecasts/$(d.anchorId)).data;
+   return d.keys().hasOnly(['id','kind','rep','repId','month','status','anchorId','submittedAt','submittedBy']) &&
+    d.id==id && id==('submission__'+d.repId+'__'+d.month) && d.rep==d.repId && forecastMonth(d) && d.kind=='submission' &&
+    d.status=='final' && d.submittedBy==request.auth.uid && forecastActorTime(d,'submittedAt') &&
+    anchor.get('kind','')=='line' && anchor.status=='draft' && anchor.repId==d.repId && anchor.month==d.month &&
+    getAfter(/databases/$(db)/documents/forecasts/$(d.anchorId)).data.status=='draft';
+  }
   match /forecasts/{id}{
    allow read: if gm() || supView('forecast','view') || ownRep(resource.data);
-   allow create: if ownRep(request.resource.data);
-   allow update: if ownRep(resource.data) && ownRep(request.resource.data);
+   allow create: if ownRep(request.resource.data) && ((request.resource.data.get('kind','')=='submission' && forecastSubmission(request.resource.data,id)) ||
+    (forecastLineFields(request.resource.data,id) && request.resource.data.status=='draft' && request.resource.data.version==1 &&
+     request.resource.data.createdBy==request.auth.uid && !request.resource.data.keys().hasAny(['deletedAt','deletedBy']) &&
+     forecastUnlocked(request.resource.data) && forecastValidBuyer(request.resource.data)));
+   allow update: if ownRep(resource.data) && forecastDraftUpdate(resource.data,request.resource.data,id);
+  }
+  function archiveVisit(before,after){
+   return before.get('archived',false)==false && before.get('deliveredSample',null)==null &&
+    after.archived==true && after.archivedByUid==request.auth.uid &&
+    after.archivedAt is string && after.archivedAt.size()>=20 && after.archivedAt.size()<=40 &&
+    after.diff(before).affectedKeys().hasOnly(['archived','archivedAt','archivedByUid']);
   }
   match /visits/{id}{
    allow read: if visitRead() || ownRep(resource.data);
    allow create: if (gm() || supEdit('visits') || ownRep(request.resource.data)) && request.resource.data.ownerUid == request.auth.uid &&
-    !('sampleStockIssuedBy' in request.resource.data) && !('sampleStockIssuedAt' in request.resource.data) &&
+    !request.resource.data.keys().hasAny(['sampleStockIssuedBy','sampleStockIssuedAt','archived','archivedAt','archivedByUid']) &&
     (request.resource.data.get('deliveredSample',null)!=null ? request.resource.data.sampleStockStatus=='pending' : !('sampleStockStatus' in request.resource.data));
    allow update: if (active() && resource.data.ownerUid==request.auth.uid && keep('ownerUid') && keep('repId') &&
-    (gm() || supEdit('visits') || ownRep(resource.data)) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['sampleStockStatus','sampleStockIssuedAt','sampleStockIssuedBy','deliveredSample'])) ||
+    (gm() || supEdit('visits') || ownRep(resource.data)) && resource.data.get('archived',false)==false &&
+    (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['sampleStockStatus','sampleStockIssuedAt','sampleStockIssuedBy','deliveredSample','archived','archivedAt','archivedByUid']) || archiveVisit(resource.data,request.resource.data))) ||
     (gm() && resource.data.sampleStockStatus=='pending' && request.resource.data.sampleStockStatus=='issued' &&
      request.resource.data.sampleStockIssuedBy==request.auth.uid && request.resource.data.sampleStockIssuedAt is string &&
      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sampleStockStatus','sampleStockIssuedAt','sampleStockIssuedBy']));
@@ -212,7 +295,7 @@ service cloud.firestore {
   function giftRecipient(d){return d.entityId=='' || existingGiftRecipient(d);}
   function linkedGiftVisit(d){
    let v=get(/databases/$(db)/documents/visits/$(d.visitId)).data;
-   return v.ownerUid==d.ownerUid && v.repId==d.repId && v.customerId==d.entityId &&
+   return v.get('archived',false)==false && v.ownerUid==d.ownerUid && v.repId==d.repId && v.customerId==d.entityId &&
     (d.get('giftKind','external')!='product' || v.get('deliveredSample',null)==null || v.deliveredSample.productId!=d.productId);
   }
   function giftVisit(d){return d.visitId=='' ? giftRecipient(d) : linkedGiftVisit(d);}
@@ -278,11 +361,14 @@ service cloud.firestore {
   // Check trusted current commercial prices here. Full quantity, active flag,
   // duplicate products, assignment and payment are revalidated by GM transaction.
   function priceLine(l){
-   let p=get(/databases/$(db)/documents/products/$(l.productId)).data;
-   return l.keys().hasOnly(['productId','qty','bonus','priceFils']) && l.productId is string &&
-    l.qty is int && l.qty>=1 && l.qty<=999 && l.bonus is int && l.bonus>=0 && l.bonus<=999 &&
-    p.get('active',true)==true && l.priceFils is int && l.priceFils>0 &&
-    l.priceFils==int(p.price*1000+0.5);
+   let sku=l.productId;
+   let qty=l.qty;
+   let bonus=l.bonus;
+   let fils=l.priceFils;
+   let p=get(/databases/$(db)/documents/products/$(sku)).data;
+   return l.keys().hasOnly(['productId','qty','bonus','priceFils']) && sku is string &&
+    qty is int && qty>=1 && qty<=999 && bonus is int && bonus>=0 && bonus<=999 &&
+    p.get('active',true)==true && fils is int && fils>0 && fils==int(p.price*1000+0.5);
   }
   function validLines(l){
    let n=l.size();
@@ -290,33 +376,36 @@ service cloud.firestore {
     priceLine(l[0]) && (n<2 || priceLine(l[1])) && (n<3 || priceLine(l[2])) &&
     (n<4 || priceLine(l[3])) && (n<5 || priceLine(l[4]));
   }
-  function ownPharmacy(d){
+  function ownTradeBuyer(d){
    let e=get(/databases/$(db)/documents/entities/$(d.customerId)).data;
-   return e.type=='pharmacy' && e.repId==d.repId && e.get('active',true)==true;
+   return e.type in ['pharmacy','doctor','clinic','center'] && e.repId==d.repId && e.get('active',true)==true && e.get('aliasOf',null)==null;
   }
   function validTerms(d){
    return d.payment in ['cash','cheque'] &&
     (d.payment=='cash' ? d.chequeDate=='' : (d.chequeDate is string && d.chequeDate.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')));
   }
   function eventOK(e,oldStatus,newStatus,actions,role){
+   let at=e.at;
+   let note=e.get('note','');
    return e.keys().hasOnly(['action','role','from','to','at','note','actorUid']) &&
     e.role==role && e.from==oldStatus && e.to==newStatus && e.action in actions &&
-    e.at is string && e.at.size()<=40 && e.get('actorUid',request.auth.uid)==request.auth.uid &&
-    e.get('note','') is string && e.get('note','').size()<=240;
+    at is string && at.size()<=40 && e.get('actorUid',request.auth.uid)==request.auth.uid &&
+    note is string && note.size()<=240;
   }
   function initialHistory(d,role){return d.history is list && d.history.size()==1 && eventOK(d.history[0],null,d.status,['Created'],role);}
   function updatedHistory(actions,role){
    let h=request.resource.data.history;
    let before=resource.data.history;
+   let event=h[h.size()-1];
    return h is list && before is list && h.size()==before.size()+1 &&
-    h==before.concat([h[h.size()-1]]) &&
-    eventOK(h[h.size()-1],resource.data.status,request.resource.data.status,actions,role);
+    h==before.concat([event]) &&
+    eventOK(event,resource.data.status,request.resource.data.status,actions,role);
   }
   function repDraftFields(d){
    return d.keys().hasOnly(['id','repId','createdBy','customerId','lines','payment','chequeDate','note','status','version','updatedAt','history']) &&
     d.note is string && d.note.size()<=240;
   }
-  function repDraft(id,d){return d.id==id && repDraftFields(d) && ownPharmacy(d) && validLines(d.lines) && validTerms(d);}
+  function repDraft(id,d){return d.id==id && repDraftFields(d) && ownTradeBuyer(d) && validLines(d.lines) && validTerms(d);}
   function onlineDraftFields(d){
    return d.keys().hasOnly(['id','repId','createdBy','customerId','lines','payment','chequeDate','note','status','version','updatedAt','history','source','recipient','reference']) &&
     d.note is string && d.note.size()<=240 && d.recipient is string && d.recipient.size()>0 && d.recipient.size()<=120 &&
@@ -329,7 +418,7 @@ service cloud.firestore {
   }
   function sameCommercial(){return keep('lines') && keep('customerId') && keep('payment') && keep('chequeDate') && keep('repId') && keep('createdBy');}
   function orderAccount(){
-   return owner()?{'role':'country','active':true,'email':email(),'uid':request.auth.uid,'repId':''}:get(userpath()).data;
+   return email()=='baselghanem21@gmail.com'?{'role':'country','active':true,'email':email(),'uid':request.auth.uid,'repId':''}:get(userpath()).data;
   }
   function isOrderUser(a){
    return a.active==true && a.email==email() && a.uid==request.auth.uid && a.role in ['mr','rep2','rep3','rep4','supervisor','country'];
@@ -351,7 +440,7 @@ service cloud.firestore {
    return isOrderUser(a) && d.version==old.version+1 && d.id==old.id && d.repId==old.repId && d.createdBy==old.createdBy && (
     (old.status=='draft' && orderRep(a,old) && (
      (d.status=='draft' && repDraft(id,d) && updatedHistory(['Updated'],a.role)) ||
-     (d.status=='supervisor' && sameCommercial() && ownPharmacy(d) && change.hasOnly(['status','version','updatedAt','history']) && updatedHistory(['Submitted'],a.role))
+     (d.status=='supervisor' && sameCommercial() && ownTradeBuyer(d) && change.hasOnly(['status','version','updatedAt','history']) && updatedHistory(['Submitted'],a.role))
     )) ||
     (a.role=='supervisor' && a.get('permissions',{}).get('orders','edit')=='edit' && old.status=='supervisor' && d.status in ['draft','commercial','rejected'] && sameCommercial() && change.hasOnly(['status','version','updatedAt','history']) && supervisorTransition(d)) ||
     (a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && old.status=='commercial' && old.repId=='ONLINE' && d.status=='commercial' && d.source==old.source && d.reference==old.reference && d.customerId==old.customerId && onlineDraftFields(d) && change.hasOnly(['lines','payment','chequeDate','note','recipient','version','updatedAt','history']) && validLines(d.lines) && validTerms(d) && updatedHistory(['Updated'],a.role)) ||
@@ -520,6 +609,49 @@ service cloud.firestore {
    allow read: if financeView();
    allow create: if gm();
    allow update: if gm() || financeAccountLink(id);
+  }
+  // Representative-visible copies contain only verified commercial payment
+  // facts. Actual account balances and receipt evidence remain private.
+  function pharmacyInvoiceOrder(id){
+   return /databases/$(db)/documents/orders/$(id);
+  }
+  function pharmacyProjectionLink(o,a,d){
+   return o.status=='posted' && !('source' in o) && o.customerId==d.customerId && o.repId==d.repId &&
+    get(/databases/$(db)/documents/entities/$(o.customerId)).data.type=='pharmacy' &&
+    a.orderId==d.orderId;
+  }
+  function validPharmacySummary(id,d){
+   let o=getAfter(pharmacyInvoiceOrder(id)).data;
+   let a=getAfter(financeAccountPath(id)).data;
+   return d.keys().hasOnly(['id','orderId','repId','customerId','invoiceRef','payment','invoicedFils','collectedFils','pendingChequeFils']) &&
+    d.keys().hasAll(['id','orderId','repId','customerId','invoiceRef','payment','invoicedFils','collectedFils','pendingChequeFils']) &&
+    d.id==id && d.orderId==id && pharmacyProjectionLink(o,a,d) &&
+    d.invoiceRef==a.invoiceRef &&
+    d.payment==(o.get('payment','') in ['cash','cheque']?o.payment:'unknown') &&
+    d.invoicedFils==a.receivableFils-a.returnedFils &&
+    d.collectedFils==a.paidFils-a.refundFils && d.pendingChequeFils==a.chequePendingFils &&
+    d.invoicedFils is int && d.collectedFils is int && d.pendingChequeFils is int;
+  }
+  function validPharmacyReceipt(id,d){
+   let e=getAfter(financeEventPath(id)).data;
+   let o=getAfter(pharmacyInvoiceOrder(d.orderId)).data;
+   let a=getAfter(financeAccountPath(d.orderId)).data;
+   return d.keys().hasOnly(['id','orderId','repId','customerId','method','date','amountFils']) &&
+    d.keys().hasAll(['id','orderId','repId','customerId','method','date','amountFils']) &&
+    d.id==id && d.orderId==e.orderId && pharmacyProjectionLink(o,a,d) &&
+    (e.kind=='collect' && e.method in ['cash','bank','courier'] || e.kind in ['clear-cheque','refund']) &&
+    d.method==(e.kind=='clear-cheque'?'cheque':e.method) && d.method in ['cash','bank','courier','cheque'] &&
+    d.amountFils==(e.kind=='refund'?-e.amountFils:e.amountFils) && d.amountFils is int && e.amountFils>0 &&
+    d.date is string && d.date.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') &&
+    (e.get('effectiveDate','')!=''?d.date==e.effectiveDate:e.at.matches('^'+d.date+'.*$'));
+  }
+  match /pharmacyCollections/{id}{
+   allow read: if financeView() || ownRep(resource.data);
+   allow create,update: if financeEdit() && validPharmacySummary(id,request.resource.data);
+  }
+  match /pharmacyReceipts/{id}{
+   allow read: if financeView() || ownRep(resource.data);
+   allow create: if financeEdit() && validPharmacyReceipt(id,request.resource.data);
   }
   // Private supporting documents on the free Firestore tier. Metadata queries
   // never retrieve file bytes. Each pair is created atomically and immutable.

@@ -7,6 +7,13 @@ export const stages=[
 export const label=status=>status==='approved'?'Approved · reserved':status==='delivered'?'Delivered · awaiting invoice':status==='rejected'?'Rejected':stages.find(x=>x[0]===status)?.[1]||status;
 export const person=role=>stages.find(x=>x[0]===role)?.[2]||(['desk','finance'].includes(role)?'Legacy finance review':role);
 export const orderTotal=o=>o.lines.reduce((sum,l)=>sum+l.qty*l.priceFils,0);
+// Trade prices are pre-tax. Calculate the fixed 16% display quote in integer
+// fils; do not post tax, alter stored order values, or include free bonus units.
+export const TRADE_TAX_RATE=16;
+export function tradeTaxTotals(subtotalFils){
+ const taxFils=Math.round(subtotalFils*TRADE_TAX_RATE/100);
+ return {subtotalFils,taxFils,totalWithTaxFils:subtotalFils+taxFils};
+}
 export const DEMO_DATE='2026-12-15';
 const MAX=250;
 const stageIndex=status=>stages.findIndex(x=>x[0]===status);
@@ -45,9 +52,19 @@ function checkStock(state,data,lines,excludeId){
   if(!item||l.qty+(l.bonus||0)>item.available)fail((item?.name||'This product')+' has '+(item?.available||0)+' units available. Paid and bonus units combined cannot exceed stock.');
  }
 }
-export function validateDraft(d,data){
- const customer=data.customers.find(c=>c.id===d.customerId);
- if(!customer||customer.active===false)fail('Choose an active pharmacy from the list.');
+// Existing doctor records include the source's clinic accounts. Preserve their
+// stable IDs and keep pharmacy-only analytics coverage and forecasts separate.
+export const tradeBuyerTypes=new Set(['pharmacy','doctor','clinic','center']);
+export const tradeBuyerLabel=c=>({pharmacy:'Pharmacy',doctor:'Clinic / Doctor',clinic:'Clinic',center:'Medical center'})[c?.type||'pharmacy']||'Account';
+export function isTradeBuyer(c){return !!c&&c.id!=='ONLINE'&&c.repId!=='ONLINE'&&tradeBuyerTypes.has(c.type||'pharmacy')&&c.active!==false&&!c.aliasOf;}
+export function orderAccountRows(data){
+ const rows=new Map((data.customers||[]).map(c=>[c.id,c]));
+ for(const c of data.entities||data.orderEntities||[])rows.set(c.id,c);
+ return [...rows.values()];
+}
+export function validateDraft(d,data,{online=false}={}){
+ const customer=orderAccountRows(data).find(c=>c.id===d.customerId);
+ if(!customer||(!online&&!isTradeBuyer(customer))||(online&&(customer.id!=='ONLINE'||customer.repId!=='ONLINE')))fail('Choose an active pharmacy or clinic from the list.');
  if(!Array.isArray(d.lines)||!d.lines.length||d.lines.length>data.products.length)fail('Enter a quantity for at least one product.');
  const used=new Set();
  const lines=d.lines.map(({productId,qty,bonus=0})=>{
@@ -144,7 +161,7 @@ export const stageForRole=Object.freeze({mr:'draft',rep2:'draft',rep3:'draft',re
 // Keep old local orders. Existing posted rows are not reposted; orders queued
 // in the retired desk or finance queue go to the GM, with audit history intact.
 export function normalizeOrderState(state,data){
- const owners=new Map(data.customers.map(c=>[c.id,c.repId]));
+ const owners=new Map(orderAccountRows(data).map(c=>[c.id,c.repId]));
  return {...state,orders:state.orders.map(o=>({...o,repId:['finance','desk'].includes(o.status)?(owners.get(o.customerId)||o.repId):(o.repId||owners.get(o.customerId)),status:['desk','finance'].includes(o.status)?'commercial':o.status, payment:o.payment||'cash',chequeDate:o.chequeDate||'',lines:o.lines.map(l=>({...l,bonus:l.bonus||0}))}))};
 }
 export function orderVisible(role,o,data){
@@ -157,7 +174,7 @@ export function orderVisible(role,o,data){
 export function availableBuyers(role,data){
  if(stageForRole[role]!=='draft')return [];
  const repId=data.roles.find(r=>r.id===role)?.repId;
- return data.customers.filter(c=>c.repId===repId&&c.active!==false);
+ return orderAccountRows(data).filter(c=>c.repId===repId&&isTradeBuyer(c));
 }
 export const onlineSources={instagram:'Instagram',website:'Website'};
 export function applyOnlineOrder(state,cmd,role,data,at=new Date().toISOString()){
@@ -169,7 +186,7 @@ export function applyOnlineOrder(state,cmd,role,data,at=new Date().toISOString()
   const source=cmd.source, recipient=String(cmd.recipient||'').trim().slice(0,120),reference=String(cmd.reference||'').trim().slice(0,80);
   if(!Object.hasOwn(onlineSources,source)||recipient.length<2||!reference)fail('Enter the source, buyer name and order reference.');
   if(orders.some(o=>o.id!==old?.id&&o.source===source&&o.reference?.toLowerCase()===reference.toLowerCase()&&o.status!=='rejected'))fail('This source and reference are already registered.');
-  const fields=validateDraft({...cmd,customerId:'ONLINE'}, {...data,customers:[{id:'ONLINE',repId:'ONLINE'}]});
+  const fields=validateDraft({...cmd,customerId:'ONLINE'}, {...data,customers:[{id:'ONLINE',repId:'ONLINE'}]},{online:true});
   if(old){const prices=new Map(old.lines.map(l=>[l.productId,l.priceFils]));fields.lines=fields.lines.map(l=>({...l,priceFils:prices.get(l.productId)??l.priceFils}));}
   checkStock(state,data,fields.lines,old?.id);
   const order={...fields,id:old?.id||'NW-'+next,source,recipient,reference,status:'commercial',version:(old?.version||0)+1,updatedAt:at,history:[...(old?.history||[]),{action:old?'Online order updated':'Online order recorded',role:'supervisor',from:old?'commercial':null,to:'commercial',at}]};
@@ -194,7 +211,7 @@ export function applyOrderAs(state,cmd,role,data,at){
  if(cmd.type!=='create'){
   const own=state.orders.find(o=>o.id===cmd.id);
   if(!own||!orderVisible(role,own,data))fail('This order is outside the signed-in role’s view.');
-  if(cmd.type==='submit'&&!availableBuyers(role,data).some(x=>x.id===own.customerId))fail('This pharmacy is no longer assigned to you.');
+  if(cmd.type==='submit'&&!availableBuyers(role,data).some(x=>x.id===own.customerId))fail('This pharmacy or clinic is no longer assigned to you.');
  }
  return applyOrder(state,{...cmd,actor:stage},data,at);
 }

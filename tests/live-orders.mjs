@@ -10,7 +10,7 @@ function harness(){
  const cloud={identity:()=>who,list:async(c,opts={})=>[...store].filter(([k,x])=>k.startsWith(c+'/')&&(!opts.ownerValue||x[opts.ownerField]===opts.ownerValue)).map(([,x])=>structuredClone(x)),watch:()=>()=>{},transaction:async cb=>{const writes=[];const r=await cb({get:async(c,i)=>structuredClone(store.get(key(c,i))??null),put:(c,i,x)=>writes.push([key(c,i),structuredClone(x)])});for(const [k,x] of writes)store.set(k,x);return r;}};
  return {store,db:createLiveOrderDB(data,()=>{},cloud),set:r=>who={owner,rep,supervisor}[r]};
 }
-test('production has zero starting stock; actual imports only',async()=>{const h=harness();assert.deepEqual(await h.db.read(),{live:true,orders:[],stock:{}});assert.equal(summaryStock(zeroStock('a'),new Date().toISOString()).onHand,0);});
+test('production has zero starting stock; actual imports only',async()=>{const h=harness();assert.deepEqual(await h.db.read(),{live:true,orders:[],stock:{},pharmacyCollections:[],pharmacyReceipts:[]});assert.equal(summaryStock(zeroStock('a'),new Date().toISOString()).onHand,0);});
 test('production orders reserve only when approved, cost-based issue, one invoice, original return, collections',async()=>{
  const h=harness(),d=h.db;
  await d.stockCommand({type:'opening',productId:'a',lot:'L1',expiry:'2099-01-01',qty:10,costFils:1200});

@@ -78,7 +78,7 @@ function groupDesc(a,b){return b.net-a.net || b.previous-a.previous || ordinal(a
 export function createAnalytics(data) {
   const reps = new Map(data.reps.map(x => [x.id,x]));
   const items = new Map(data.products.map(x => [x.id,x]));
-  const buyers = new Map([...(data.live?(data.entities||[]).filter(x=>!x.aliasOf):[]),...data.customers].map(x => [x.id,x]));
+  const buyers = new Map([...(data.live?(data.entities||[]).filter(x=>!x.aliasOf):(data.orderEntities||[])),...data.customers].map(x => [x.id,x]));
   const roles = new Map(data.roles.map(x => [x.id,x]));
   const years = new Set([...data.rows.map(x => Number(x.year)),...(data.years||[]),...(data.live?[Number(data.asOf.slice(0,4))]:[])]);
   if(!years.size) years.add(Number(data.asOf.slice(0,4)));
@@ -124,7 +124,7 @@ export function createAnalytics(data) {
     const productFilters=criteria.slice(0,3), buyerFilters=criteria.slice(3);
     const potentialBuyers = [];
     for(const customer of data.customers){
-      if(!scopeReps.has(customer.repId)||data.live&&customer.id==='ONLINE')continue;
+      if(!scopeReps.has(customer.repId)||data.live&&(customer.id==='ONLINE'||customer.active===false&&customer.archivedAt))continue;
       const r=reps.get(customer.repId);
       assigned.set(r.id,(assigned.get(r.id)||0)+1);
       const values=[r.team,r.supervisor,r.id,customer.area,customer.governorate,customer.segment,customer.id];
@@ -315,7 +315,7 @@ export function createAnalytics(data) {
     }
     const kpis=metricRecord(), trend=trends.map(x=>serializeGroup(x,window.older));
     const configuredCustomer=criteria[DM.customer] ? buyers.get(criteria[DM.customer]) : null;
-    const customer=configuredCustomer&&eligible.some(c=>c.id===configuredCustomer.id)?configuredCustomer:null;
+    const customer=configuredCustomer&&(eligible.some(c=>c.id===configuredCustomer.id)||(configuredCustomer.active===false&&configuredCustomer.archivedAt&&groups.customer.has(configuredCustomer.id)))?configuredCustomer:null;
     const profile=customer ? {...customer,label:customer.name,rep:reps.get(customer.repId)?.name||'',
       lastSale:lastSeen.get(customer.id)||null,kpis,trend,products:outputGroups.item} : null;
     cachedKey=key;
