@@ -62,3 +62,11 @@
 .nx-rep-tick{display:grid;place-items:center;visibility:hidden;width:23px;height:23px;border-radius:50%;background:#f5c4ac;color:#482c2c}
 .nx-rep-option[aria-selected=true] .nx-rep-tick{visibility:visible}
 @media(prefers-reduced-motion:reduce){.nx-rep-tray,.nx-rep-option,.nx-rep-trigger-caret svg{transition:none!important}}
+
+/* Opt-in Google authentication persistence. Hidden in the fictional demo. */
+.nx-remember-gate[hidden]{display:none!important}
+.nx-remember-gate{display:flex;align-items:center;gap:11px;width:100%;max-width:420px;padding:10px 13px;margin:2px 0 5px;border:1px solid #e6d5cc;border-radius:13px;background:#fffaf8;color:#53352f;cursor:pointer;text-align:start;box-sizing:border-box}
+.nx-remember-gate input{appearance:auto;accent-color:#793d36;flex:0 0 auto;width:20px;height:20px;min-height:0;margin:0;cursor:pointer}
+.nx-remember-gate>span{display:grid;gap:3px;min-width:0;text-align:start}.nx-remember-gate b{font-size:.85rem;font-weight:750}.nx-remember-gate small{font-size:.70rem;line-height:1.35;color:#76574f}
+.nx-remember-gate:focus-within{outline:2px solid #bd8273;outline-offset:2px}
+@media(max-width:560px){.nx-remember-gate{max-width:none;padding:8px 11px;margin:0;gap:9px}.nx-remember-gate small{font-size:.66rem}}

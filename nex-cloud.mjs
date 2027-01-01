@@ -1,10 +1,15 @@
-import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=2027010201';
+import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=2027010202';
 export const isLive=()=>new URLSearchParams(location.search).get('demo')!=='1'&&(new URLSearchParams(location.search).get('live')==='1'||!['localhost','127.0.0.1','::1'].includes(location.hostname));
 const roles=['mr','rep2','rep3','rep4','supervisor','country'];
 const scopedRep=new Set(['entities','sales','targets','forecasts','visits','gifts','orders','pharmacyCollections','pharmacyReceipts']);
 const scopedHR=new Set(['leaves','payroll','leaveBalances']);
 let auth, db, sdk, user, profile, preview=null, monitor, authMonitor, startup, generation=0;
 const emailOf=u=>(u?.email||'').trim().toLowerCase();
+// Only Firebase's auth session is persisted. No business records or passwords
+// are stored by NEX. The preference is non-sensitive and local to this device.
+const REMEMBER_KEY='nex-remember-google-session-v1';
+export function rememberPreference(){try{return globalThis.localStorage?.getItem(REMEMBER_KEY)==='1';}catch{return false;}}
+function saveRememberPreference(enabled){try{if(enabled)globalThis.localStorage?.setItem(REMEMBER_KEY,'1');else globalThis.localStorage?.removeItem(REMEMBER_KEY);}catch{/* Browser storage unavailable. */}}
 const validateId=x=>typeof x==='string'&&x.length>0&&x.length<200&&!x.includes('/');
 const valid=(u,d)=>u?.emailVerified&&d?.active===true&&d.deleted!==true&&d.email===emailOf(u)&&roles.includes(d.role)&&typeof d.person==='string'&&(d.role==='country'||d.role==='supervisor'||typeof d.repId==='string'&&d.repId.length>0);
 export async function initialize(){
@@ -16,8 +21,9 @@ export async function initialize(){
   const base='https://www.gstatic.com/firebasejs/11.10.0/';
   const [app,a,f]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
   const x=app.initializeApp(cfg);
-  // Auth token may survive reloads of this tab. Business data remains memory-only.
-  auth=a.initializeAuth(x,{persistence:[a.browserSessionPersistence,a.inMemoryPersistence],popupRedirectResolver:a.browserPopupRedirectResolver});
+  // Resume only the persistence mode explicitly chosen at sign-in.
+  const modes=rememberPreference()?[a.browserLocalPersistence,a.browserSessionPersistence,a.inMemoryPersistence]:[a.browserSessionPersistence,a.inMemoryPersistence];
+  auth=a.initializeAuth(x,{persistence:modes,popupRedirectResolver:a.browserPopupRedirectResolver});
   db=f.initializeFirestore(x,{localCache:f.memoryLocalCache()});sdk={...a,...f};
   await auth.authStateReady();
   return true;
@@ -76,8 +82,14 @@ export async function resume(onRevoked=()=>location.reload()){
  const current=auth.currentUser;if(!current)return null;
  try{return await activate(current,onRevoked);}catch(e){await signOut();throw e;}
 }
-export async function signIn(onRevoked=()=>location.reload()){
+export async function signIn(onRevoked=()=>location.reload(),{remember=false}={}){
  if(!await initialize())throw Error('Sign in is available only in NEX Live.');
+ const enabled=remember===true;
+ // Set persistence before any Google popup; otherwise the default session
+ // would be retained and closing the browser would require another login.
+ try{await sdk.setPersistence(auth,enabled?sdk.browserLocalPersistence:sdk.browserSessionPersistence);}
+ catch(e){if(enabled)throw Error('This browser cannot remember your session. Uncheck Remember me and sign in again.');throw e;}
+ saveRememberPreference(enabled);
  const provider=new sdk.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
  const credential=await sdk.signInWithPopup(auth,provider);
  try{return await activate(credential.user,onRevoked);}catch(e){await signOut();throw e;}
@@ -130,7 +142,7 @@ export async function setRepCoverage(repId,expected,areas){
   t.update(slotRef,{coverageAreas:areas});
  });
 }
-export const cloud={isLive,initialize,resume,signIn,signOut,identity,list,backupList,get,put,create,watch,transaction,actualOwner,previewing,beginPreview,endPreview,readAllowed,setRepEntityEditing,setRepCoverage};
+export const cloud={isLive,initialize,resume,signIn,signOut,rememberPreference,identity,list,backupList,get,put,create,watch,transaction,actualOwner,previewing,beginPreview,endPreview,readAllowed,setRepEntityEditing,setRepCoverage};
 if(typeof globalThis!=='undefined')globalThis.NexCloud=cloud;
 // Account removal is a logical deletion: revoke access immediately but retain the
 // immutable email, UID and territory binding for historic documents and audit.

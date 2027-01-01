@@ -18,12 +18,12 @@ try {
 } catch {}
 </script>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/nex-icon-192.png"><link rel="apple-touch-icon" href="./assets/nex-icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=2027010201"><link rel="stylesheet" href="./nex-editorial.css?v=2027010201"><link rel="stylesheet" href="./order-studio.css?v=2027010201"><link rel="stylesheet" href="./nex-signature.css?v=2027010201"><link rel="stylesheet" href="./notification-center.css?v=2027010201"><link rel="stylesheet" href="./nex-mobile.css?v=2027010201"><link rel="stylesheet" href="./nex-cinematic.css?v=2027010201"><link rel="stylesheet" href="./nex-controls.css?v=2027010201"><link rel="stylesheet" href="./nex-boot.css?v=2027010201"><link rel="stylesheet" href="./nex-crm.css?v=2027010201"><link rel="stylesheet" href="./nex-pharmacies.css?v=2027010201"><link rel="stylesheet" href="./nex-operations.css?v=2027010201"><link rel="stylesheet" href="./nex-demo-gate.css?v=2027010201"><link rel="stylesheet" href="./nex-tooltip.css?v=2027010201"><link rel="stylesheet" href="./nex-role-priority.css?v=2027010201"><link rel="stylesheet" href="./nex-filters.css?v=2027010201"><script type="module" src="./app.mjs?v=2027010201"></script>
-<link rel="stylesheet" href="./nex-foundation.css?v=2027010201">
-<link rel="stylesheet" href="./nex-whats-new.css?v=2027010201">
+<link rel="stylesheet" href="./styles.css?v=2027010202"><link rel="stylesheet" href="./nex-editorial.css?v=2027010202"><link rel="stylesheet" href="./order-studio.css?v=2027010202"><link rel="stylesheet" href="./nex-signature.css?v=2027010202"><link rel="stylesheet" href="./notification-center.css?v=2027010202"><link rel="stylesheet" href="./nex-mobile.css?v=2027010202"><link rel="stylesheet" href="./nex-cinematic.css?v=2027010202"><link rel="stylesheet" href="./nex-controls.css?v=2027010202"><link rel="stylesheet" href="./nex-boot.css?v=2027010202"><link rel="stylesheet" href="./nex-crm.css?v=2027010202"><link rel="stylesheet" href="./nex-pharmacies.css?v=2027010202"><link rel="stylesheet" href="./nex-operations.css?v=2027010202"><link rel="stylesheet" href="./nex-demo-gate.css?v=2027010202"><link rel="stylesheet" href="./nex-tooltip.css?v=2027010202"><link rel="stylesheet" href="./nex-role-priority.css?v=2027010202"><link rel="stylesheet" href="./nex-filters.css?v=2027010202"><script type="module" src="./app.mjs?v=2027010202"></script>
+<link rel="stylesheet" href="./nex-foundation.css?v=2027010202">
+<link rel="stylesheet" href="./nex-whats-new.css?v=2027010202">
 <style>.sidebar .brand img{width:min(100%,170px);height:auto;max-height:43px;object-fit:contain;background:none;border:0;border-radius:0}.topbar .mobile-mark{width:84px;height:auto;object-fit:contain}.boot .nx-boot-mark img{width:88%;height:auto;max-height:88%;object-fit:contain}</style>
-<link rel="stylesheet" href="./nex-executive-dashboard.css?v=2027010201">
-<link rel="stylesheet" href="./nex-field-polish.css?v=2027010201">
+<link rel="stylesheet" href="./nex-executive-dashboard.css?v=2027010202">
+<link rel="stylesheet" href="./nex-field-polish.css?v=2027010202">
 </head><body>
 <main class="gate nx-cinema" id="gate" aria-labelledby="nx-launch-title">
  <header class="nx-launch-head">
@@ -37,6 +37,7 @@ try {
  </div>
  <div class="nx-launch-action">
   <button id="open-roles" type="button" disabled class="button primary nx-entry-action"><span>Open workspace</span><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13m-6-6 6 6-6 6"/></svg></button>
+  <label id="remember-gate" class="nx-remember-gate" hidden><input id="remember-me" type="checkbox" aria-describedby="remember-help"><span><b>Remember me</b><small id="remember-help">Stay signed in on this device. Use on a personal device only.</small></span></label>
   <button id="install-gate" type="button" class="button nx-install-gate" data-app-install hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 17v4h14v-4"/></svg><span>Install NEX app</span><small lang="ar" dir="rtl">تثبيت التطبيق</small></button>
   <span class="nx-launch-caption">Sales <i></i> Trade orders <i></i> Pharmacy coverage</span>
   <p id="gate-error" class="auth-warning" role="alert" hidden></p>

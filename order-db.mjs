@@ -1,5 +1,5 @@
-import {createLiveOrderDB} from './live-order-db.mjs?v=2027010201';
-import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=2027010201';
+import {createLiveOrderDB} from './live-order-db.mjs?v=2027010202';
+import {applyOrderAs,exampleOrders,normalizeOrderState} from './order-model.mjs?v=2027010202';
 const NAME='nex-wellness-internal-orders';
 export function createOrderDB(data,onRemote,seedData=data){
  if(globalThis.NexCloud?.isLive())return createLiveOrderDB(data,onRemote);
