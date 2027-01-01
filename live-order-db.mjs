@@ -1,8 +1,8 @@
-import {isTradeBuyer} from './order-model.mjs?v=2027010201';
-import {pharmacyInvoiceSummary,pharmacyReceipt} from './nex-pharmacy-collections.mjs?v=2027010201';
-import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=2027010201';
-import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=2027010201';
-import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=2027010201';
+import {isTradeBuyer} from './order-model.mjs?v=2027010202';
+import {pharmacyInvoiceSummary,pharmacyReceipt} from './nex-pharmacy-collections.mjs?v=2027010202';
+import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=2027010202';
+import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=2027010202';
+import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=2027010202';
 const id=()=>crypto.randomUUID();
 const fail=m=>{throw Error(m)};
 const gm=who=>{if(who?.role!=='country')fail('GM authorization required.');};

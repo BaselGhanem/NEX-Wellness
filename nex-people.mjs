@@ -1,4 +1,4 @@
-import {esc,today,jod,options,readLocal,writeLocal,cloudLive,loadForPage,loadShared,putShared,fils,monthOK,dayOK,field,submit,panel,heading,table} from './nex-field.mjs?v=2027010201';
+import {esc,today,jod,options,readLocal,writeLocal,cloudLive,loadForPage,loadShared,putShared,fils,monthOK,dayOK,field,submit,panel,heading,table} from './nex-field.mjs?v=2027010202';
 const LEAVES='nex-wellness.leaves.v1', PAYROLL='nex-wellness.payroll.v1', BAL='nex-wellness.leave-balances.v1';
 const types=['Annual','Sick','Unpaid','Other'];
 const str=(v,n)=>String(v??'').trim().slice(0,n);

@@ -1,32 +1,32 @@
-import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=2027010201';
-import {mountMigrationReview} from './nex-migration-review.mjs?v=2027010201';
-import {mountBackup} from './nex-backup.mjs?v=2027010201';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2027010201';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=2027010201';
+import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=2027010202';
+import {mountMigrationReview} from './nex-migration-review.mjs?v=2027010202';
+import {mountBackup} from './nex-backup.mjs?v=2027010202';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2027010202';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=2027010202';
 const live=isLive();
-import {mountLiveOperations} from './live-operations.mjs?v=2027010201';
-import {pharmacyReceiptKpi,pharmacyCollectionPanel} from './nex-pharmacy-collections.mjs?v=2027010201';
-import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=2027010201';
-import {createKpiRoller} from './kpi-roll.mjs?v=2027010201';
-import {startProductCarousel} from './product-carousel.mjs?v=2027010201';
-import {createNotifications} from './notifications.mjs?v=2027010201';
-import {generateDataset} from './data.mjs?v=2027010201';
-import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=2027010201';
-import {createAnalytics} from './analytics.mjs?v=2027010201';
-import {createOrderDB} from './order-db.mjs?v=2027010201';
-import {orderRows,orderVisible} from './order-model.mjs?v=2027010201';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=2027010201';
+import {mountLiveOperations} from './live-operations.mjs?v=2027010202';
+import {pharmacyReceiptKpi,pharmacyCollectionPanel} from './nex-pharmacy-collections.mjs?v=2027010202';
+import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=2027010202';
+import {createKpiRoller} from './kpi-roll.mjs?v=2027010202';
+import {startProductCarousel} from './product-carousel.mjs?v=2027010202';
+import {createNotifications} from './notifications.mjs?v=2027010202';
+import {generateDataset} from './data.mjs?v=2027010202';
+import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=2027010202';
+import {createAnalytics} from './analytics.mjs?v=2027010202';
+import {createOrderDB} from './order-db.mjs?v=2027010202';
+import {orderRows,orderVisible} from './order-model.mjs?v=2027010202';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=2027010202';
 
-import {teamRoles,defaultNames,isRep} from './team.mjs?v=2027010201';
+import {teamRoles,defaultNames,isRep} from './team.mjs?v=2027010202';
 
-import {mountNexCrm,getVisits} from './nex-crm.mjs?v=2027010201';
-import {installAutocomplete} from './nex-filters.mjs?v=2027010201';
-import {mountField} from './nex-field.mjs?v=2027010201';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2027010201';
-import {mountPeople} from './nex-people.mjs?v=2027010201';
-import {mountReleaseNotes} from './nex-whats-new.mjs?v=2027010201';
-import {approvedPharmacies} from './nex-pharmacies.mjs?v=2027010201';
-import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=2027010201';
+import {mountNexCrm,getVisits} from './nex-crm.mjs?v=2027010202';
+import {installAutocomplete} from './nex-filters.mjs?v=2027010202';
+import {mountField} from './nex-field.mjs?v=2027010202';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2027010202';
+import {mountPeople} from './nex-people.mjs?v=2027010202';
+import {mountReleaseNotes} from './nex-whats-new.mjs?v=2027010202';
+import {approvedPharmacies} from './nex-pharmacies.mjs?v=2027010202';
+import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=2027010202';
 
 const $=id=>document.getElementById(id);
 const kpiRoller=createKpiRoller($("view"));
@@ -330,7 +330,7 @@ async function logOut(){
  const url=new URL('./',location.href);if(new URLSearchParams(location.search).get('demo')==='1')url.searchParams.set('demo','1');location.replace(url.href);
 }
 async function openProfiles(){
- if(live){const b=$('open-roles');b.disabled=true;try{const p=await cloud.signIn(()=>location.reload());roleSeeds=[[p.role,labelFor(p.role),'Approved account',p.person]];await enter(p.role);}catch(e){$('gate-error').hidden=false;$('gate-error').textContent=e.message;}finally{b.disabled=false;}return;}
+ if(live){const b=$('open-roles'),remember=$('remember-me');b.disabled=true;remember.disabled=true;try{const p=await cloud.signIn(()=>location.reload(),{remember:remember.checked});roleSeeds=[[p.role,labelFor(p.role),'Approved account',p.person]];await enter(p.role);}catch(e){$('gate-error').hidden=false;$('gate-error').textContent=e.message;}finally{b.disabled=false;remember.disabled=false;}return;}
  const dialog=$('roles-dialog');
  if(dialog.open)return;
  selectedRole=role;rolesView();resetProfileForm();
@@ -860,7 +860,7 @@ async function exportExcel(kind){
  const buttons=()=>Array.from(document.querySelectorAll('[data-export]'));
  for(const b of buttons()){b.disabled=true;b.textContent='Preparing Excel…'}
  try{
-  const {buildWorkbook}=await import('./xlsx.mjs?v=2027010201');
+  const {buildWorkbook}=await import('./xlsx.mjs?v=2027010202');
   const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows`,columns,rows,total});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
   a.href=url;a.download=`nex-wellness-${kind}-${yr}${month?`-${String(month).padStart(2,'0')}`:''}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
@@ -1098,7 +1098,7 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch
 const requested=new URLSearchParams(location.search).get('role');
 if(!live&&roleSeeds.some(x=>x[0]===requested))role=requested;
 selectedRole=role;
-if(!live){syncFoundationProfiles();rolesView();document.querySelector('.nx-launch-edition span').textContent='DEMO • FICTIONAL DATA';}else{document.querySelector('.nx-launch-edition span').textContent='LIVE • SECURE WORKSPACE';$('open-roles').textContent='Sign in with Google';$('roles-dialog').hidden=true;$('open-release-notes').hidden=true;document.documentElement.dataset.mode='live';const button=$('open-roles');button.disabled=true;cloud.resume(()=>location.reload()).then(async p=>{if(p){roleSeeds=[[p.role,labelFor(p.role),'Approved account',p.person]];await enter(p.role,false);}}).catch(e=>{ $('gate-error').hidden=false;$('gate-error').textContent='Unable to restore your verified session. '+e.message;}).finally(()=>{button.disabled=false;});}installVisibility();if(!live)$('open-roles').disabled=false;
+if(!live){syncFoundationProfiles();rolesView();document.querySelector('.nx-launch-edition span').textContent='DEMO • FICTIONAL DATA';}else{document.querySelector('.nx-launch-edition span').textContent='LIVE • SECURE WORKSPACE';$('open-roles').textContent='Sign in with Google';$('remember-gate').hidden=false;$('remember-me').checked=cloud.rememberPreference();$('roles-dialog').hidden=true;$('open-release-notes').hidden=true;document.documentElement.dataset.mode='live';const button=$('open-roles');button.disabled=true;cloud.resume(()=>location.reload()).then(async p=>{if(p){roleSeeds=[[p.role,labelFor(p.role),'Approved account',p.person]];await enter(p.role,false);}}).catch(e=>{ $('gate-error').hidden=false;$('gate-error').textContent='Unable to restore your verified session. '+e.message;}).finally(()=>{button.disabled=false;});}installVisibility();if(!live)$('open-roles').disabled=false;
 const existing=session.get();if(roleSeeds.some(x=>x[0]===existing)&&requested===existing)void enter(existing,false);
 
 $('hero-product-image').addEventListener('error',e=>e.target.closest('.nex-hero-media').classList.add('media-unavailable'));
