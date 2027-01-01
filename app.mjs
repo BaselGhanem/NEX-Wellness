@@ -1,32 +1,32 @@
-import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=2027010101';
-import {mountMigrationReview} from './nex-migration-review.mjs?v=2027010101';
-import {mountBackup} from './nex-backup.mjs?v=2027010101';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2027010101';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=2027010101';
+import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=2027010102';
+import {mountMigrationReview} from './nex-migration-review.mjs?v=2027010102';
+import {mountBackup} from './nex-backup.mjs?v=2027010102';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2027010102';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=2027010102';
 const live=isLive();
-import {mountLiveOperations} from './live-operations.mjs?v=2027010101';
-import {pharmacyReceiptKpi,pharmacyCollectionPanel} from './nex-pharmacy-collections.mjs?v=2027010101';
-import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=2027010101';
-import {createKpiRoller} from './kpi-roll.mjs?v=2027010101';
-import {startProductCarousel} from './product-carousel.mjs?v=2027010101';
-import {createNotifications} from './notifications.mjs?v=2027010101';
-import {generateDataset} from './data.mjs?v=2027010101';
-import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=2027010101';
-import {createAnalytics} from './analytics.mjs?v=2027010101';
-import {createOrderDB} from './order-db.mjs?v=2027010101';
-import {orderRows,orderVisible} from './order-model.mjs?v=2027010101';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=2027010101';
+import {mountLiveOperations} from './live-operations.mjs?v=2027010102';
+import {pharmacyReceiptKpi,pharmacyCollectionPanel} from './nex-pharmacy-collections.mjs?v=2027010102';
+import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=2027010102';
+import {createKpiRoller} from './kpi-roll.mjs?v=2027010102';
+import {startProductCarousel} from './product-carousel.mjs?v=2027010102';
+import {createNotifications} from './notifications.mjs?v=2027010102';
+import {generateDataset} from './data.mjs?v=2027010102';
+import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=2027010102';
+import {createAnalytics} from './analytics.mjs?v=2027010102';
+import {createOrderDB} from './order-db.mjs?v=2027010102';
+import {orderRows,orderVisible} from './order-model.mjs?v=2027010102';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=2027010102';
 
-import {teamRoles,defaultNames,isRep} from './team.mjs?v=2027010101';
+import {teamRoles,defaultNames,isRep} from './team.mjs?v=2027010102';
 
-import {mountNexCrm,getVisits} from './nex-crm.mjs?v=2027010101';
-import {installAutocomplete} from './nex-filters.mjs?v=2027010101';
-import {mountField} from './nex-field.mjs?v=2027010101';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2027010101';
-import {mountPeople} from './nex-people.mjs?v=2027010101';
-import {mountReleaseNotes} from './nex-whats-new.mjs?v=2027010101';
-import {approvedPharmacies} from './nex-pharmacies.mjs?v=2027010101';
-import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=2027010101';
+import {mountNexCrm,getVisits} from './nex-crm.mjs?v=2027010102';
+import {installAutocomplete} from './nex-filters.mjs?v=2027010102';
+import {mountField} from './nex-field.mjs?v=2027010102';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2027010102';
+import {mountPeople} from './nex-people.mjs?v=2027010102';
+import {mountReleaseNotes} from './nex-whats-new.mjs?v=2027010102';
+import {approvedPharmacies} from './nex-pharmacies.mjs?v=2027010102';
+import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=2027010102';
 
 const $=id=>document.getElementById(id);
 const kpiRoller=createKpiRoller($("view"));
@@ -549,7 +549,7 @@ function dashboard(){
  if(dashboardTab==='analysis')return tabs+roleMetrics(true)+roleAnalysis()+additionalRanking();
  if(dashboardTab==='movements')return tabs+movementPanel('Sales movements');
  const actual=live&&orderState?.pharmacyReceipts!==undefined&&(!['supervisor','country'].includes(role)||canViewPage('finance'))?pharmacyReceiptKpi({receipts:orderState?.pharmacyReceipts,summaries:orderState?.pharmacyCollections,orders:orderState?.orders,customers:data.customers,reps:data.reps,filters,start:result.periodStart,end:result.periodEnd,actor:cloud.identity()}):null;
- return tabs+(actual?'<div class="summary-grid">'+kpi('Actual pharmacy collections',actual.value,actual.subtitle)+'</div>':'')+renderExecutiveDashboard({result,products:data.products,filters,role,live,permitted:canViewPage,kpi,metrics:roleMetrics,trend,coverage:coverageChart,plan:planChart});
+ return tabs+(actual?'<div class="nx-collection-banner">'+kpi('Actual pharmacy collections',actual.value,actual.subtitle,'nx-collection-kpi')+'</div>':'')+renderExecutiveDashboard({result,products:data.products,filters,role,live,permitted:canViewPage,kpi,metrics:roleMetrics,trend,coverage:coverageChart,plan:planChart});
 }
 function actionCard(){
  const below=result.groups.team.filter(x=>x.target>0&&x.net<x.target).length;
@@ -860,7 +860,7 @@ async function exportExcel(kind){
  const buttons=()=>Array.from(document.querySelectorAll('[data-export]'));
  for(const b of buttons()){b.disabled=true;b.textContent='Preparing Excel…'}
  try{
-  const {buildWorkbook}=await import('./xlsx.mjs?v=2027010101');
+  const {buildWorkbook}=await import('./xlsx.mjs?v=2027010102');
   const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows`,columns,rows,total});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
   a.href=url;a.download=`nex-wellness-${kind}-${yr}${month?`-${String(month).padStart(2,'0')}`:''}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);

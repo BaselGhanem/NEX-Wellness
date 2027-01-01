@@ -1,0 +1,180 @@
+/* January field feedback: presentation only. Existing NEX palette, data and roles are retained. */
+:root{--nx-polish-ink:#392322;--nx-polish-wine:#793b43;--nx-polish-rose:#ef9788;--nx-polish-soft:#faece6;--nx-polish-line:#e7d5ce;--nx-polish-muted:#77564e;--nx-polish-paper:#fffdfb;--nx-polish-green:#245c49;--nx-polish-amber:#895621}
+/* Clear receipt indicator, with no unused half-width tile on phones. */
+.view .nx-collection-banner{min-width:0;margin:6px 0 12px;display:block}
+.view .nx-collection-banner .nx-collection-kpi{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;align-content:center;gap:5px 16px;position:relative;border:1px solid #e5cfbf;border-inline-start:4px solid #3e7863;background:linear-gradient(108deg,#fffdf9,#f0f5ee);padding:12px 17px;border-radius:14px;min-height:74px;width:100%;min-width:0;overflow:hidden}
+.view .nx-collection-banner .nx-collection-kpi>span{grid-column:1;grid-row:1;color:#345d4c;font-size:.85rem;font-weight:750;white-space:normal}
+.view .nx-collection-banner .nx-collection-kpi>strong{grid-column:2;grid-row:1/3;color:#245c49;font-size:clamp(1.3rem,2.5vw,2.1rem);line-height:1.1;text-align:end;margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.view .nx-collection-banner .nx-collection-kpi>small{grid-column:1;grid-row:2;color:#526057;line-height:1.36;white-space:normal}
+.view .nx-collection-kpi:after{display:none}
+/* Unified operational headers and panels. */
+.nx-field-plan .nf-head,.nx-forecast-view .nf-head,.nx-directory-view .nf-head{padding:clamp(18px,2.2vw,28px);background:linear-gradient(118deg,#3c2527,#814b41);border-color:#623d37;gap:.3rem}
+.nx-field-plan .nf-head h1,.nx-forecast-view .nf-head h1,.nx-directory-view .nf-head h1{font-family:Newsreader,Georgia,serif;font-weight:570;letter-spacing:-.025em;line-height:1.08;font-size:clamp(1.95rem,4vw,2.8rem)}
+.nx-field-plan .nf-head p,.nx-forecast-view .nf-head p,.nx-directory-view .nf-head p{line-height:1.4;font-size:.86rem}
+.nx-field-plan .nf-card,.nx-forecast-view .nf-card,.nx-directory-view>.nf-card,.nx-plan-lookup>.nf-card{padding:clamp(14px,1.8vw,22px);box-shadow:0 4px 14px #43261d08;border-radius:16px;background:#fffdfb}
+.nx-field-plan .nf-card h2,.nx-forecast-view .nf-card h2,.nx-directory-view>.nf-card h2{font-size:1.12rem;color:#432b28;margin-bottom:10px}
+.nx-field-plan .nf-muted,.nx-forecast-view .nf-muted,.nx-directory-view .nf-card>p{font-size:.82rem;line-height:1.5;color:#6f524a}
+/* True seven-day calendar at all viewport widths. Counts are displayed as compact, labeled chips. */
+.nx-plan-filters{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.nx-field-plan .nf-calendar-head{margin:0 0 4px}
+.nx-field-plan .nf-calendar-head h3{font-size:1.45rem;font-family:Newsreader,Georgia,serif;font-weight:650}
+.nx-field-plan .nf-calendar-legend{font-size:.76rem;gap:6px 13px;margin:.45rem 0 .2rem;display:flex;align-items:center}
+.nf-calendar-legend span{display:inline-flex;gap:6px;align-items:center}
+.nf-calendar-legend span:before{content:'';display:block;width:9px;height:9px;flex:none;border-radius:3px;background:var(--cal-dot,#82695e)}
+[data-count-kind=logged]{--cal-dot:#39755d;--cal-tint:#eaf3ee;--cal-text:#275944}
+[data-count-kind=appointments]{--cal-dot:#a76b2d;--cal-tint:#fff2dd;--cal-text:#80501c}
+[data-count-kind=preferred]{--cal-dot:#a54f60;--cal-tint:#fbe9ed;--cal-text:#873b4b}
+.nx-field-plan .nf-calendar{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:6px}
+.nx-field-plan .nf-calendar-weekday{display:block;font-size:.75rem;line-height:1.25;font-weight:750;color:#77564e;letter-spacing:.025em;padding:3px 0}
+.nx-field-plan .nf-calendar-spacer{display:block;min-width:0;background:#f8f3ef;border-radius:9px;opacity:.52;min-height:58px}
+.nx-field-plan .nf-calendar-day{min-height:70px;border-radius:10px;padding:7px 8px;gap:5px;background:#fffdfb;border-color:#eadbd4;box-shadow:none;transition:background .15s,border-color .15s;display:grid;align-content:start;min-width:0}
+.nx-field-plan .nf-calendar-day>span:first-child{align-items:center;justify-content:space-between}
+.nx-field-plan .nf-calendar-day>span:first-child>b{font-size:1.02rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.nx-field-plan .nf-calendar-day>span:first-child>small{display:none}
+.nx-field-plan .nf-calendar-day:hover{border-color:#ba8a7b;background:#fbf0eb}
+.nx-field-plan .nf-calendar-day.is-today{border:1.5px solid #a74d5c;box-shadow:inset 0 0 0 1px #a74d5c33}
+.nx-field-plan .nf-calendar-day.is-today>span:first-child::after{content:'';height:7px;width:7px;background:#a74d5c;border-radius:50%;flex:none}
+.nx-field-plan .nf-calendar-day[aria-pressed=true]{background:#793b43;border-color:#793b43;color:#fff6f1;box-shadow:0 4px 9px #793b4324}
+.nx-field-plan .nf-calendar-day[aria-pressed=true].is-today>span:first-child::after{background:#ffc2b6}
+.nx-field-plan .nf-calendar-counts{display:flex;flex-wrap:wrap;align-items:center;gap:3px;min-width:0;max-width:100%;color:#9a8177;line-height:1.05}
+.nx-field-plan .nf-calendar-counts>span:not(.nf-calendar-empty){display:inline-flex;align-items:center;justify-content:center;gap:3px;background:var(--cal-tint);color:var(--cal-text);padding:3px 5px;border-radius:5px;white-space:nowrap;min-width:0;font-size:.68rem}
+.nx-field-plan .nf-calendar-counts i{font-style:normal;font-weight:650;font-size:.62rem;color:var(--cal-text)}
+.nx-field-plan .nf-calendar-counts b{font-size:.75rem;font-weight:800;line-height:1.08}
+.nx-field-plan .nf-calendar-empty{color:#b29b91;font-size:.85rem;font-weight:500}
+.nx-field-plan .nf-calendar-day[aria-pressed=true] .nf-calendar-empty{color:#fff8f0b8}
+.nx-plan-lookup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.nx-plan-lookup>.nf-card{height:auto}
+.nx-plan-lookup .nf-appointment-list{grid-template-columns:1fr;gap:8px}
+.nx-plan-lookup .nf-appointment{border-inline-start:3px solid #af7865;padding:11px 13px;border-radius:12px}
+.nx-plan-lookup article.nf-availability{border-inline-start-color:#a54f60;background:#fffdfc}
+.nx-plan-lookup .nf-appointment-date{font-size:.76rem}
+.nx-plan-lookup .nf-availability-times>span{background:#f9e9eb;border-color:#e9c5cc;color:#783541;letter-spacing:.02em;line-height:1.25;font-size:1.05rem;padding:6px 10px}
+.nx-plan-lookup .nf-appointment-status{font-size:.68rem}
+.nx-plan-lookup [data-field-availability-summary],.nx-plan-lookup [data-field-appointment-summary]{font-weight:700;color:#6b3027;padding:4px 0;font-variant-numeric:tabular-nums}
+/* Forecast, including mobile-accessible draft actions rather than off-screen table cells. */
+.nx-forecast-view .nf-head+p.nf-feedback{margin:0}
+.nx-forecast-view [data-sales-form] .nf-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.nx-forecast-view .nf-tabs{align-items:center;gap:7px}
+.nx-forecast-status,.nx-payment-status{display:inline-flex;align-items:center;gap:5px;max-width:100%;white-space:normal;border-radius:999px;padding:5px 9px;font-size:.76rem;font-weight:750;line-height:1.25;border:1px solid #e6d5cf;color:#77564e;background:#f5eee9}
+.nx-forecast-status[data-state=draft],.nx-payment-status[data-state=partial],.nx-payment-status[data-state=pending]{background:#fff2dd;border-color:#f4dcba;color:#87531d}
+.nx-forecast-status[data-state=final],.nx-payment-status[data-state=settled]{background:#e9f4ec;border-color:#cde4d4;color:#245c49}
+.nx-payment-status[data-state=unpaid]{background:#fbe9e6;border-color:#f0cfca;color:#8a4437}
+.nx-forecast-view .nx-forecast-table th{background:#f5e8e1;color:#66463d;font-size:.75rem;line-height:1.2}
+.nx-forecast-view .nx-forecast-table td{font-size:.88rem;vertical-align:middle;line-height:1.35}
+.nx-forecast-view .nx-forecast-table .nf-tabs button{font-size:.75rem;min-height:38px;padding:6px 11px;flex:0 1 auto}
+.nx-forecast-view .nx-forecast-table [data-forecast-delete]{color:#9b423f;border-color:#e7c4bf;background:#fff9f7}
+.nx-forecast-final,.nx-forecast-locked{margin-top:14px!important;padding:12px 14px;border:1px solid #e2c8ba;border-inline-start:3px solid #793b43;border-radius:12px;background:#f9eee8}
+.nx-forecast-locked{border-color:#cde4d4;border-inline-start-color:#39755d;background:#edf6f0;color:#2e6149!important}
+.nx-forecast-final [data-forecast-submit]{width:auto;min-height:44px}
+.nx-forecast-final .nf-muted{margin:7px 0 0!important;font-size:.78rem}
+/* Orders: larger search slot, aligned labels and clearer account/amount hierarchy. */
+.nw-studio .nw-inbox-controls{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:end}
+.nw-studio .nw-inbox-controls>label{min-width:0;display:grid;gap:5px;grid-column:span 2}
+.nw-studio .nw-inbox-controls>label:first-child{grid-column:span 3}
+.nw-studio .nw-inbox-controls>label:nth-child(2){grid-column:span 3}
+.nw-studio .nw-inbox-controls>label>span{font-size:.75rem;font-weight:650;color:#6b5049}
+.nx-order-buyer-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end;padding:10px 12px;border:1px solid #ead7ce;border-radius:12px;background:#fffaf7}
+.nx-order-buyer-fields .nw-field{margin:0;min-width:0}
+.nw-studio #nw-account-options{margin-top:10px}
+.nw-studio .nw-account-choice{border-radius:11px;padding:10px;min-height:55px;background:#fffdfb;line-height:1.35}
+.nw-studio .nw-chosen{padding:9px 12px;margin:10px 0 4px;border:1px solid #cfe1d4;border-radius:10px;background:#edf5ef;color:#285b46;font-weight:650;overflow-wrap:anywhere}
+.nx-order-add-actions{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.nx-order-add-actions>.button{flex:0 1 auto;min-height:40px;border-color:#e5c9bd;background:#fff8f5;color:#783b43}
+.nw-studio .nw-form-foot{padding:12px;border:1px solid #e7c9be;border-radius:13px;background:#fffaf7;box-shadow:0 4px 14px #502b2120;align-items:center;gap:12px}
+.nw-studio .nx-order-tender-total{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 10px;flex:1 1 auto;align-items:baseline;min-width:0}
+.nw-studio .nx-order-tender-total>span:not(.eyebrow){display:flex;align-items:center;justify-content:space-between;gap:5px;background:#f6ece6;padding:5px 8px;border-radius:7px;font-size:.74rem;line-height:1.25;min-width:0}
+.nw-studio .nx-order-tender-total>span:not(.eyebrow)>b{font-weight:750;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.nw-studio .nx-order-tender-total>.eyebrow{grid-row:2;grid-column:1;font-size:.64rem;letter-spacing:.07em}
+.nw-studio .nx-order-tender-total>strong{grid-row:2;grid-column:2;margin:0;line-height:1.12;color:#793b43;text-align:end}
+.nw-studio .nx-order-tender-total>small{grid-column:1/-1;font-size:.65rem;line-height:1.25;color:#7a5b50}
+.nw-studio .nw-form-foot .button{min-height:44px;flex:0 0 auto}
+.nw-studio .nw-tax-summary:not(.nx-order-tender-total){padding:10px 13px;border:1px solid #ead5ca;border-radius:11px;background:#fff9f5;min-width:190px}
+/* Finance: four related metrics together; less orphaned and unlabelled space. */
+.nw-live-operations .nw-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.nw-live-operations .nw-metrics>div{padding:14px 13px;border-radius:14px;border-color:#e6d5cc;min-width:0}
+.nw-live-operations .nw-metrics strong{font-size:clamp(1.25rem,2.2vw,1.9rem);line-height:1.12;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.nx-finance-hero{padding:22px 25px;background:linear-gradient(120deg,#42292a,#855044);border-radius:18px;color:#fff9f3;display:grid;gap:7px}
+.nx-finance-hero h1{font:600 clamp(1.8rem,3.5vw,2.8rem)/1.08 Newsreader,Georgia,serif!important;margin:0!important;color:inherit!important}
+.nx-finance-hero p{margin:0;color:#fce5d8;font-size:.9rem}
+.nx-finance-hero>.eyebrow{color:#f3c2b6;font-size:.68rem}
+.nx-finance-sync{border-inline-start:3px solid #b28b76;background:#fcf6f1;padding:14px!important}
+.nx-finance-sync h2{font-size:1.05rem;color:#6d443a}
+.nx-finance-sync p{font-size:.83rem;line-height:1.45;margin-bottom:12px}
+/* Client list: primary actions first, clear filters and compact cards. */
+.nx-directory-quick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fffdfb;border:1px solid #e8d8cf;border-radius:13px;padding:10px}
+.nx-directory-quick .button{min-height:40px;flex:0 1 auto;font-size:.8rem;white-space:normal}
+.nx-directory-view [id^=nx-dir-]{scroll-margin-top:85px}
+.nx-directory-find>p{margin-bottom:12px!important}
+.nx-directory-search{display:grid;gap:5px;font-weight:650;color:#6b5049;margin:10px 0 12px;font-size:.82rem}
+.nx-directory-find>.nf-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px}
+.nx-directory-find .nf-list{margin-top:12px;gap:9px}
+.nx-directory-count{font-weight:700;font-size:.79rem;color:#76564b;padding:7px 0;line-height:1.35}
+.nx-client-card{display:grid;gap:5px;border:1px solid #e7d8cf;background:#fffdfb;box-shadow:0 2px 8px #422a2107;padding:12px 14px;border-radius:13px;min-width:0}
+.nx-client-title{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.nx-client-title>strong{font-size:1rem;font-weight:750;color:#402828;overflow-wrap:anywhere;min-width:0}
+.nx-client-type{flex:none;border:1px solid #ead5cf;border-radius:999px;padding:4px 9px;font-size:.68rem;color:#7e463d;background:#faeee8;line-height:1.2;font-weight:700}
+.nx-client-type[data-type=doctor],.nx-client-type[data-type=clinic],.nx-client-type[data-type=center]{background:#f5edf7;border-color:#e2d3eb;color:#66477a}
+.nx-client-card>small{color:#76554a;font-size:.77rem}
+.nx-client-card>p{font-size:.8rem;color:#70534a;line-height:1.45}
+.nx-client-card>p:empty{display:none}
+.nx-client-card .nf-card{padding:8px 10px;box-shadow:none;border:1px solid #ecdfd7;border-radius:10px;margin-top:3px}
+.nx-client-card summary{font-size:.83rem;min-height:36px;line-height:1.35;color:#6b3b35;margin:0;padding:5px 0}
+.nx-client-card [data-live=archive-entity]{margin:4px 0 0!important;display:flex;justify-content:flex-start}
+.nx-client-card [data-live=archive-entity] .button{min-height:36px;color:#9e4c45;border-color:#e6c5bd;background:#fff9f7;font-size:.75rem}
+.nx-client-card [data-live=rename]{margin-top:5px!important;gap:8px}
+.nx-client-card [data-live=rename] label{display:grid;gap:4px;font-size:.73rem}
+.nx-client-card [data-live=rename] .button{min-height:42px;font-size:.78rem}
+.nx-directory-pagination{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 4px;border-top:1px solid #eadcd5;flex-wrap:wrap;font-size:.8rem;font-weight:650;color:#76564b}
+.nx-directory-pagination>.button{min-height:39px;flex:0 1 auto}
+.nf-availability[data-availability-editor]{background:#fdf4ef;border:1px solid #e9c9bc;padding:11px 12px}
+.nf-availability[data-availability-editor] legend{font-size:.85rem;color:#733f38;padding:0 6px}
+.nf-availability[data-availability-editor]>p{font-size:.74rem;line-height:1.45}
+.nf-availability-row{box-shadow:0 2px 5px #53241d08;padding:7px}
+.nf-availability [data-availability-add]{color:#71383b;background:#fffdfc;border:1px solid #e5cabf;min-height:42px;font-size:.8rem}
+/* All cascades remain searchable, but use NEX's coral/wine palette rather than unrelated teal. */
+.nx-autocomplete-list{border-color:#dfbfb2!important;background:#fffdfb!important;box-shadow:0 12px 30px #48241f29!important;color:#432a27!important;border-radius:12px!important}
+.nx-autocomplete-list button:hover,.nx-autocomplete-list button.is-active,.nx-autocomplete-list button[aria-selected=true]{background:#fae3df!important;color:#783b43!important}
+.nx-autocomplete-list button{min-height:40px;line-height:1.35}
+.nx-autocomplete-empty{color:#765b52!important}
+.nx-autocomplete::after{color:#80574d}
+#nx-crm-entry .nx-crm-area-step{background:#fcf0e9;border:1px solid #e6c5b7;padding:9px 10px;border-radius:11px;color:#703c33;font-weight:750;align-self:start}
+#nx-crm-entry .nx-crm-formfoot{border-top-color:#e7d2c9}
+#nx-crm-entry .nx-crm-formfoot .nx-crm-primary{min-height:44px}
+/* Receipts display: clear values and status on phones without horizontal scrolling. */
+.nx-payments-panel .nw-line-scroll{margin-top:12px}
+.nx-payments-panel .nx-payments-table th{background:#f5e9e1;color:#66463c;font-size:.72rem;padding:10px 8px;text-transform:none}
+.nx-payments-panel .nx-payments-table td{font-size:.83rem;line-height:1.38;padding:10px 8px;overflow-wrap:anywhere}
+.nx-payments-panel .nx-payments-table td:nth-child(4){color:#2e634c;font-weight:800}
+.nx-payments-panel .panel-head h2{font-size:1.35rem}
+@media(max-width:900px){.nx-plan-lookup{grid-template-columns:1fr}.nw-live-operations .nw-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.nx-order-buyer-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.nx-order-buyer-fields>label:last-child{grid-column:1/-1}.nx-forecast-view [data-sales-form] .nf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+ .view .nx-collection-banner .nx-collection-kpi{padding:12px 11px;min-height:82px;gap:4px 8px;border-radius:13px}.view .nx-collection-banner .nx-collection-kpi>span{font-size:.78rem}.view .nx-collection-banner .nx-collection-kpi>strong{font-size:clamp(1.25rem,5vw,1.6rem)}.view .nx-collection-banner .nx-collection-kpi>small{font-size:.66rem}
+ .nx-plan-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.nx-plan-filters>label:last-child{grid-column:1/-1}
+ .nx-field-plan .nf-calendar{gap:3px}.nx-field-plan .nf-calendar-day{padding:5px 3px;gap:4px;min-height:55px;border-radius:7px}.nx-field-plan .nf-calendar-spacer{min-height:55px;border-radius:7px}.nx-field-plan .nf-calendar-day>span:first-child>b{font-size:.9rem}.nx-field-plan .nf-calendar-weekday{font-size:.65rem}.nx-field-plan .nf-calendar-counts{gap:2px}.nx-field-plan .nf-calendar-counts>span:not(.nf-calendar-empty){padding:2px 3px;border-radius:4px;font-size:.6rem;gap:2px}.nx-field-plan .nf-calendar-counts i{font-size:.54rem}.nx-field-plan .nf-calendar-counts b{font-size:.62rem}.nx-field-plan .nf-calendar-empty{font-size:.72rem}
+ .nx-field-plan .nf-calendar-legend{gap:5px 9px;font-size:.67rem}.nf-calendar-legend span:before{width:7px;height:7px}
+ .nx-field-plan .nf-head p,.nx-forecast-view .nf-head p,.nx-directory-view .nf-head p{font-size:.78rem}
+ .nx-forecast-view [data-sales-form] .nf-grid{grid-template-columns:1fr}.nx-forecast-view .nf-grid{gap:9px}.nx-forecast-final [data-forecast-submit]{width:100%}
+ .nx-forecast-view .nf-scroll,.nx-payments-panel .nw-line-scroll{overflow:visible!important;max-width:100%}
+ .nx-forecast-view .nx-forecast-table,.nx-payments-panel .nx-payments-table{display:block;width:100%;min-width:0!important;border:0;border-collapse:separate}
+ .nx-forecast-table thead,.nx-payments-table thead{position:absolute!important;inset:auto!important;clip-path:inset(50%)!important;width:1px!important;height:1px!important;overflow:hidden!important;white-space:nowrap}
+ .nx-forecast-table tbody,.nx-payments-table tbody{display:grid;gap:10px;width:100%;min-width:0}
+ .nx-forecast-table tr:has(td),.nx-payments-table tr:has(td){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 9px;border:1px solid #e6d4c8;border-radius:13px;background:#fffdfb;padding:11px;min-width:0}
+ .nx-forecast-table td,.nx-payments-table td{display:grid;min-width:0!important;border:0!important;padding:0!important;gap:4px;line-height:1.3;overflow-wrap:anywhere;word-break:normal;align-content:start;font-size:.82rem!important}
+ .nx-forecast-table td[data-label]::before,.nx-payments-table td[data-label]::before{content:attr(data-label);font-size:.66rem;color:#78584f;font-weight:650;line-height:1.2;white-space:normal}
+ .nx-forecast-table td[data-label=Pharmacy],.nx-payments-table td[data-label='Invoice / order'],.nx-forecast-table td[data-label=Actions],.nx-payments-table td[data-label='Collection status'],.nx-payments-table td[colspan]{grid-column:1/-1}
+ .nx-forecast-table td[data-label=Pharmacy]>bdi,.nx-payments-table td[data-label='Invoice / order']>bdi{font-weight:800;font-size:.91rem;color:#482a26}
+ .nx-payments-table td[data-label='Net collected']>bdi,.nx-payments-table td[data-label=Balance]>bdi{font-size:.95rem;font-weight:800;font-variant-numeric:tabular-nums}
+ .nx-forecast-table .nf-tabs{display:flex;gap:8px}.nx-forecast-view .nx-forecast-table .nf-tabs>.button{flex:1 1 0;min-height:42px}.nx-payment-status,.nx-forecast-status{justify-self:start;font-size:.72rem;padding:4px 8px}
+ .nw-studio .nw-inbox-controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nw-studio .nw-inbox-controls>label,.nw-studio .nw-inbox-controls>label:nth-child(2){grid-column:span 1}.nw-studio .nw-inbox-controls>label:first-child{grid-column:1/-1}.nw-studio .nw-metrics>div{padding:9px;line-height:1.25}
+ .nw-studio .nw-form-foot{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));padding:8px 8px;gap:7px;z-index:3;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;border-radius:13px;max-width:100%;box-shadow:0 -4px 18px #502b2125}.nw-studio .nx-order-tender-total{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 5px;min-width:0}.nw-studio .nx-order-tender-total>span:not(.eyebrow){display:grid;gap:3px;padding:4px 5px;font-size:.62rem;line-height:1.1}.nw-studio .nx-order-tender-total>span:not(.eyebrow)>b{font-size:.71rem;text-align:start;overflow-wrap:anywhere}.nw-studio .nx-order-tender-total>.eyebrow{grid-column:1;font-size:.55rem;line-height:1.08;letter-spacing:.035em}.nw-studio .nx-order-tender-total>strong{grid-column:2;font-size:clamp(.9rem,4.2vw,1.25rem);white-space:normal;overflow-wrap:anywhere;text-align:start}.nw-studio .nx-order-tender-total>small{font-size:.57rem;line-height:1.2}.nw-studio .nw-form-foot>.button{align-self:center;padding:8px 11px;min-height:44px;white-space:normal;line-height:1.2;font-size:.75rem}
+ .nw-studio .nw-tax-summary:not(.nx-order-tender-total){min-width:0;width:100%}
+ .nx-order-add-actions>.button{flex:1 1 0;justify-content:center;min-width:0;font-size:.76rem}
+ .nx-finance-hero{padding:17px 14px}.nx-finance-hero h1{font-size:2rem!important}.nx-finance-hero p{font-size:.77rem}
+ .nw-live-operations .nw-metrics>div{padding:11px 9px}.nw-live-operations .nw-metrics strong{font-size:clamp(1.12rem,4.25vw,1.55rem);overflow-wrap:anywhere}.nw-live-operations .nw-metrics small,.nw-live-operations .nw-metrics span{font-size:.7rem;line-height:1.28}
+ .nx-directory-quick{padding:8px;gap:6px}.nx-directory-quick .button{flex:1 1 125px;min-height:41px;padding:7px 8px;font-size:.76rem}.nx-directory-find>.nf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nx-directory-find>.nf-grid label{min-width:0}
+ .nx-directory-find .nx-client-card{padding:10px}.nx-client-card [data-live=rename]{grid-template-columns:minmax(0,1fr) auto!important}.nx-client-card [data-live=rename] label{min-width:0}.nx-client-card [data-live=rename] .button{font-size:.72rem;padding:7px 9px}
+ .shell .topbar #install-app:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;min-width:38px;width:38px;min-height:40px;padding:0}.shell .topbar #install-app:not([hidden]) svg{display:block}.shell .topbar .top-actions{gap:4px}
+ #nx-crm-entry .nx-crm-area-step{padding:7px 8px}
+}
+@media(max-width:400px){.shell .topbar .top-identity>.eyebrow{display:none}.nx-field-plan .nf-card{padding:11px}.nx-field-plan .nf-calendar{gap:3px}.nx-field-plan .nf-calendar-day{padding:4px 2px}.nx-field-plan .nf-calendar-counts>span:not(.nf-calendar-empty){padding:2px;gap:1px}.nx-field-plan .nf-calendar-counts i{font-size:.5rem}.nx-field-plan .nf-calendar-counts b{font-size:.58rem}.nx-order-buyer-fields{grid-template-columns:1fr;padding:9px}.nx-order-buyer-fields>label:last-child{grid-column:auto}.nw-studio .nw-form-foot>.button{padding:7px 8px;font-size:.7rem}.nx-plan-filters{gap:7px}.nx-directory-view>.nf-card{padding:12px}}
+@media(prefers-reduced-motion:reduce){.nx-field-plan .nf-calendar-day{transition:none}}

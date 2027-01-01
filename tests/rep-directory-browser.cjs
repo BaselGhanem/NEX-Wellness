@@ -46,12 +46,12 @@ const server=createServer((req,res)=>{try{
   assert.equal(await add.locator('[name=repId]').inputValue(),'NE-01');await add.getByRole('button',{name:'Add entity'}).click();
   await p.getByText('Saved to cloud',{exact:true}).waitFor();
   assert.equal(await p.evaluate(()=>fixtureData.writes[0].value.repId),'NE-01');assert.equal(await p.evaluate(()=>fixtureData.writes[0].value.type),'doctor');
-  const ph=p.locator('article.nf-entry').filter({has:p.getByText('Assigned pharmacy · pharmacy',{exact:true})});
+  const ph=p.locator('article.nf-entry').filter({has:p.locator('.nx-client-title strong').and(p.getByText('Assigned pharmacy',{exact:true}))});
   await ph.getByText('Edit client details',{exact:true}).click();await ph.locator('[name=name]').fill('Renamed pharmacy');await ph.locator('[name=contact]').fill('Reception');await ph.getByRole('button',{name:'Save client details'}).click();
-  await p.getByText('Renamed pharmacy · pharmacy',{exact:true}).waitFor();
+  await p.locator('.nx-client-title strong').and(p.getByText('Renamed pharmacy',{exact:true})).waitFor();
   assert.equal(await p.evaluate(()=>fixtureData.db.entities.a.sourceSample),'Historical source');
   assert.equal(await p.evaluate(()=>fixtureData.db.entities.a.repId),'NE-01');
-  const doctor=p.locator('article.nf-entry').filter({has:p.getByText('Assigned doctor · doctor',{exact:true})});
+  const doctor=p.locator('article.nf-entry').filter({has:p.locator('.nx-client-title strong').and(p.getByText('Assigned doctor',{exact:true}))});
   await doctor.getByText('Edit client details',{exact:true}).click();await doctor.locator('[name=specialty]').fill('Dermatology');await doctor.getByRole('button',{name:'Save client details'}).click();await p.getByText('Dermatology',{exact:true}).waitFor();
   assert.equal(await p.evaluate(()=>fixtureData.writes.length),3);
   await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page="orders"]').click());
@@ -128,7 +128,7 @@ const server=createServer((req,res)=>{try{
   p=await load('rep','&disabled=1');await open(p,'accounts');
   await p.getByText('View only · Your supervisor has disabled adding and editing clients.',{exact:false}).waitFor();
   assert.equal(await p.locator('form[data-live="entity"]').count(),0);assert.equal(await p.locator('form[data-live="edit-entity"]').count(),0);
-  await p.getByText('Assigned pharmacy · pharmacy',{exact:true}).waitFor();
+  await p.locator('.nx-client-title strong').and(p.getByText('Assigned pharmacy',{exact:true})).waitFor();
   await p.locator('#sidebar-nav [data-page="orders"]').waitFor();
   await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page="orders"]').click());
   await p.getByRole('button',{name:'+ New order',exact:true}).click();
@@ -144,7 +144,7 @@ const server=createServer((req,res)=>{try{
   p=await load('sup');await open(p,'accounts');
   assert.equal(await p.locator('#sidebar-nav [data-page="users"]').count(),0);
   await p.getByRole('heading',{name:'Representative territories'}).waitFor();
-  const a=p.locator('article.nf-entry').filter({has:p.getByText('Assigned pharmacy · pharmacy',{exact:true})});
+  const a=p.locator('article.nf-entry').filter({has:p.locator('.nx-client-title strong').and(p.getByText('Assigned pharmacy',{exact:true}))});
   await a.getByText('Edit territory / assignment').click();
   assert.equal(await a.locator('[name=repId]').inputValue(),'NE-01');
   await a.locator('[name=area]').fill('Corrected Amman');
