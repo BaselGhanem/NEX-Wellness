@@ -1,12 +1,24 @@
-import {isTradeBuyer} from './order-model.mjs?v=2027010203';
-import {pharmacyInvoiceSummary,pharmacyReceipt} from './nex-pharmacy-collections.mjs?v=2027010203';
-import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=2027010203';
-import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=2027010203';
-import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=2027010203';
+import {isTradeBuyer} from './order-model.mjs?v=2027010204';
+import {pharmacyInvoiceSummary,pharmacyReceipt} from './nex-pharmacy-collections.mjs?v=2027010204';
+import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=2027010204';
+import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=2027010204';
+import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=2027010204';
 const id=()=>crypto.randomUUID();
 const fail=m=>{throw Error(m)};
 const gm=who=>{if(who?.role!=='country')fail('GM authorization required.');};
 const cents=v=>Number(v);
+// Prefixes are tied to the stable production representative slots, not their
+// mutable email. Future slots use the first letter of given and family name.
+const orderPrefixes=Object.freeze({'NE-01':'ZY','NE-02':'YA','NE-03':'WA'});
+export function nextTradeReference(repId,repName,counter){
+ const words=String(repName||'').trim().split(/\s+/);
+ const prefix=counter?.prefix||orderPrefixes[repId]||((words[0]?.[0]||'')+(words[1]?.[0]||'')).toUpperCase();
+ if(!/^[A-Z]{2}$/.test(prefix)||counter&&(counter.repId!==repId||!Number.isSafeInteger(counter.last)||counter.last<1))fail('Representative order prefix is not configured correctly.');
+ const last=(counter?.last||0)+1;
+ if(!Number.isSafeInteger(last))fail('Order sequence limit reached.');
+ return {repId,prefix,last,orderId:prefix+'-'+String(last).padStart(2,'0')};
+}
+
 const safeId=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(x).normalize('NFKC')))),b=>b.toString(16).padStart(2,'0')).join('');
 export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
  const who=()=>cloud.identity();
@@ -146,10 +158,19 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
  }
  async function mutate(cmd){
   const actor=who();if(!actor)fail('Sign in first.');
-  const at=new Date().toISOString(),create=['create','online-create'].includes(cmd.type),orderId=create?'NW-'+id():cmd.id,eventId=id();
-  const result=await cloud.transaction(async tx=>{
+  const at=new Date().toISOString(),create=['create','online-create'].includes(cmd.type),generatedId=create?'NW-'+id():cmd.id,eventId=id();
+  let observedSequence=null,observedRep=null;
+  const attempt=()=>cloud.transaction(async tx=>{
+   let orderId=generatedId;
    const old=create?null:await tx.get('orders',orderId);
-   let next=liveTransition(old,cmd,actor,data,at,orderId);
+   let next=liveTransition(old,cmd,actor,data,at,orderId),sequence=null;
+   if(cmd.type==='create'&&!next.source){
+    const counter=await tx.get('orderCounters',next.repId);
+    observedSequence=counter?.last||0;observedRep=next.repId;
+    sequence=nextTradeReference(next.repId,data.reps?.find(r=>r.id===next.repId)?.name||actor.person,counter);
+    orderId=sequence.orderId;
+    next={...next,id:orderId};
+   }
    const onlineRef=create&&next.source?await safeId(next.source+'|'+next.reference.toLowerCase()):null;
    if(onlineRef&&await tx.get('onlineRefs',onlineRef))fail('This online order reference already exists.');
    // References cannot be changed after entry; prevents duplicate orders through edits.
@@ -204,8 +225,19 @@ const r=applyReservation(old,next,stocks,at);
     next={...next,returned:[...(next.returned||[]),{productId:e.productId,qty:e.qty,bonus:e.bonus,at}]};
    }
    if(onlineRef)tx.put('onlineRefs',onlineRef,{orderId,source:next.source,reference:next.reference,at});
+   if(sequence)tx.put('orderCounters',sequence.repId,sequence);
    tx.put('orders',orderId,next);return next;
   });
+  let result;
+  for(let retry=0;;retry++){
+   try{result=await attempt();break;}catch(error){
+    // Some concurrent commits can be rejected by the sequence rule before
+    // the SDK retries. Retry only when we can prove the counter advanced.
+    if(cmd.type!=='create'||retry>=4||error?.code!=='permission-denied'||observedRep===null)throw error;
+    const current=await cloud.transaction(tx=>tx.get('orderCounters',observedRep)).catch(()=>null);
+    if(!current||current.last<=observedSequence)throw error;
+   }
+  }
   return {order:result,state:await read()};
  }
  start();

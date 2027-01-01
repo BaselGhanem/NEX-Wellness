@@ -1,4 +1,4 @@
-import {catalogForProduct} from './brand.mjs?v=2027010203';
+import {catalogForProduct} from './brand.mjs?v=2027010204';
 // The overview consumes the same role-scoped, filtered analytics result as the Sales Movements screen.
 // It never reads a wider database, adds synthetic records, or calculates implied receivables.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

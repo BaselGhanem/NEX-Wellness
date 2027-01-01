@@ -48,6 +48,7 @@ export function validateReferences(b){
   if(r.status==='delivered')ref('orderPrivate',id,'delivered order');
   if(r.source){const key=refId(r.source+'|'+String(r.reference||'').toLowerCase());ref('onlineRefs',key,'online order');if(maps.onlineRefs.get(key).orderId!==id)fail('Online/order mismatch.');}
  }
+ for(const [id,r] of maps.orderCounters){ref('repSlots',id,'order sequence');ref('orders',r.orderId,'order sequence');if(r.repId!==id||!Number.isSafeInteger(r.last)||r.last<1||!/^([A-Z]{2})$/.test(r.prefix)||r.orderId!==r.prefix+'-'+String(r.last).padStart(2,'0')||maps.orders.get(r.orderId).repId!==id)fail('Invalid order sequence.');}
  for(const [id,r] of maps.invoiceRefs){ref('orders',r.orderId,'invoice reference');if(maps.orders.get(r.orderId).status!=='posted')fail('Invoice does not reference posted order.');if(id!==refId(String(r.invoiceRef||'').toLowerCase()))fail('Invalid invoice reference ID.');}
  for(const [id,r] of maps.onlineRefs){
   if(id!==refId(r.source+'|'+String(r.reference||'').toLowerCase()))fail('Invalid online reference ID.');
@@ -65,7 +66,7 @@ export function validateReferences(b){
  for(const [id,r] of maps.financeDocuments){ref('financeAccounts',r.orderId,'finance document');ref('financeDocumentFiles',id,'finance file');if(r.id!==id||!['invoice','voucher'].includes(r.kind)||r.kind==='invoice'&&r.movementId)fail('Invalid finance document.');if(r.kind==='voucher'){ref('financeLedger',r.movementId,'voucher movement');const m=maps.financeLedger.get(r.movementId);if(m.orderId!==r.orderId||!['collect','clear-cheque','bounce-cheque','refund'].includes(m.kind))fail('Voucher movement mismatch.');}}
  for(const [id,r] of maps.financeDocumentFiles){if(r.id!==id)fail('Finance payload ID mismatch.');ref('financeDocuments',id,'finance file metadata');}
  for(const r of maps.financeLedger.values()){ref('orders',r.orderId,'finance ledger',true);ref('visits',r.visitId,'sample finance',true);ref('gifts',r.giftId,'gift finance',true);}
- for(const r of maps.sales.values()){product(r.productId,'sale');if(r.customerId!=='ONLINE')entity(r.customerId,'sale');if(String(r.orderRef||'').startsWith('NW-'))ref('orders',r.orderRef,'posted sale');}
+ for(const r of maps.sales.values()){product(r.productId,'sale');if(r.customerId!=='ONLINE')entity(r.customerId,'sale');if(/^(?:NW-|[A-Z]{2}-[0-9]+$)/.test(String(r.orderRef||'')))ref('orders',r.orderRef,'posted sale');}
  for(const r of maps.forecasts.values()){if(r.productId)product(r.productId,'forecast');if(r.customerId&&r.customerId!=='ONLINE')entity(r.customerId,'forecast');}
  for(const r of maps.visits.values()){if(r.customerId)entity(r.customerId,'visit');if(r.deliveredSample?.productId)product(r.deliveredSample.productId,'visit sample');}
  for(const [id,r] of maps.gifts){

@@ -444,12 +444,23 @@ service cloud.firestore {
     d.updatedAt is string && d.updatedAt.size()<=40 &&
     d.history==[{'action':'Created','role':role,'from':null,'to':'draft','at':d.updatedAt}];
   }
+  function validNewOrderDay(d){
+   let value=d.orderDate;
+   let date=parsedDate(value);
+   let today=localDay();
+   return value is string && value.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') &&
+    date<=today && d.backdateReason is string && d.backdateReason.size()<=240 &&
+    (date==today || d.backdateReason.matches('.*[^\\s].*'));
+  }
+  function newOrderDay(d){
+   return !d.keys().hasAny(['orderDate','backdateReason']) || (d.keys().hasAll(['orderDate','backdateReason']) && validNewOrderDay(d));
+  }
   function orderCreate(id,d){
    let a=orderAccount();
    return isOrderUser(a) && d.version==1 && d.createdBy==request.auth.uid &&
     (d.status=='draft' ?
       (a.role in ['country','supervisor'] ? tradeManager(a) && d.get('orderDate','')!='' && d.repId!='ONLINE' : orderRep(a,d)) &&
-      newDateHistory(d,a.role) && orderDateFields(d) && backdateAllowed(d,'','') && repDraft(id,d) :
+      newDateHistory(d,a.role) && newOrderDay(d) && repDraft(id,d) :
       a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' &&
       d.source in ['instagram','website'] && d.id==id && initialHistory(d,a.role) && onlineDraftFields(d) && validLines(d.lines) && validTerms(d));
   }
@@ -475,9 +486,49 @@ service cloud.firestore {
     (a.role=='country' && ((old.status=='commercial' && d.status in ['approved','supervisor','rejected']) || (old.status=='approved' && d.status in ['delivered','rejected']) || (old.status=='delivered' && d.status=='posted') || (old.status=='posted' && d.status=='posted')) && sameCommercial() && validInvoiceDate(old,d) && d.get('source',null)==old.get('source',null) && d.get('reference',null)==old.get('reference',null) && updatedHistory(['Approved','Returned to previous stage','Rejected','Delivered','Invoice recorded','Return recorded'],a.role))
    );
   }
+  // Trade sequence allocation is atomic with creating the draft. Existing
+  // UUID-based orders are untouched and the older clients remain compatible.
+  function counterPath(repId){return /databases/$(db)/documents/orderCounters/$(repId);}
+  function orderPath(id){return /databases/$(db)/documents/orders/$(id);}
+  function prefixFor(repId,p){
+   return p is string && p.matches('^[A-Z]{2}$') &&
+    (repId=='NE-01'?p=='ZY':repId=='NE-02'?p=='YA':repId=='NE-03'?p=='WA':true);
+  }
+  function sequenceShape(repId,c){
+   return c.keys().hasOnly(['repId','prefix','last','orderId']) && c.repId==repId && prefixFor(repId,c.prefix) &&
+    c.last is int && c.last>=1 && c.last<=999999999999999 &&
+    c.orderId==c.prefix+'-'+(c.last<10?'0':'')+string(c.last);
+  }
+  function sequenceStep(repId,c){
+   return sequenceShape(repId,c) &&
+    (exists(counterPath(repId)) ?
+       (c.last==get(counterPath(repId)).data.last+1 && c.prefix==get(counterPath(repId)).data.prefix) :
+       c.last==1);
+  }
+  function sequenceAllocator(repId){
+   let a=orderAccount();
+   return isOrderUser(a) && (tradeManager(a) || (a.role in ['mr','rep2','rep3','rep4'] && a.repId==repId && get(slotPath(repId)).data.email==email()));
+  }
+  function sequenceLink(repId,c){
+   return !exists(orderPath(c.orderId)) && existsAfter(orderPath(c.orderId)) &&
+    getAfter(orderPath(c.orderId)).data.repId==repId &&
+    getAfter(orderPath(c.orderId)).data.id==c.orderId &&
+    getAfter(orderPath(c.orderId)).data.createdBy==request.auth.uid &&
+    getAfter(orderPath(c.orderId)).data.status=='draft';
+  }
+  function sequenceOrder(id,d){
+   // The counter rule atomically links a new draft. Order deletion is denied,
+   // so a previously allocated ID cannot be created again.
+   return getAfter(/databases/$(db)/documents/orderCounters/$(d.repId)).data.orderId==id;
+  }
+  match /orderCounters/{repId}{
+   allow get: if verified() && sequenceAllocator(repId);
+   allow list: if owner();
+   allow create,update: if verified() && sequenceAllocator(repId) && sequenceStep(repId,request.resource.data) && sequenceLink(repId,request.resource.data);
+  }
   match /orders/{id}{
    allow read: if orderRead() || ownRep(resource.data);
-   allow create: if verified() && orderCreate(id,request.resource.data);
+   allow create: if verified() && (!id.matches('^[A-Z]{2}-[0-9]+$') || sequenceOrder(id,request.resource.data)) && orderCreate(id,request.resource.data);
    allow update: if verified() && (resource.data.status=='draft' && request.resource.data.status=='draft'?orderDraftEdit(id,request.resource.data):orderEdit(id,request.resource.data));
   }
   function inventoryShape(d,id){

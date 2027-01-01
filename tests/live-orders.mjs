@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createLiveOrderDB} from '../live-order-db.mjs';
 import {summaryStock,zeroStock,stockChange} from '../live-orders.mjs';
-const data={products:[{id:'a',name:'Actual product',price:2.5}],customers:[{id:'p',repId:'R'}]};
+const data={reps:[{id:'R',name:'Fixture Representative'}],products:[{id:'a',name:'Actual product',price:2.5}],customers:[{id:'p',repId:'R'}]};
 function harness(){
  const store=new Map([['products/a',{id:'a',price:2.5}],['entities/p',{id:'p',type:'pharmacy',repId:'R'}]]),owner={uid:'owner',role:'country'},rep={uid:'rep',role:'mr',rep:'R'},supervisor={uid:'supervisor',role:'supervisor'};
  let who=owner;
