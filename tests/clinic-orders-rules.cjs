@@ -58,3 +58,24 @@ test('new clinic registration follows existing directory toggle; no other territ
  await assertFails(setDoc(doc(rep,'entities',second),{...newClinic,id:second}));
  await assertSucceeds(setDoc(ref(rep,draft),advance(draft,'mr','supervisor','Submitted')));
 });
+
+test('earlier order dates and on-behalf draft creation respect territory, permissions and approval workflow',async()=>{
+ const past='2026-12-31',future='2099-01-01';
+ const d={...order('rep-backdated','ph'),orderDate:past,backdateReason:'Actual December order'};
+ await assertSucceeds(setDoc(ref(rep,d),d));
+ await assertFails(setDoc(ref(rep,{...d,id:'rep-future'}),{...d,id:'rep-future',orderDate:future}));
+ await assertFails(setDoc(ref(rep,{...d,id:'rep-no-reason'}),{...d,id:'rep-no-reason',backdateReason:''}));
+ await assertFails(setDoc(ref(rep,{...d,id:'rep-invalid-date'}),{...d,id:'rep-invalid-date',orderDate:'2026-02-30'}));
+ const submitted=advance(d,'mr','supervisor','Submitted');await assertSucceeds(setDoc(ref(rep,d),submitted));
+ await assertFails(setDoc(ref(sup,d),{...advance(submitted,'supervisor','commercial','Approved'),orderDate:'2026-12-29'}));
+ await assertFails(setDoc(ref(rep,d),{...submitted,repId:'NE-02',version:3}));
+ for(const [db,k] of [[sup,'sup'],[gm,'gm']]){
+  const m={...order('manager-'+k,'other-clinic'),repId:'NE-02',createdBy:actors[k].uid,history:[{action:'Created',role:actors[k].role,from:null,to:'draft',at}],orderDate:past,backdateReason:'Actual order'};
+  await assertSucceeds(setDoc(ref(db,m),m));
+  await assertFails(setDoc(ref(rep,m),advance(m,'mr','supervisor','Submitted')));
+  await assertSucceeds(setDoc(ref(db,m),advance(m,actors[k].role,'supervisor','Submitted')));
+ }
+ await assertSucceeds(updateDoc(actorDoc(gm,'sup'),{permissions:{orders:'view'}}));
+ const denied={...order('sup-view-only','ph'),createdBy:actors.sup.uid,history:[{action:'Created',role:'supervisor',from:null,to:'draft',at}],orderDate:past,backdateReason:'late'};
+ await assertFails(setDoc(ref(sup,denied),denied));
+});

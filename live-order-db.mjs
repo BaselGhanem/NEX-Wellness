@@ -1,8 +1,8 @@
-import {isTradeBuyer} from './order-model.mjs?v=2027010102';
-import {pharmacyInvoiceSummary,pharmacyReceipt} from './nex-pharmacy-collections.mjs?v=2027010102';
-import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=2027010102';
-import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=2027010102';
-import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=2027010102';
+import {isTradeBuyer} from './order-model.mjs?v=2027010201';
+import {pharmacyInvoiceSummary,pharmacyReceipt} from './nex-pharmacy-collections.mjs?v=2027010201';
+import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=2027010201';
+import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=2027010201';
+import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=2027010201';
 const id=()=>crypto.randomUUID();
 const fail=m=>{throw Error(m)};
 const gm=who=>{if(who?.role!=='country')fail('GM authorization required.');};
@@ -190,7 +190,7 @@ const r=applyReservation(old,next,stocks,at);
    }
    if(post){
     gm(actor);const x=invoiceAccount(next,source.allocations,at);const summary=pharmacyInvoiceSummary(next,x,collectionEntity);if(summary)tx.put('pharmacyCollections',summary.id,summary);tx.put('financeAccounts',orderId,x);tx.put('invoiceRefs',invoiceKey,{orderId,invoiceRef:next.invoiceRef,at});
-    tx.put('financeLedger',eventId,{kind:'invoice',at,actorUid:actor.uid,orderId,amountFils:x.receivableFils,costFils:x.cogsFils});
+    tx.put('financeLedger',eventId,{kind:'invoice',at,effectiveDate:next.postedDate,actorUid:actor.uid,orderId,amountFils:x.receivableFils,costFils:x.cogsFils});
     for(const l of next.lines)tx.put('sales',orderId+'_'+l.productId,{id:orderId+'_'+l.productId,date:next.postedDate,year:Number(next.postedDate.slice(0,4)),customerId:next.customerId,repId:next.repId,productId:l.productId,units:l.qty,bonus:l.bonus||0,value:l.qty*l.priceFils/1000,orderRef:orderId,...(next.source?{source:next.source}:{})});
    }
    if(returnStock){
