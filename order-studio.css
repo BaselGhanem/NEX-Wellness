@@ -103,3 +103,16 @@
 .nw-tax-summary small{font-size:.7rem}
 .nw-row-value small{white-space:normal}
 @media(max-width:600px){.nw-form-foot{align-items:flex-start;flex-wrap:wrap}.nw-tax-summary{max-width:100%}}
+
+/* Long production references remain fully available in details and search;
+   the inbox uses a readable abbreviated reference instead of raw UUIDs. */
+.nw-order-row > *{min-width:0}
+.nw-row-id,.nw-order-ref,.nw-row-account,.nw-row-value{overflow-wrap:anywhere}
+.nw-order-ref{display:block;font-size:.72rem;color:#6d5652}
+.nw-row-id small:empty{display:none}
+.nw-row-value{font-variant-numeric:tabular-nums;line-height:1.3}
+.nw-row-value>span{display:block}
+.nw-row-value>small{font-weight:500;margin-top:0;margin-bottom:2px}
+.nw-row-value>span+small{margin-top:6px}
+.nw-row-tax-total{font-weight:750;color:#75423a}
+.nw-detail-title>div{min-width:0;max-width:100%;overflow-wrap:anywhere}

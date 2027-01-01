@@ -1,14 +1,15 @@
-import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010202';
-import {ammanDate,productionStages} from './live-orders.mjs?v=2027010202';
-import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2027010202';
-import {stages,label,person,orderTotal,orderAccountRows,isTradeBuyer,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows,tradeBuyerLabel,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010202';
-import {isRep} from './team.mjs?v=2027010202';
-import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=2027010202';
-import {catalogForProduct} from './brand.mjs?v=2027010202';
+import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010203';
+import {ammanDate,productionStages} from './live-orders.mjs?v=2027010203';
+import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2027010203';
+import {stages,label,person,orderTotal,orderAccountRows,isTradeBuyer,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows,tradeBuyerLabel,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010203';
+import {isRep} from './team.mjs?v=2027010203';
+import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=2027010203';
+import {catalogForProduct} from './brand.mjs?v=2027010203';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=f=>new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3}).format(f/1000);
 const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f]/g,'').replace(/[أإآ]/g,'ا').trim();
 const dateTime=ts=>{const d=new Date(ts);return Number.isFinite(+d)?new Intl.DateTimeFormat('en-JO',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Amman'}).format(d):'Date unavailable';};
+const shortOrderRef=v=>String(v??'').replace(/^(NW-[0-9a-f]{8})-[0-9a-f-]+([0-9a-f]{4})$/i,'$1…$2');
 const ar=v=>'<bdi lang="ar">'+esc(v)+'</bdi>';
 const button=(name,text,cls='ghost',value='')=>'<button type="button" class="button '+cls+'" data-ow="'+name+'" data-value="'+esc(value)+'">'+esc(text)+'</button>';
 export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()=>false,addPharmacy,actor=()=>null,canManageOrders=()=>false}){
@@ -57,7 +58,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   const matches=facetRows(searchOrders(),orderFields(),selectedOrderFilters());
   return matches.length?matches.map(o=>{
    const c=getCustomer(o.customerId);
-   return `<button class="nw-order-row" type="button" data-ow="open" data-value="${esc(o.id)}"><span class="nw-row-id">${esc(o.id)}<small>${esc(c?.area)}${o.orderDate?' · '+esc(o.orderDate):''}</small></span><span class="nw-row-account">${ar(c?.name||o.customerId)}<small>${esc(c?.id||o.customerId)} · ${esc(repName(c?.repId||o.repId))}</small></span>${pill(o.status)}<strong class="nw-row-value">${money(orderTotal(o))}<small>Before tax</small><small>Incl. ${TRADE_TAX_RATE}%: ${money(orderQuote(o).totalWithTaxFils)}</small></strong><span aria-hidden="true" class="nw-row-arrow">↗</span></button>`;
+   return `<button class="nw-order-row" type="button" data-ow="open" data-value="${esc(o.id)}"><span class="nw-row-id"><span class="nw-order-ref" title="${esc(o.id)}" aria-label="${esc(o.id)}">${esc(shortOrderRef(o.id))}</span><small>${o.orderDate?esc(o.orderDate):""}</small></span><span class="nw-row-account">${ar(c?.name||o.customerId)}<small>${esc(c?.area)} · ${esc(repName(c?.repId||o.repId))}</small></span>${pill(o.status)}<strong class="nw-row-value"><small>Before tax</small><span>${money(orderTotal(o))}</span><small>Incl. ${TRADE_TAX_RATE}% tax</small><span class="nw-row-tax-total">${money(orderQuote(o).totalWithTaxFils)}</span></strong><span aria-hidden="true" class="nw-row-arrow">↗</span></button>`;
   }).join(''):'<div class="nw-empty"><strong>No orders here yet.</strong><p>Try another stage or clear your search.</p></div>';
  }
  function list(){

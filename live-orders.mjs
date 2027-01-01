@@ -1,6 +1,6 @@
 // Production order and warehouse transitions. No demo data or browser persistence.
-import {canWriteScreen} from './nex-access.mjs?v=2027010202';
-import {validateDraft,orderTotal,isTradeBuyer,orderAccountRows} from './order-model.mjs?v=2027010202';
+import {canWriteScreen} from './nex-access.mjs?v=2027010203';
+import {validateDraft,orderTotal,isTradeBuyer,orderAccountRows} from './order-model.mjs?v=2027010203';
 export const productionStages=[['draft','Draft','Sales Representative'],['supervisor','Commercial Supervisor review','Commercial Supervisor'],['commercial','GM review','GM'],['approved','Approved · reserved','GM'],['delivered','Delivered · awaiting invoice','GM'],['posted','Invoiced','Sales dashboard']];
 const bad=m=>{throw Error(m)};
 const int=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
