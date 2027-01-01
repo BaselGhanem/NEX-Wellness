@@ -1,8 +1,27 @@
 .nx-nav-badge{font:700 .63rem/1 system-ui;background:#8e393e;color:#fff;border-radius:999px;min-width:17px;height:17px;display:grid;place-items:center;margin-left:auto;padding:0 3px}
-.nx-more-dialog{max-width:min(29rem,95vw)}
-#nx-more-list{display:grid;gap:.45rem;padding:.2rem .25rem .65rem}
-#nx-more-list .nav-link{display:flex;align-items:center;gap:.85rem;width:100%;min-height:46px;justify-content:flex-start;padding:.65rem .8rem;border:1px solid #ebd9d4;background:#fffaf7;color:#632c30;border-radius:12px;font:inherit;font-weight:650;font-size:.9rem;line-height:1.25}
-#nx-more-list .nav-link[aria-current]{background:#71383b;color:#fff}
+/* More: a centered, compact workspace launcher with a fixed header and scrollable body. */
+#nx-more-dialog[open]{position:fixed;inset:0;margin:auto;width:min(calc(100vw - 28px),470px);max-width:none;max-height:min(85dvh,680px);padding:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #ead6ca;border-radius:20px;background:#fffdfb;color:#482e2d;box-shadow:0 16px 60px #25162d4a;box-sizing:border-box}
+#nx-more-dialog .sheet-head{position:relative;top:auto;flex:none;padding:16px 17px 13px;background:#fffdfb;gap:10px;border-bottom:1px solid #eadcd4}
+#nx-more-dialog .sheet-head .eyebrow{font-size:.64rem;color:#925751;letter-spacing:.14em}
+#nx-more-dialog .sheet-head h2{margin:4px 0 0;font-size:1.45rem;line-height:1.15;letter-spacing:-.025em;color:#3e2527}
+#nx-more-dialog #nx-more-close{display:grid;place-items:center;width:40px;height:40px;min-height:40px;min-width:40px;padding:0;border-radius:12px;font-size:1.3rem;color:#6c3b38}
+#nx-more-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:13px 15px;align-content:start;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;flex:1 1 auto;scrollbar-width:thin;scrollbar-color:#d7b6aa transparent}
+#nx-more-list .nav-link{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-width:0;min-height:58px;height:auto;white-space:normal;padding:9px 10px;border:1px solid #e9d9cf;background:#fbf6f2;color:#5e3535;border-radius:13px;font:inherit;font-weight:650;font-size:.81rem;line-height:1.25;text-align:start;box-sizing:border-box}
+#nx-more-list .nav-link>svg{width:21px;height:21px;flex:0 0 21px;stroke-width:1.7}
+#nx-more-list .nav-link>span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+#nx-more-list .nav-link:hover,#nx-more-list .nav-link:focus-visible{border-color:#d4a79e;background:#f9e9e4;outline:none}
+#nx-more-list .nav-link[aria-current]{background:#71383b;color:#fff;border-color:#71383b}
+#nx-more-dialog #install-more:not([hidden]){flex:none;width:calc(100% - 30px);margin:0 15px 13px;min-height:44px;border:1px solid #e4c9bf;background:#fff8f4;border-radius:12px;font-size:.78rem}
+#nx-more-dialog #install-more[hidden]{display:none!important}
+@media(max-width:760px){
+ #nx-more-dialog[open]{inset:auto 0 0;margin:0 auto max(8px,env(safe-area-inset-bottom));width:min(calc(100vw - 16px),470px);max-height:min(calc(92dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)),700px);border-radius:19px}
+ #nx-more-dialog .sheet-head{padding:13px 14px 11px}
+ #nx-more-list{padding:11px 12px 14px;gap:7px}
+ #nx-more-list .nav-link{min-height:60px;gap:8px;font-size:.78rem;padding:8px}
+ #nx-more-list .nav-link>svg{width:19px;height:19px;flex-basis:19px}
+ #nx-more-dialog #install-more:not([hidden]){width:calc(100% - 24px);margin:0 12px 12px}
+}
+@media(max-width:340px){#nx-more-list .nav-link{font-size:.74rem;gap:6px;padding:7px}#nx-more-list .nav-link>svg{width:17px;height:17px;flex-basis:17px}}
 @media(max-width:760px){
  #mobile-nav .nav-link{position:relative;min-width:0}
  #mobile-nav .nx-nav-badge{position:absolute;top:1px;left:calc(50% + 5px);font-size:.56rem;height:14px;min-width:14px}

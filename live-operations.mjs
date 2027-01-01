@@ -1,8 +1,8 @@
-import {tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010202';
-import {reconcileFacets} from './nex-filters.mjs?v=2027010202';
-import {financeFacets} from './nex-finance.mjs?v=2027010202';
-import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=2027010202';
-import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010202';
+import {tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010203';
+import {reconcileFacets} from './nex-filters.mjs?v=2027010203';
+import {financeFacets} from './nex-finance.mjs?v=2027010203';
+import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=2027010203';
+import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010203';
 // Management-only stock and operational finance surface, integrated into Stock.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'JOD '+(Number(n||0)/1000).toFixed(3);
