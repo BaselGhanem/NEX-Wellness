@@ -44,7 +44,15 @@ test('actual secured Firestore transactions for stock, roles, orders, invoice, r
  await owner.stockCommand({type:'opening',productId:'p1',lot:'LOT-A',expiry:'2099-01-01',qty:10,costFils:1200});
  const create=async qty=>(await rep.mutate({type:'create',customerId:'ph1',lines:[{productId:'p1',qty,bonus:1}],payment:'cash'})).order;
  const step=async(db,o,type,more={})=>(await db.mutate({id:o.id,version:o.version,type,...more})).order;
- let a=await create(4),b=await create(5);
+ let [a,b]=await Promise.all([create(4),create(5)]);
+ assert.deepEqual([a.id,b.id].sort(),['ZY-01','ZY-02']);
+ const counter=(await getDocFromServer(doc(dbs.owner,'orderCounters','NE-01'))).data();
+ assert.equal(counter.last,2);assert.equal(counter.orderId,'ZY-02');
+ await assert.rejects(setDoc(doc(dbs.rep,'orderCounters','NE-01'),{...counter,last:3,orderId:'ZY-03'}));
+ await assert.rejects(getDocFromServer(doc(dbs.rep,'orderCounters','NE-02')));
+ await assert.rejects(setDoc(doc(dbs.rep,'orders','ZY-03'),{...a,id:'ZY-03'}));
+ // No prior NW-based order is renamed by assigning a new sequence.
+
  a=await step(rep,a,'submit');b=await step(rep,b,'submit');
  await assert.rejects(step(rep,a,'approve'));
  a=await step(sup,a,'approve');b=await step(sup,b,'approve');
@@ -156,4 +164,19 @@ test('late trade orders, actual December invoice date, audit time and no duplica
  assert.equal(sale.date,'2026-12-31');assert.equal(sale.year,2026);assert.equal(sale.repId,'NE-01');assert.equal(sale.units,2);
  assert.notEqual(o.history.at(-1).at.slice(0,10),'2026-12-31');
  await assert.rejects(step(owner,o,'post',{invoiceRef:'LATEINV-2',invoiceDate:'2026-12-31',reason:'Duplicate'}));
+});
+
+test('five-line new trade sequence, manager creates on behalf without sharing another rep counter',async()=>{
+ const {owner,rep,sup}=actors;
+ const multi=products.slice(0,5);
+ const cmd={type:'create',customerId:'ph1',repId:'NE-01',orderDate:new Date(Date.now()+3*60*60*1000).toISOString().slice(0,10),lines:multi.map(p=>({productId:p.id,qty:1,bonus:0})),payment:'cash'};
+ const prior=(await getDocFromServer(doc(dbs.owner,'orderCounters','NE-01'))).data().last;
+ const expected=n=>'ZY-'+String(prior+n).padStart(2,'0');
+ console.log('five-line owner');const o=(await owner.mutate(cmd)).order;
+ assert.equal(o.id,expected(1));
+ console.log('five-line supervisor');const a=(await sup.mutate(cmd)).order;
+ assert.equal(a.id,expected(2));
+ console.log('five-line rep');const b=(await rep.mutate(cmd)).order;
+ assert.equal(b.id,expected(3));
+ assert.equal((await getDocFromServer(doc(dbs.rep,'orderCounters','NE-01'))).data().last,prior+3);
 });

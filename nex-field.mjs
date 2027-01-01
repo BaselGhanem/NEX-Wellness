@@ -1,4 +1,4 @@
-import {visitAvailabilityRows,visitAvailabilityForDate,visitWeekdayForDate,visitWeekdays} from './nex-visit-availability.mjs?v=2027010203';
+import {visitAvailabilityRows,visitAvailabilityForDate,visitWeekdayForDate,visitWeekdays} from './nex-visit-availability.mjs?v=2027010204';
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const stockKey='nex-wellness.gifts.v1';
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

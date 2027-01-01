@@ -15,6 +15,7 @@ test('historical import rejects conflicts and live orders; repeated data skips',
  await commitImport(c,p);p=parseImport(JSON.stringify([record]),'sales',d,c.sets.sales);assert.equal(p.skip,1);assert.equal(p.errors.length,0);
  assert(parseImport(JSON.stringify([{...record,value:11}]),'sales',d,c.sets.sales).errors.length);
  assert(parseImport(JSON.stringify([{...record,orderRef:'NW-1'}]),'sales',d).errors.length);
+ assert(parseImport(JSON.stringify([{...record,orderRef:'ZY-01'}]),'sales',d).errors.length);
  assert(parseImport(JSON.stringify([{...record,value:-10}]),'sales',d).errors.length);
  assert(parseImport(JSON.stringify([{...record,value:-10,units:-2,bonus:-1}]),'sales',d).records.length);
 });

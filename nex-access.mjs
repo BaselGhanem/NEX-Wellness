@@ -43,7 +43,7 @@ export function canReadCollection(actor,c){
  if(repRoles.has(actor.role))return ['repSlots','products','entities','sales','targets','forecasts','visits','gifts','orders','leaves','payroll','leaveBalances','notifications','pharmacyCollections','pharmacyReceipts'].includes(c);
  return false;
 }
-const writes={repSlots:'accounts',products:'settings',entities:'accounts',targets:'targets',orders:'orders',onlineRefs:'online',visits:'visits',gifts:'gifts',leaves:'people',inventory:'stock',inventoryPrivate:'stock',inventoryLedger:'stock',pharmacyCollections:'finance',pharmacyReceipts:'finance',financeAccounts:'finance',financeLedger:'finance',financeDocuments:'finance',financeDocumentFiles:'finance'};
+const writes={repSlots:'accounts',products:'settings',entities:'accounts',targets:'targets',orders:'orders',orderCounters:'orders',onlineRefs:'online',visits:'visits',gifts:'gifts',leaves:'people',inventory:'stock',inventoryPrivate:'stock',inventoryLedger:'stock',pharmacyCollections:'finance',pharmacyReceipts:'finance',financeAccounts:'finance',financeLedger:'finance',financeDocuments:'finance',financeDocumentFiles:'finance'};
 export function canWriteCollection(actor,c,record){
  if(!actor)return false;
  if(actor.role==='country')return c!=='migrationReview'||actor.email===OWNER;
