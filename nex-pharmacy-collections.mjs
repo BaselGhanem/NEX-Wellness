@@ -52,7 +52,7 @@ export function pharmacyReceiptKpi(opts){
 }
 export function pharmacyCollectionPanel({customer,orders,summaries,receipts,actor}){
  if(customer?.type!=='pharmacy'||actor?.repId&&customer.repId!==actor.repId)return '';
- if(!Array.isArray(summaries)||!Array.isArray(receipts))return '<section class="panel"><div class="panel-head"><div><h2>Payments and collections</h2><p>Collection records unavailable.</p></div></div></section>';
+ if(!Array.isArray(summaries)||!Array.isArray(receipts))return '<section class="panel nx-payments-panel"><div class="panel-head"><div><h2>Payments and collections</h2><p>Collection records unavailable.</p></div></div></section>';
  const visible=(orders||[]).filter(o=>!o.source&&o.customerId===customer.id&&(!actor?.repId||o.repId===actor.repId)&&!['draft','rejected'].includes(o.status));
  const byOrder=new Map(summaries.filter(s=>s.customerId===customer.id&&(!actor?.repId||s.repId===actor.repId)).map(s=>[s.orderId,s]));
  const row=o=>{
@@ -61,7 +61,9 @@ export function pharmacyCollectionPanel({customer,orders,summaries,receipts,acto
   const received=[...new Set(actual)].join(' / ');
   const balance=s?s.invoicedFils-s.collectedFils:null;
   const status=!s?'Not verified':s.pendingChequeFils>0?(s.collectedFils>0?'Partly collected · cheque pending':'Cheque pending'):(balance<=0?'Settled':s.collectedFils>0?'Partly collected':'Not collected');
-  return '<tr><td>'+esc(o.invoiceRef||o.id)+'</td><td>'+esc(terms)+'</td><td>'+esc(received||'—')+'</td><td>'+esc(s?money(s.collectedFils):'—')+'</td><td>'+esc(s?money(s.pendingChequeFils):'—')+'</td><td>'+esc(s?money(balance):'—')+'</td><td>'+esc(status)+'</td></tr>';
+  const tone=!s?'unknown':balance<=0&&s.pendingChequeFils===0?'settled':s.collectedFils>0?'partial':s.pendingChequeFils>0?'pending':'unpaid';
+  const vals=[o.invoiceRef||o.id,terms,received||'—',s?money(s.collectedFils):'—',s?money(s.pendingChequeFils):'—',s?money(balance):'—',status];
+  return '<tr>'+vals.map((v,i)=>'<td data-label="'+['Invoice / order','Payment terms','Methods received','Net collected','Pending cheques','Balance','Collection status'][i]+'">'+(i===6?'<span class="nx-payment-status" data-state="'+tone+'">'+esc(v)+'</span>':'<bdi>'+esc(v)+'</bdi>')+'</td>').join('')+'</tr>';
  };
- return '<section class="panel"><div class="panel-head"><div><h2>Payments and collections</h2><p>All recorded invoices and orders for this pharmacy; only confirmed funds count as collected. Historical imported sales do not prove payment.</p></div></div><div class="nw-line-scroll"><table><thead><tr><th>Invoice / order</th><th>Payment terms</th><th>Methods received</th><th>Net collected</th><th>Pending cheques</th><th>Balance</th><th>Collection status</th></tr></thead><tbody>'+(visible.length?visible.map(row).join(''):'<tr><td colspan="7">No operational orders for this pharmacy.</td></tr>')+'</tbody></table></div></section>';
+ return '<section class="panel nx-payments-panel"><div class="panel-head"><div><h2>Payments and collections</h2><p>All recorded invoices and orders for this pharmacy; only confirmed funds count as collected. Historical imported sales do not prove payment.</p></div></div><div class="nw-line-scroll"><table class="nx-payments-table"><thead><tr><th>Invoice / order</th><th>Payment terms</th><th>Methods received</th><th>Net collected</th><th>Pending cheques</th><th>Balance</th><th>Collection status</th></tr></thead><tbody>'+(visible.length?visible.map(row).join(''):'<tr><td colspan="7">No operational orders for this pharmacy.</td></tr>')+'</tbody></table></div></section>';
 }
