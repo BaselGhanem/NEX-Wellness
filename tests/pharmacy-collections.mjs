@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createLiveOrderDB} from '../live-order-db.mjs';
-import {pharmacyInvoiceSummary,pharmacyReceipt,pharmacyReceiptKpi,pharmacyCollectionPanel} from '../nex-pharmacy-collections.mjs';
+import {pharmacyInvoiceSummary,pharmacyReceipt,pharmacyReceiptKpi,pharmacyCollectionPanel,orderCollectionStatus,orderCollectionDetail,orderFinanceProjection} from '../nex-pharmacy-collections.mjs';
 import {canReadCollection,canWriteCollection} from '../nex-access.mjs';
 const entity={id:'a',name:'Assigned pharmacy',repId:'NE-01',type:'pharmacy',area:'Amman'};
 const other={id:'b',name:'Another pharmacy',repId:'NE-02',type:'pharmacy',area:'Zarqa'};
@@ -62,4 +62,24 @@ test('atomic actual receipt updates and repeat-safe authorized backfill',async()
  const scoped=await db.read();assert.equal(scoped.pharmacyCollections.length,1);assert.equal(scoped.pharmacyReceipts.length,2);
  for(const col of ['pharmacyReceipts','pharmacyCollections']){assert(canReadCollection(actor,col));assert(!canWriteCollection(actor,col,{}));assert(!canReadCollection({role:'supervisor',permissions:{finance:'hidden'}},col));}
  for(const col of ['financeLedger','financeAccounts','financeDocuments','inventoryPrivate'])assert(!canReadCollection(actor,col));
+});
+
+test('order detail shows verified collection and receivables, pending cheques, and actual settlement only when known',()=>{
+ const partially=pharmacyInvoiceSummary(a,{...account(a),paidFils:3000,chequePendingFils:1500},entity);
+ const result=orderCollectionStatus(a,partially,actor);
+ assert.equal(result.balance,6000);assert.equal(result.status,'Partly collected · cheque pending');assert.equal(result.settlement,'Not available');
+ const ui=orderCollectionDetail({order:a,summary:partially,actor});
+ assert.match(ui,/Confirmed collected/);assert.match(ui,/JOD 3.000/);assert.match(ui,/Outstanding receivable/);assert.match(ui,/JOD 6.000/);assert.match(ui,/JOD 1.500/);
+ assert.equal(orderCollectionStatus(a,{...partially,collectedFils:9000,pendingChequeFils:0},actor).status,'Fully collected');
+ assert.equal(orderCollectionStatus(a,{...partially,invoicedFils:0,collectedFils:0,pendingChequeFils:0},actor).status,'Closed · no balance due');
+ assert.equal(orderCollectionStatus(a,{...partially,collectedFils:0,pendingChequeFils:0},actor).status,'Not collected');
+ assert.equal(orderCollectionStatus(a,null,actor).status,'Collection not verified');
+ assert.equal(orderCollectionStatus(a,{...partially,repId:'NE-02'},actor).status,'Collection not verified');
+ assert.equal(orderCollectionStatus({...a,status:'delivered'},null,actor).status,'Not invoiced');
+ const clinicAccount={...account(c),paidFils:2000,settlementType:'credit',privateNote:'hidden'};
+ const projection=orderFinanceProjection(c,clinicAccount);
+ assert.equal(projection.settlementType,'credit');assert.equal(projection.collectedFils,2000);assert.equal(projection.balance,undefined);assert.equal(projection.cogsFils,undefined);assert.equal(projection.privateNote,undefined);
+ assert.equal(orderCollectionStatus(c,projection,{role:'country'}).settlement,'Credit · Receivables');
+ assert.equal(orderCollectionStatus(c,orderFinanceProjection(c,{...clinicAccount,settlementType:'cod'}),{role:'country'}).settlement,'COD · Courier settlement');
+ assert.equal(orderFinanceProjection(c,{...clinicAccount,invoiceRef:'other'}),null);
 });

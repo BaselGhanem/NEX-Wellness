@@ -1,10 +1,11 @@
-import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010205';
-import {ammanDate,productionStages} from './live-orders.mjs?v=2027010205';
-import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2027010205';
-import {stages,label,person,orderTotal,orderAccountRows,isTradeBuyer,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows,tradeBuyerLabel,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010205';
-import {isRep} from './team.mjs?v=2027010205';
-import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=2027010205';
-import {catalogForProduct} from './brand.mjs?v=2027010205';
+import {orderCollectionDetail} from './nex-pharmacy-collections.mjs?v=2027010206';
+import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010206';
+import {ammanDate,productionStages} from './live-orders.mjs?v=2027010206';
+import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2027010206';
+import {stages,label,person,orderTotal,orderAccountRows,isTradeBuyer,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows,tradeBuyerLabel,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010206';
+import {isRep} from './team.mjs?v=2027010206';
+import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=2027010206';
+import {catalogForProduct} from './brand.mjs?v=2027010206';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=f=>new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3}).format(f/1000);
 const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f]/g,'').replace(/[أإآ]/g,'ا').trim();
@@ -12,11 +13,11 @@ const dateTime=ts=>{const d=new Date(ts);return Number.isFinite(+d)?new Intl.Dat
 const shortOrderRef=v=>String(v??'').replace(/^(NW-[0-9a-f]{8})-[0-9a-f-]+([0-9a-f]{4})$/i,'$1…$2');
 const ar=v=>'<bdi lang="ar">'+esc(v)+'</bdi>';
 const button=(name,text,cls='ghost',value='')=>'<button type="button" class="button '+cls+'" data-ow="'+name+'" data-value="'+esc(value)+'">'+esc(text)+'</button>';
-export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()=>false,addPharmacy,actor=()=>null,canManageOrders=()=>false}){
+export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()=>false,addPharmacy,actor=()=>null,canManageOrders=()=>false,readOrderFinance=null,canReadOrderFinance=()=>false}){
  const getCustomer=id=>(data.entities||data.orderEntities||[]).find(c=>c.id===id)||data.customers.find(c=>c.id===id);
  // Live snapshots can replace the master arrays after this studio is mounted.
  const getProduct=id=>data.products.find(p=>p.id===id), repName=id=>data.reps.find(r=>r.id===id)?.name||id;
- let state=null, sessionRole='mr', tab='all', orderFacets={}, selected='', mode='list', term='', problem='', info='', busy=false, form=null, loading=false, refreshToken=0, displayedVersion=null;
+ let state=null, sessionRole='mr', tab='all', orderFacets={}, selected='', mode='list', term='', problem='', info='', busy=false, form=null, loading=false, refreshToken=0, displayedVersion=null,financeToken=0,financeSummary=null,financeLoading=false;
  const stageList=()=>state?.live?productionStages:stages;
  const manager=()=>!!state?.live&&['supervisor','country'].includes(sessionRole)&&canManageOrders();
  const canCreate=()=>isRep(sessionRole)||manager();
@@ -27,7 +28,23 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  const current=()=>visible().find(o=>o.id===selected);
  const orderQuote=o=>tradeTaxTotals(orderTotal(o));
  const pill=status=>'<span class="nw-state nw-'+esc(status)+'">'+esc(label(status))+'</span>';
- function openOrder(id,rerender=true){selected=id;mode='detail';problem='';info='';if(rerender)draw()}
+ function safeCollection(o){
+  if(!o)return null;
+  const a=actor();
+  if(a?.repId&&a.repId!==o.repId)return null;
+  return (canReadOrderFinance()&&financeSummary?.orderId===o.id?financeSummary:null)||
+   (Array.isArray(state?.pharmacyCollections)?state.pharmacyCollections.find(r=>r.orderId===o.id&&r.customerId===o.customerId&&r.repId===o.repId):null);
+ }
+ function collectionMarkup(o){return orderCollectionDetail({order:o,summary:safeCollection(o),actor:actor(),loading:financeLoading});}
+ function paintCollection(){const panel=host.querySelector('[data-nw-collection]');if(mode==='detail'&&panel&&current())panel.innerHTML=collectionMarkup(current());}
+ async function refreshCollection(){
+  const token=++financeToken,o=current();financeSummary=null;financeLoading=!!(state?.live&&o?.status==='posted'&&readOrderFinance&&canReadOrderFinance());
+  paintCollection();if(!financeLoading)return;
+  try{const result=await readOrderFinance(o);if(token===financeToken&&selected===o.id&&mode==='detail'&&canReadOrderFinance())financeSummary=result;}
+  catch{/* The verified commercial projection remains a safe fallback. */}
+  finally{if(token===financeToken){financeLoading=false;paintCollection();}}
+ }
+ function openOrder(id,rerender=true){selected=id;mode='detail';problem='';info='';financeSummary=null;financeLoading=false;++financeToken;if(rerender){draw();void refreshCollection()}}
  function edit(order){
   form={id:order?.id,version:order?.version,customerId:order?.customerId||'',repId:order?.repId||'',orderDate:order?.orderDate||today(),backdateReason:order?.backdateReason||'',lookup:'',buyerKind:'',area:order?getCustomer(order.customerId)?.area||'':'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),newPharmacy:false,newName:'',newArea:'',newType:'pharmacy',payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
   mode='form';problem='';info='';draw();
@@ -78,7 +95,8 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   const actions=active&&approval?`<label for="nw-reason">Decision note</label><textarea id="nw-reason" rows="2" maxlength="240" placeholder="Required for send back or reject"></textarea><div class="nw-actions">${button('decide',o.status==='commercial'?(state?.live?'Approve and reserve stock':'Approve and post to sales'):'Approve and send to GM','primary','approve')}${button('decide','Send back one stage','ghost','return')}${approval?button('decide','Reject order','ghost','reject'):''}</div>`:'';
   return `<section class="nw-paper nw-detail"><div class="nw-detail-top">${button('back','← Order inbox')} ${pill(o.status)}</div>
     <div class="nw-detail-title"><div><span class="eyebrow">${esc(o.id)} / TRADE ORDER</span><h2>${ar(c?.name||o.customerId)}</h2><p>${esc(c?.id||o.customerId)} · ${esc(tradeBuyerLabel(c))} · ${esc(c?.area)}, ${esc(c?.governorate)} · ${esc(repName(c?.repId||o.repId))}</p></div><div><div class="nw-tax-summary" aria-label="Order tax calculation"><span>Before tax: <b>${money(orderTotal(o))}</b></span><span>Tax (${TRADE_TAX_RATE}%): <b>${money(orderQuote(o).taxFils)}</b></span><span class="eyebrow">TOTAL INCL. TAX</span><strong>${money(orderQuote(o).totalWithTaxFils)}</strong><small>Calculated quote only</small></div></div></div>${timeline(o)}
-    <div class="nw-payment-summary"><span><b>Payment:</b> ${o.payment==='cheque'?'Cheque':'Cash'}</span>${o.payment==='cheque'?`<span><b>Cheque date:</b> <time datetime="${esc(o.chequeDate)}">${esc(o.chequeDate)}</time></span>`:''}<span><b>Bonus units:</b> ${o.lines.reduce((sum,l)=>sum+(l.bonus||0),0)}</span></div>
+    <div class="nw-payment-summary"><span><b>Payment terms:</b> ${o.payment==='cheque'?'Cheque':'Cash'}</span>${o.payment==='cheque'?`<span><b>Cheque date:</b> <time datetime="${esc(o.chequeDate)}">${esc(o.chequeDate)}</time></span>`:''}<span><b>Bonus units:</b> ${o.lines.reduce((sum,l)=>sum+(l.bonus||0),0)}</span></div>
+    ${state?.live?`<section class="nw-collection" data-nw-collection aria-label="Collection status">${collectionMarkup(o)}</section>`:''}
     ${state?.live&&o.orderDate?`<div class="nw-payment-summary"><span><b>Order date:</b> ${esc(o.orderDate)}</span>${o.backdateReason?`<span><b>Earlier date reason:</b> ${esc(o.backdateReason)}</span>`:''}<span><b>Entered:</b> ${esc(dateTime(o.history[0]?.at))}</span></div>`:''}
     ${o.note?`<p class="nw-order-note">${esc(o.note)}</p>`:''}
     <div class="nw-line-scroll"><table><thead><tr><th>Product</th><th>Paid units</th><th>Bonus units</th><th>Trade price excl. tax</th><th>Line total excl. tax</th></tr></thead><tbody>${o.lines.map(l=>`<tr><td>${esc(getProduct(l.productId)?.name||l.productId)}</td><td>${l.qty}</td><td>${l.bonus||0}</td><td>${money(l.priceFils)}</td><td>${money(l.qty*l.priceFils)}</td></tr>`).join('')}</tbody></table></div>
@@ -174,7 +192,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
    const result=await save(cmd);
    ++refreshToken; state=result.state;if(manager()&&result.order.status==='draft')tab='all';openOrder(result.order.id,false);
    info=result.order.status==='posted'?'Order posted. Sales and movement totals are updated.':result.order.history.at(-1).action+' · '+label(result.order.status);
-   if(host.querySelector('.nw-studio'))draw();
+   if(host.querySelector('.nw-studio')){draw();void refreshCollection();}
   }catch(error){
    const feedback=host.querySelector('#nw-feedback');problem=error.message||'Could not save the order.';
    if(feedback){feedback.textContent=problem;feedback.hidden=false;feedback.setAttribute('role','alert');feedback.scrollIntoView({block:'nearest'})}
@@ -186,7 +204,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   if(action==='retry'){problem='';draw();void load();return}
   if(action==='new'&&canCreate()){edit();return}
   if(action==='open'&&visible().some(o=>o.id===v)){openOrder(v);return}
-  if(action==='back'||action==='cancel'){mode=action==='cancel'&&form?.id?'detail':'list';problem='';info='';draw();return}
+  if(action==='back'||action==='cancel'){mode=action==='cancel'&&form?.id?'detail':'list';problem='';info='';++financeToken;financeSummary=null;financeLoading=false;draw();if(mode==='detail')void refreshCollection();return}
   if(action==='edit'&&ownDraft(current())){edit(current());return}
   if(action==='choose'&&buyersFor().some(c=>c.id===v&&(!form.area||c.area===form.area))){form.customerId=v;if(manager())form.repId=getCustomer(v)?.repId||'';form.lookup='';draw();host.querySelector('.nw-chosen')?.scrollIntoView({block:'nearest'});return}
   if(action==='sales'&&current()?.status==='posted'&&(isRep(sessionRole)||['supervisor','country'].includes(sessionRole))){showSale(current());return}
@@ -224,7 +242,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   if(e.target.id==='nw-buyer-kind'&&form){form.buyerKind=e.target.value;form.lookup='';const c=getCustomer(form.customerId);if(form.buyerKind&&c&&((c.type||'pharmacy')==='pharmacy')!==(form.buyerKind==='pharmacy'))form.customerId='';draw();}
   if(e.target.id==='nw-payment'){form.payment=e.target.value;const cheque=form.payment==='cheque';host.querySelector('#nw-cheque-field').hidden=!cheque;host.querySelector('#nw-cheque-date').required=cheque;}
  });
- return {render(nextRole){if(sessionRole!==nextRole){sessionRole=nextRole;mode='list';selected='';term='';orderFacets={};form=null;info='';problem='';tab=nextRole==='country'?'commercial':nextRole==='supervisor'?'supervisor':'all'}draw();if(!state&&!loading){loading=true;void load().finally(()=>loading=false)}},
+ return {render(nextRole){if(sessionRole!==nextRole){++financeToken;financeSummary=null;financeLoading=false;sessionRole=nextRole;mode='list';selected='';term='';orderFacets={};form=null;info='';problem='';tab=nextRole==='country'?'commercial':nextRole==='supervisor'?'supervisor':'all'}draw();if(mode==='detail')void refreshCollection();if(!state&&!loading){loading=true;void load().finally(()=>loading=false)}},
   openPriority(asRole){
    if(sessionRole!==asRole||busy)return;
    if(isRep(sessionRole)){edit();return;}
@@ -239,7 +257,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
    if(title){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'nearest'})}
    return true;
   },
-  resetScope(){sessionRole='';mode='list';selected='';term='';orderFacets={};form=null;problem='';info='';++refreshToken;},prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else checkInputs()},masterChanged(){if(host.querySelector('#nw-order-list')&&mode==='list'&&!busy)draw();else if(mode==='form'&&host.querySelector('#nw-account-options'))host.querySelector('#nw-account-options').innerHTML=choices()}};
+  resetScope(){++financeToken;financeSummary=null;financeLoading=false;sessionRole='';mode='list';selected='';term='';orderFacets={};form=null;problem='';info='';++refreshToken;},prime(next){state=next}, remote(next){++refreshToken;state=next;if(host.querySelector('#nw-order-list')&&mode==='list')draw();else if(host.querySelector('[data-nw-collection]')&&mode==='detail')void refreshCollection();else checkInputs()},masterChanged(){if(host.querySelector('#nw-order-list')&&mode==='list'&&!busy)draw();else if(mode==='form'&&host.querySelector('#nw-account-options'))host.querySelector('#nw-account-options').innerHTML=choices()}};
 }
 
 export function buildNexStock({data,host,read,stockCommand,financeCommand,orderCommand}){
