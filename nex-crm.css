@@ -56,3 +56,11 @@
 .nx-crm-example-note{font-size:.75rem;color:var(--crm-muted);margin:0 0 8px}
 .nx-crm-filters:has(label:nth-child(4)){grid-template-columns:minmax(0,1.35fr) repeat(3,minmax(0,1fr))}
 @media(max-width:700px){.nx-crm-filters:has(label:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}.nx-crm-filters label:first-child{grid-column:1/-1}}
+
+/* Edit a saved visit in place, keeping the actions side by side on phones. */
+.nx-crm-visit-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.nx-crm-visit-actions :is(.nx-crm-primary,.nx-crm-quiet){min-height:42px;padding:8px 12px;font-size:.8rem}
+.nx-crm-edit-panel{border:1px solid #e4c7bd;background:#fffbf8;border-radius:16px;padding:clamp(12px,3vw,22px);margin-block:12px;scroll-margin-top:78px;min-width:0}
+.nx-crm-edit-panel textarea{min-height:100px}
+.nx-crm-edit-panel .nx-crm-sectionhead p{margin:4px 0;color:var(--crm-muted)}
+@media(max-width:620px){.nx-crm-visit-actions{justify-content:flex-start}.nx-crm-edit-panel .nx-crm-fields{grid-template-columns:minmax(0,1fr)}}

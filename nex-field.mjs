@@ -1,4 +1,4 @@
-import {visitAvailabilityRows,visitAvailabilityForDate,visitWeekdayForDate,visitWeekdays} from './nex-visit-availability.mjs?v=2027010204';
+import {visitAvailabilityRows,visitAvailabilityForDate,visitWeekdayForDate,visitWeekdays} from './nex-visit-availability.mjs?v=2027010205';
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const stockKey='nex-wellness.gifts.v1';
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -28,6 +28,17 @@ export async function putShared(key,row){
  await globalThis.NexCloud.put(col,row.id,row);
  if(cacheKey(key)!==tag)throw Error('Your session changed; reopen this page.');
  const rows=cache.get(tag)||[];cache.set(tag,[...rows.filter(x=>x.id!==row.id),row]);
+}
+// Merge against the current shared record atomically so concurrent inventory
+// issue, other metadata, or archival cannot be overwritten by a stale form.
+export async function updateShared(key,id,build){
+ const col=cloudKeys[key],tag=cacheKey(key);if(!col||!id)throw Error('Missing cloud record identity.');
+ const row=await globalThis.NexCloud.transaction(async tx=>{
+  const current=await tx.get(col,id);if(!current)throw Error('Record no longer exists.');
+  const next=build(current);tx.put(col,id,next);return next;
+ });
+ if(cacheKey(key)!==tag)throw Error('Your session changed; reopen this page.');
+ const rows=cache.get(tag)||[];cache.set(tag,[...rows.filter(x=>x.id!==id),row]);return row;
 }
 export function cloudRowsError(root,err){if(!root.isConnected)return;const status=root.querySelector('.nf-feedback,[data-nxcrm-announcement]');if(status){status.textContent='Cloud: '+err.message;status.setAttribute('role','alert');}else root.innerHTML='<div role="alert">'+esc('Cloud: '+err.message)+'</div>'}
 export function loadForPage(root,keys,render){

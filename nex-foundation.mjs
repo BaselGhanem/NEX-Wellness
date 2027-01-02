@@ -1,4 +1,4 @@
-import {visitWeekdays,visitAvailabilityTypes,maxVisitAvailabilityRanges,normalizeVisitAvailability,visitAvailabilityRows,visitAvailabilityText} from './nex-visit-availability.mjs?v=2027010204';
+import {visitWeekdays,visitAvailabilityTypes,maxVisitAvailabilityRanges,normalizeVisitAvailability,visitAvailabilityRows,visitAvailabilityText} from './nex-visit-availability.mjs?v=2027010205';
 export const foundationKey='nex-wellness.foundation.v1';
 export const entityTypes={pharmacy:'Pharmacy',doctor:'Doctor',clinic:'Clinic',warehouse:'Warehouse',center:'Health center'};
 const areas={

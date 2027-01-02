@@ -1,32 +1,32 @@
-import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=2027010204';
-import {mountMigrationReview} from './nex-migration-review.mjs?v=2027010204';
-import {mountBackup} from './nex-backup.mjs?v=2027010204';
-import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2027010204';
-import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=2027010204';
+import {canReadScreen,canWriteScreen,repEntityEditing} from './nex-access.mjs?v=2027010205';
+import {mountMigrationReview} from './nex-migration-review.mjs?v=2027010205';
+import {mountBackup} from './nex-backup.mjs?v=2027010205';
+import {cloud,isLive,mountUserAdmin} from './nex-cloud.mjs?v=2027010205';
+import {loadLiveInputs,projectLiveInputs,mountLiveMaster,mountLiveImport,createOrderPharmacy} from './nex-live-data.mjs?v=2027010205';
 const live=isLive();
-import {mountLiveOperations} from './live-operations.mjs?v=2027010204';
-import {pharmacyReceiptKpi,pharmacyCollectionPanel} from './nex-pharmacy-collections.mjs?v=2027010204';
-import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=2027010204';
-import {createKpiRoller} from './kpi-roll.mjs?v=2027010204';
-import {startProductCarousel} from './product-carousel.mjs?v=2027010204';
-import {createNotifications} from './notifications.mjs?v=2027010204';
-import {generateDataset} from './data.mjs?v=2027010204';
-import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=2027010204';
-import {createAnalytics} from './analytics.mjs?v=2027010204';
-import {createOrderDB} from './order-db.mjs?v=2027010204';
-import {orderRows,orderVisible} from './order-model.mjs?v=2027010204';
-import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=2027010204';
+import {mountLiveOperations} from './live-operations.mjs?v=2027010205';
+import {pharmacyReceiptKpi,pharmacyCollectionPanel} from './nex-pharmacy-collections.mjs?v=2027010205';
+import {renderExecutiveDashboard} from './nex-executive-dashboard.mjs?v=2027010205';
+import {createKpiRoller} from './kpi-roll.mjs?v=2027010205';
+import {startProductCarousel} from './product-carousel.mjs?v=2027010205';
+import {createNotifications} from './notifications.mjs?v=2027010205';
+import {generateDataset} from './data.mjs?v=2027010205';
+import {catalog,routine,store,catalogForProduct} from './brand.mjs?v=2027010205';
+import {createAnalytics} from './analytics.mjs?v=2027010205';
+import {createOrderDB} from './order-db.mjs?v=2027010205';
+import {orderRows,orderVisible} from './order-model.mjs?v=2027010205';
+import {buildOrderStudio,buildNexStock} from './order-studio.mjs?v=2027010205';
 
-import {teamRoles,defaultNames,isRep} from './team.mjs?v=2027010204';
+import {teamRoles,defaultNames,isRep} from './team.mjs?v=2027010205';
 
-import {mountNexCrm,getVisits} from './nex-crm.mjs?v=2027010204';
-import {installAutocomplete} from './nex-filters.mjs?v=2027010204';
-import {mountField} from './nex-field.mjs?v=2027010204';
-import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2027010204';
-import {mountPeople} from './nex-people.mjs?v=2027010204';
-import {mountReleaseNotes} from './nex-whats-new.mjs?v=2027010204';
-import {approvedPharmacies} from './nex-pharmacies.mjs?v=2027010204';
-import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=2027010204';
+import {mountNexCrm,getVisits} from './nex-crm.mjs?v=2027010205';
+import {installAutocomplete} from './nex-filters.mjs?v=2027010205';
+import {mountField} from './nex-field.mjs?v=2027010205';
+import {mountOnline,mountPerformance} from './nex-performance.mjs?v=2027010205';
+import {mountPeople} from './nex-people.mjs?v=2027010205';
+import {mountReleaseNotes} from './nex-whats-new.mjs?v=2027010205';
+import {approvedPharmacies} from './nex-pharmacies.mjs?v=2027010205';
+import {mountFoundation,readFoundation,directoryRows,foundationKey} from './nex-foundation.mjs?v=2027010205';
 
 const $=id=>document.getElementById(id);
 const kpiRoller=createKpiRoller($("view"));
@@ -860,7 +860,7 @@ async function exportExcel(kind){
  const buttons=()=>Array.from(document.querySelectorAll('[data-export]'));
  for(const b of buttons()){b.disabled=true;b.textContent='Preparing Excel…'}
  try{
-  const {buildWorkbook}=await import('./xlsx.mjs?v=2027010204');
+  const {buildWorkbook}=await import('./xlsx.mjs?v=2027010205');
   const blob=await buildWorkbook({title,subtitle:`NEX WELLNESS  ·  ${scope}  ·  ${units(count)} rows`,columns,rows,total});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
   a.href=url;a.download=`nex-wellness-${kind}-${yr}${month?`-${String(month).padStart(2,'0')}`:''}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
