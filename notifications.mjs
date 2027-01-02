@@ -1,4 +1,4 @@
-import {orderVisible,orderTotal,stageForRole,orderAccountRows,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010204';
+import {orderVisible,orderTotal,stageForRole,orderAccountRows,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010205';
 
 const price=new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3});
 const descriptions={

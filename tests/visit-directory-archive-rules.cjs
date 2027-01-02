@@ -98,3 +98,13 @@ test('weekly visit ranges validated and scoped in create/update, one range per d
  const badId='NX-ENTITY-87654321-1234-1234-1234-123456789abd';
  await assertFails(setDoc(d('rep','entities',badId),{...create,id:badId,visitAvailability:[{weekday:9,from:'12:00',to:'14:00'}]}));
 });
+test('edit visit notes, objective and follow-up with existing owner field permissions',async()=>{
+ const patch={notes:'Updated note',objective:'Order follow-up',followUp:'2027-01-04',editedAt:at,editedByUid:'rep'};
+ await assertSucceeds(updateDoc(d('rep','visits','visit-sample'),patch));
+ const saved=(await getDoc(d('rep','visits','visit-sample'))).data();
+ assert.equal(saved.notes,'Updated note');assert.equal(saved.sampleStockStatus,'pending');assert.equal(saved.deliveredSample.qty,1);
+ await assertFails(updateDoc(d('other','visits','visit-sample'),patch));
+ await assertFails(updateDoc(d('sup','visits','visit-sup'),{...patch,editedByUid:'sup'}));
+ await assertFails(updateDoc(d('rep','visits','visit-own'),patch));
+ await assertFails(updateDoc(d('rep','visits','visit-sample'),{...patch,sampleStockStatus:'issued'}));
+});

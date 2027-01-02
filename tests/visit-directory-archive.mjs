@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {visitAreaOptions,visitDestinations,saveVisit,getVisits,visibleVisits,canArchiveVisit,archiveVisit} from '../nex-crm.mjs';
+import {visitAreaOptions,visitDestinations,saveVisit,getVisits,visibleVisits,canArchiveVisit,archiveVisit,canEditVisit,editVisit} from '../nex-crm.mjs';
 import {archiveEntity,canArchiveEntity,restoreEntity,canRestoreEntity} from '../nex-live-data.mjs';
 const rep={role:'mr',rep:'NE-01',person:'Fixture representative',demoExamples:false};
 const configured=[
@@ -83,4 +83,23 @@ test('archived pharmacy remains in historical analytics but is excluded from act
  assert(data.customers.some(x=>x.id==='archived'));
  data.asOf='2026-12-30';const result=createAnalytics(data).query('mr',{year:2026,month:12,period:'YTD'});
  assert.equal(result.kpis.net,10);assert.equal(result.kpis.eligible,1);assert(!result.opportunities.some(x=>x.id==='archived'));
+});
+
+test('edit an own logged visit in place, including delivered-sample history; only editable fields change',async()=>{
+ const backing=new Map(),storage={getItem:k=>backing.get(k),setItem:(k,v)=>backing.set(k,v)},now=new Date('2026-12-30T12:00:00Z');
+ const v=saveVisit({type:'doctor',customerId:'doc',date:'2026-12-29',notes:'old notes'},ctx,{storage,now,id:()=> 'edit-v'});
+ const key='nex-wellness.field-visits.v1',sample={...v,deliveredSample:{productId:'sku',qty:1},sampleStockStatus:'issued',ownerUid:'owner'};
+ storage.setItem(key,JSON.stringify([sample]));
+ assert.equal(canEditVisit(sample,ctx),true);
+ assert.equal(canEditVisit(sample,{...ctx,rep:'NE-02'}),false);
+ assert.equal(canEditVisit({...sample,archived:true},ctx),false);
+ assert.equal(canEditVisit({...sample,sample:true},ctx),false);
+ const input={date:'2026-12-30',objective:'Routine follow-up',followUp:'2027-01-04',notes:'old notes\nnew notes',rep:'NE-02',customerId:'forged',deliveredSample:null};
+ await assert.rejects(()=>editVisit(sample,{...input,followUp:'2026-12-29'},ctx,{storage,now}),/on or after/);
+ await assert.rejects(()=>editVisit(sample,{...input,date:'2026-12-31'},ctx,{storage,now}),/no later/);
+ await assert.rejects(()=>editVisit(sample,input,{...ctx,rep:'NE-02'},{storage,now}),/own active/);
+ const updated=await editVisit(sample,input,ctx,{storage,now});
+ assert.deepEqual(updated,{...sample,date:'2026-12-30',objective:'Routine follow-up',followUp:'2027-01-04',notes:'old notes\nnew notes',editedAt:now.toISOString(),editedByUid:'NE-01'});
+ assert.deepEqual(getVisits(storage),[updated]);
+ await assert.rejects(()=>editVisit(sample,input,ctx,{storage,now}),/changed since/);
 });

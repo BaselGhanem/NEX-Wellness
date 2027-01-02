@@ -1,7 +1,7 @@
-import {extraVisitFields,pharmacySales,cloudLive,readLocal,putShared,loadForPage} from './nex-field.mjs?v=2027010204';
-import {areaOptions} from './nex-foundation.mjs?v=2027010204';
-import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010204';
-import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010204';
+import {extraVisitFields,pharmacySales,cloudLive,readLocal,putShared,updateShared,loadForPage} from './nex-field.mjs?v=2027010205';
+import {areaOptions} from './nex-foundation.mjs?v=2027010205';
+import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010205';
+import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010205';
 const STORAGE_KEY='nex-wellness.field-visits.v1';
 const REP_ROLES=new Set(['mr','rep2','rep3','rep4','rep']);
 const TEAM_ROLES=new Set(['supervisor','country','gm','commercial-supervisor','commercial_supervisor']);
@@ -140,6 +140,27 @@ export function canArchiveVisit(row,ctx,actor=cloudLive()?globalThis.NexCloud.id
  // Owner preview and a manager's read-only Visits screen never mutate.
  return !cloudLive()||Boolean(actor?.uid&&row.ownerUid===actor.uid&&!globalThis.NexCloud.previewing?.()&&canWriteScreen(actor,'visits'));
 }
+export function canEditVisit(row,ctx,actor=cloudLive()?globalThis.NexCloud.identity():null){
+ const {canLog,visitor}=scope(ctx);
+ if(!canLog||!row||row.archived===true||row.sample||row.rep!==visitor)return false;
+ return !cloudLive()||Boolean(actor?.uid&&row.ownerUid===actor.uid&&!globalThis.NexCloud.previewing?.()&&canWriteScreen(actor,'visits'));
+}
+const editableVisitFields=['date','objective','followUp','notes'];
+export async function editVisit(record,input,ctx,{storage=globalThis.localStorage,now=new Date()}={}){
+ const actor=cloudLive()?globalThis.NexCloud.identity():null;
+ const build=current=>{
+  if(!canEditVisit(current,ctx,actor))throw Error('You may only edit your own active visits.');
+  if(editableVisitFields.some(k=>(current[k]??'')!==(record[k]??'')))throw Error('This visit changed since you opened it. Reopen it to edit the latest details.');
+  const date=String(input.date??''),followUp=String(input.followUp??''),objective=String(input.objective??''),notes=text(input.notes,500);
+  if(!isDate(date)||date>localVisitDate(now))throw Error('Enter a valid visit date no later than today.');
+  if(followUp&&(!isDate(followUp)||followUp<date))throw Error('The follow-up date must be on or after the visit date.');
+  if(objective&&!visitObjectives.includes(objective))throw Error('Choose a valid objective or leave it blank.');
+  return {...current,date,followUp,objective,notes,editedAt:now.toISOString(),editedByUid:actor?.uid||scope(ctx).visitor};
+ };
+ if(cloudLive())return updateShared(STORAGE_KEY,record.id,build);
+ const rows=allVisits(storage),current=rows.find(v=>v.id===record.id),updated=build(current);
+ storage.setItem(STORAGE_KEY,JSON.stringify(rows.map(v=>v.id===record.id?updated:v)));return updated;
+}
 export async function archiveVisit(record,ctx,{storage=globalThis.localStorage,now=new Date()}={}){
  const row=allVisits(storage).find(v=>v.id===record.id),actor=cloudLive()?globalThis.NexCloud.identity():null;
  if(!canArchiveVisit(row,ctx,actor))throw Error('You may only remove your own eligible visits. Visits with delivered samples cannot be removed.');
@@ -225,6 +246,7 @@ function viewHtml(ctx){
    <div class="nx-crm-sectionhead"><div><span class="nx-crm-kicker">FIELD ACTIVITY</span><h2>${team?'Team visit log':'My visit log'}</h2></div><span data-nxcrm-count class="nx-crm-count"></span></div>
    ${!cloudLive()||canReadScreen(globalThis.NexCloud.identity(),'plan')?'<p class="nx-crm-example-note">Looking for a follow-up appointment? <button type="button" class="nx-crm-quiet" data-page="plan">Open Monthly field plan</button> and use Appointments to find saved follow-up dates.</p>':''}
    <p class="nx-crm-message" data-nxcrm-archive-message role="alert" hidden></p>
+   <section class="nx-crm-edit-panel" data-nxcrm-edit-panel hidden aria-label="Edit visit"></section>
    <form data-nxcrm-filter class="nx-crm-filters" role="search">
     <label>Search visits<input name="search" type="search" placeholder="Destination name or notes"></label>
     ${team?`<label>Visited by <select name="rep">${selectOptions(representatives,'All visitors')}</select></label>`:''}
@@ -244,7 +266,7 @@ function listHtml(rows,ctx,filtered){
   <div><div class="nx-crm-visitmeta"><time datetime="${e(row.date)}">${e(formatDate(row.date))}</time><span>${e(row.area)}</span><span class="nx-crm-type" data-type="${e(row.type||'pharmacy')}">${e(visitTypes[row.type]||visitTypes.pharmacy)}</span></div><h3><bdi>${e(row.customerName)}</bdi></h3>
    <p>${[row.objective,scope(ctx).team?row.visitorName||names.get(row.rep)||row.rep:''].filter(Boolean).map(e).join(' · ')}</p></div>
   <div class="nx-crm-outcome">${row.outcome?`<span data-result="${row.outcome==='Follow-up needed'?'follow-up':row.outcome==='Completed'?'completed':'other'}">${e(row.outcome)}</span>`:''}
-   ${row.followUp?`<small>Follow-up: <time datetime="${e(row.followUp)}">${e(formatDate(row.followUp))}</time></small>`:''}${canArchiveVisit(row,ctx)?`<button type="button" class="nx-crm-quiet" data-nxcrm-archive="${e(row.id)}">Remove visit</button>`:''}</div>
+   ${row.followUp?`<small>Follow-up: <time datetime="${e(row.followUp)}">${e(formatDate(row.followUp))}</time></small>`:''}<div class="nx-crm-visit-actions">${canEditVisit(row,ctx)?`<button type="button" class="nx-crm-primary" data-nxcrm-edit="${e(row.id)}">Edit visit</button>`:''}${canArchiveVisit(row,ctx)?`<button type="button" class="nx-crm-quiet" data-nxcrm-archive="${e(row.id)}">Remove visit</button>`:''}</div></div>
   ${row.notes?`<p class="nx-crm-notes" dir="auto">${e(row.notes)}</p>`:''}${row.companion?`<p class="nx-crm-notes">Joint visit · ${e(row.companion==='supervisor'?ctx.supervisorName||'Commercial Supervisor':ctx.gmName||'GM')}</p>`:''}${row.deliveredSample?`<p class="nx-crm-notes">Sample: ${e(row.deliveredSample.qty)} × ${e(row.deliveredSample.name)}${row.sampleStockStatus==='pending'?' · Pending inventory issue':''}</p>`:''}${row.consumption?.length?`<p class="nx-crm-notes">Consumption: ${row.consumption.map(x=>`${e(x.name)} · ${e(x.qty)}`).join(' | ')}</p>`:''}</article></li>`).join('')}</ul>`;
 }
 export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
@@ -281,12 +303,44 @@ export function mountNexCrm(root,{getContext,storage=globalThis.localStorage}){
   filterForm.addEventListener('input',syncFilters);
   filterForm.addEventListener('submit',ev=>{ev.preventDefault();syncFilters();});
   refreshLogFacets();
+  const editPanel=root.querySelector('[data-nxcrm-edit-panel]');
+  let editing=null,editSaving=false;
+  const closeEdit=()=>{editing=null;editPanel.hidden=true;editPanel.innerHTML='';};
+  function openEdit(row,ctx){
+   if(editSaving||!canEditVisit(row,ctx))return;
+   editing=row;
+   editPanel.innerHTML=`<div class="nx-crm-sectionhead"><div><span class="nx-crm-kicker">UPDATE ENTRY</span><h2>Edit visit</h2><p><bdi>${e(row.customerName)}</bdi> · ${e(row.area)}</p></div><button type="button" class="nx-crm-quiet" data-nxcrm-edit-cancel>Cancel</button></div>
+    <form data-nxcrm-edit-form><div class="nx-crm-fields">
+     <label>Visit date <input type="date" name="date" value="${e(row.date)}" max="${localVisitDate()}" required></label>
+     <label>Objective (optional) <select name="objective">${selectOptions(visitObjectives,'No objective selected')}</select></label>
+     <label>Follow-up date <input type="date" name="followUp" value="${e(row.followUp||'')}" min="${e(row.date)}"></label>
+     <label class="nx-crm-span">Notes <textarea name="notes" rows="4" maxlength="500" dir="auto" placeholder="Add or update your notes">${e(row.notes||'')}</textarea></label>
+    </div><footer class="nx-crm-formfoot"><span>Destination, visitor and sample records remain unchanged.</span><button class="nx-crm-primary" type="submit">Save changes</button></footer>
+    <p class="nx-crm-message" data-nxcrm-edit-message role="alert" hidden></p></form>`;
+   editPanel.hidden=false;
+   const f=editPanel.querySelector('form');f.elements.objective.value=row.objective||'';
+   f.elements.date.addEventListener('change',()=>{f.elements.followUp.min=f.elements.date.value;});
+   const cancel=editPanel.querySelector('[data-nxcrm-edit-cancel]');cancel.addEventListener('click',()=>{if(!editSaving)closeEdit();});
+   f.addEventListener('submit',async ev=>{
+    ev.preventDefault();const button=ev.submitter;if(button.disabled||!editing||editSaving)return;editSaving=true;button.disabled=true;cancel.disabled=true;
+    const message=f.querySelector('[data-nxcrm-edit-message]');message.hidden=true;
+    try{await editVisit(row,Object.fromEntries(new FormData(f)),getContext(),{storage});closeEdit();refreshLogFacets();renderList();root.querySelector('[data-nxcrm-announcement]').textContent='Visit updated successfully.';}
+    catch(error){message.textContent=error.message;message.hidden=false;}finally{editSaving=false;button.disabled=false;cancel.disabled=false;}
+   });
+   editPanel.scrollIntoView({block:'nearest'});f.elements.notes.focus({preventScroll:true});
+  }
   root.querySelector('[data-nxcrm-list]').addEventListener('click',async ev=>{
+   const edit=ev.target.closest('[data-nxcrm-edit]');if(edit&&root.contains(edit)){
+    const row=getVisits(storage).find(x=>x.id===edit.dataset.nxcrmEdit);
+    if(editSaving||editing?.id===row?.id)return;
+    if(editing&&!confirm('Discard the current unsaved changes?'))return;
+    openEdit(row,getContext());return;
+   }
    const button=ev.target.closest('[data-nxcrm-archive]');if(!button||button.disabled||!root.contains(button))return;
    const row=getVisits(storage).find(x=>x.id===button.dataset.nxcrmArchive),ctx=getContext();
-   if(!canArchiveVisit(row,ctx)||!confirm('Remove this visit from active logs and planning? The original record stays in the audit history.'))return;
+   if(editSaving||!canArchiveVisit(row,ctx)||!confirm('Remove this visit from active logs and planning? The original record stays in the audit history.'))return;
    button.disabled=true;const message=root.querySelector('[data-nxcrm-archive-message]');message.hidden=true;
-   try{await archiveVisit(row,ctx,{storage});refreshLogFacets();renderList();root.querySelector('[data-nxcrm-announcement]').textContent='Visit removed from active logs.';}
+   try{await archiveVisit(row,ctx,{storage});if(editing?.id===row.id)closeEdit();refreshLogFacets();renderList();root.querySelector('[data-nxcrm-announcement]').textContent='Visit removed from active logs.';}
    catch(error){message.textContent=error.message;message.hidden=false;button.disabled=false;}
   });
   const toggle=root.querySelector('[data-nxcrm-toggle]');
