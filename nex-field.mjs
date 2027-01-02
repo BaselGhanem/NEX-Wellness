@@ -1,6 +1,7 @@
-import {fieldPlanKey,mountPlanEditor,planRecords} from './nex-field-plan.mjs?v=2027010208';
-import {canWriteScreen} from './nex-access.mjs?v=2027010208';
-import {visitAvailabilityRows,visitAvailabilityForDate,visitWeekdayForDate,visitWeekdays} from './nex-visit-availability.mjs?v=2027010208';
+import {mountFoc} from './nex-foc.mjs?v=2027010209';
+import {fieldPlanKey,mountPlanEditor,planRecords} from './nex-field-plan.mjs?v=2027010209';
+import {canWriteScreen,canReadScreen} from './nex-access.mjs?v=2027010209';
+import {visitAvailabilityRows,visitAvailabilityForDate,visitWeekdayForDate,visitWeekdays} from './nex-visit-availability.mjs?v=2027010209';
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const stockKey='nex-wellness.gifts.v1';
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -232,6 +233,7 @@ function planLoggedList(ctx,rows,day){
 }
 export function mountField(root,{context,visits,kind,issueGift,initialDay=''}){
  let month=(dayOK(initialDay)?initialDay:today()).slice(0,7),area='',day=dayOK(initialDay)?initialDay:'',appointmentQuery='',availabilityQuery='',allDates=false,msg='',err=false,draftId=crypto.randomUUID(),saving=false;
+ const focState={rep:'',area:'',product:'',kind:'',query:'',allMonths:false,limit:30};
  const planEditorState={dates:[],areas:[],entities:[],rep:'',time:'',notes:'',edit:null,lastDay:''};
  function renderAppointments(){
   const c=context(),rows=fieldAppointments(c,visits(),{month,day,area,query:appointmentQuery,allDates});
@@ -266,9 +268,9 @@ export function mountField(root,{context,visits,kind,issueGift,initialDay=''}){
    mountPlanEditor(root.querySelector('[data-field-plan-editor]'),{context,month,day,visits,read:()=>readLocal(fieldPlanKey),write:rows=>writeLocal(fieldPlanKey,rows),refresh:async reload=>{if(reload&&cloudLive())await loadShared(fieldPlanKey);render();},asOf:now,canEdit:!cloudLive()||(!globalThis.NexCloud.previewing?.()&&canWriteScreen(cloudId(),'plan')),state:planEditorState});
   }else{
    const allGifts=readLocal(stockKey),giftRows=visibleGifts(allGifts,c,month), linked=all.filter(v=>v.rep===active).slice().reverse().map(v=>({id:v.id,name:v.date+' · '+v.customerName}));
-   const entities=giftRecipients(c,giftRows),products=(c.products||[]).filter(p=>p.active!==false),summary=giftSummary(giftRows);
+   const entities=giftRecipients(c,giftRows),products=(c.products||[]).filter(p=>p.active!==false);
    const pending=cloudLive()&&c.role==='country'&&issueGift?allGifts.filter(x=>giftIsProduct(x)&&x.stockStatus==='pending'):[];
-   root.innerHTML=`<div class="nf">${heading('My gift register','External gifts are recorded at manual cost. NEX products are stock requests until GM confirms issue; recipients are never charged.')}${status}
+   root.innerHTML=`<div class="nf nx-foc-page">${heading('Gift register & FOC','Manage free-of-charge items and review recorded team activity. Product requests remain pending until GM confirms issue.')}${status}<div data-foc-root></div>
    ${panel('Record a gift',`<form data-gift-form><div class="nf-grid">
    ${'<div class="field"><span>Existing recipient (optional)</span>'+recipientPicker(entities)+'</div>'}
    ${field('Other recipient (optional)','<input name="recipient" maxlength="120" dir="auto">')}
@@ -281,7 +283,8 @@ export function mountField(root,{context,visits,kind,issueGift,initialDay=''}){
    <div data-external-field>${field('Internal unit cost · JOD','<input required type="number" name="cost" min="0" max="9999999" step="0.001">')}</div>
    </div><p data-gift-stock-note class="nf-muted" hidden>Pending until GM confirms stock issue. Quantity is deducted only after a successful inventory transaction.</p>${submit('Record gift')}</form>`)}
    ${cloudLive()&&c.role==='country'&&issueGift?panel('Pending product gifts · all territories',pending.length?`<p class="nf-muted">Confirm only when the gift leaves stock. Reserved and expired units are excluded.</p><div class="nf-list">${pending.map(g=>`<div class="nf-entry"><bdi>${esc(g.recipient)} · ${esc(g.name)} × ${g.qty}</bdi><small>${esc(g.date)} · ${esc(c.reps?.find(r=>r.id===g.repId)?.name||g.owner)}</small><button data-gift-issue="${esc(g.id)}" type="button" class="button primary">Confirm stock issue</button></div>`).join('')}</div>`:'<p class="nf-muted">No pending product gifts.</p>'):''}
-   ${panel('Monthly statement',field('Month',`<input data-field-month type="month" value="${month}">`)+`<p class="nf-muted">${summary.distributedUnits} gifts distributed · ${summary.pendingUnits} units pending · External gift internal total: <strong>${jod(summary.externalCostFils)}</strong></p>`+table(['Date','Recipient','Gift','Qty','Status','Unit cost','Internal cost','Linked visit'],giftRows.map(x=>[x.date,x.recipient,x.name,x.qty,giftState(x),giftIsProduct(x)?'Warehouse cost':jod(x.cost),giftIsProduct(x)?(x.stockStatus==='issued'?'GM finance ledger':'Not yet issued'):jod(x.qty*x.cost),x.visitId?'Yes':'—'])))}</div>`;
+   </div>`;
+   mountFoc(root.querySelector('[data-foc-root]'),{context:()=>({...c,salesAvailable:!cloudLive()||globalThis.NexCloud.readAllowed?.('sales')!==false,onlineAllowed:management(c)&&(!cloudLive()||canReadScreen(cloudId(),'online'))}),gifts:allGifts,visits:all,month,state:focState});
    bindRecipientPicker(root,entities,entityId=>{const form=root.querySelector('[data-gift-form]'),select=form.elements.visitId,current=select.value;select.innerHTML=options(all.filter(v=>v.rep===active&&(!entityId||v.customerId===entityId)).slice().reverse().map(v=>({id:v.id,name:v.date+' · '+v.customerName})),'No linked visit');if([...select.options].some(o=>o.value===current))select.value=current;});
 
   }

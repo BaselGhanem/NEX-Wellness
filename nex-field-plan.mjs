@@ -1,5 +1,5 @@
 // Explicit field-plan intent, separate from actual visit evidence and historical frequency goals.
-import {visitAvailabilityForDate} from './nex-visit-availability.mjs?v=2027010208';
+import {visitAvailabilityForDate} from './nex-visit-availability.mjs?v=2027010209';
 const dayOK=d=>typeof d==='string'&&/^20\d{2}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
 const timeOK=t=>t===''||typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

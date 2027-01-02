@@ -1,4 +1,4 @@
-import {facetRows,facetOptions} from './nex-filters.mjs?v=2027010208';
+import {facetRows,facetOptions} from './nex-filters.mjs?v=2027010209';
 // Operational receivables, settlement classification and small private evidence files.
 // No payment inference: cash/cheque terms or a delivery are not proof of collection.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
