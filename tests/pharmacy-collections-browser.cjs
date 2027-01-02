@@ -17,6 +17,7 @@ db.financeAccounts.o=account('o','INV-COD');db.financeAccounts.p={...account('p'
 if(params.get('receipt-fixture')==='1'){
  const stamp=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  db.orders.p.repId='NE-02';db.orders.p.payment='cheque';
+ db.financeAccounts.o={...db.financeAccounts.o,paidFils:3000,chequePendingFils:1500,settlementType:'cod'};db.financeAccounts.p={...db.financeAccounts.p,paidFils:6000};
  db.pharmacyCollections={o:{id:'o',orderId:'o',repId:'NE-01',customerId:'a',invoiceRef:'INV-COD',payment:'cash',invoicedFils:9000,collectedFils:3000,pendingChequeFils:1500},p:{id:'p',orderId:'p',repId:'NE-02',customerId:'b',invoiceRef:'INV-CREDIT',payment:'cheque',invoicedFils:9000,collectedFils:6000,pendingChequeFils:0}};
  db.pharmacyReceipts={m:{id:'m',orderId:'o',repId:'NE-01',customerId:'a',method:'cash',date:stamp,amountFils:3000},n:{id:'n',orderId:'p',repId:'NE-02',customerId:'b',method:'cheque',date:stamp,amountFils:6000}};
 }
@@ -58,6 +59,18 @@ const server=createServer((req,res)=>{try{
      assert(!body.includes('INV-CREDIT')&&!body.includes('Other territory'));
      assert(await p.evaluate(()=>document.scrollingElement.scrollWidth<=innerWidth+1));
    }
+   await p.locator('#sidebar-nav [data-page=orders]').evaluate(el=>el.click());
+   await p.locator('#nw-stage').selectOption('all');
+   await p.locator('button[data-ow=open][data-value=o]').click();
+   const details=p.locator('[data-nw-collection]');
+   await details.getByText('Partly collected · cheque pending',{exact:true}).waitFor();
+   assert((await details.innerText()).includes('JOD 3.000'));
+   assert((await details.innerText()).includes('JOD 6.000'));
+   assert((await details.innerText()).includes('JOD 1.500'));
+   if(role!=='rep')await details.getByText('COD · Courier settlement',{exact:true}).waitFor();
+   else assert((await details.innerText()).includes('Not available'));
+   assert(!((await details.innerText()).includes('cogs')));
+   assert(await p.evaluate(()=>document.scrollingElement.scrollWidth<=innerWidth+1));
    assert.equal(await p.evaluate(()=>fixtureData.writes.length),0);
  }
  assert.deepEqual(errors,[]);console.log('PASS: mobile rep, GM and supervisor real entry points, scoped payments and actual receipt KPI from synthetic isolated SDK; no writes.');

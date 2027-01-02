@@ -67,3 +67,36 @@ export function pharmacyCollectionPanel({customer,orders,summaries,receipts,acto
  };
  return '<section class="panel nx-payments-panel"><div class="panel-head"><div><h2>Payments and collections</h2><p>All recorded invoices and orders for this pharmacy; only confirmed funds count as collected. Historical imported sales do not prove payment.</p></div></div><div class="nw-line-scroll"><table class="nx-payments-table"><thead><tr><th>Invoice / order</th><th>Payment terms</th><th>Methods received</th><th>Net collected</th><th>Pending cheques</th><th>Balance</th><th>Collection status</th></tr></thead><tbody>'+(visible.length?visible.map(row).join(''):'<tr><td colspan="7">No operational orders for this pharmacy.</td></tr>')+'</tbody></table></div></section>';
 }
+
+// Order-detail display uses the commercial projection for reps and only the
+// single authorized finance account for management. No payment is inferred
+// from Cash/Cheque terms, delivery or the displayed tax quote.
+export function orderFinanceProjection(order,account){
+ if(order?.status!=='posted'||!account||account.orderId!==order.id||account.invoiceRef!==order.invoiceRef)return null;
+ if(![account.receivableFils,account.returnedFils,account.paidFils,account.refundFils,account.chequePendingFils].every(positiveWhole))return null;
+ return {id:order.id,orderId:order.id,repId:order.repId,customerId:order.customerId,invoiceRef:account.invoiceRef,
+  invoicedFils:account.receivableFils-account.returnedFils,collectedFils:account.paidFils-account.refundFils,pendingChequeFils:account.chequePendingFils,
+  settlementType:['credit','cod','direct'].includes(account.settlementType)?account.settlementType:'unclassified'};
+}
+export function orderCollectionStatus(order,summary,actor){
+ if(order?.status!=='posted')return {state:'unknown',status:'Not invoiced',detail:'Collection is recorded against the issued invoice, not the order payment terms.'};
+ if(!summary||summary.orderId!==order.id||summary.repId!==order.repId||summary.customerId!==order.customerId||summary.invoiceRef!==order.invoiceRef||
+  (actor?.repId&&actor.repId!==order.repId)||![summary.invoicedFils,summary.collectedFils,summary.pendingChequeFils].every(Number.isSafeInteger)||summary.pendingChequeFils<0)
+  return {state:'unknown',status:'Collection not verified',detail:'No verified invoice balance is available. Do not assume paid or unpaid.'};
+ const balance=summary.invoicedFils-summary.collectedFils;
+ const settlement=({credit:'Credit · Receivables',cod:'COD · Courier settlement',direct:'Direct payment',unclassified:'Unclassified'})[summary.settlementType]||'Not available';
+ const status=balance<0?'Customer credit':balance===0?(summary.pendingChequeFils>0?'No balance due · cheque pending':summary.invoicedFils===0?'Closed · no balance due':'Fully collected'):summary.pendingChequeFils>0?(summary.collectedFils>0?'Partly collected · cheque pending':'Not collected · cheque pending'):summary.collectedFils>0?'Partly collected':'Not collected';
+ const state=balance<0?'settled':balance===0&&summary.pendingChequeFils===0?'settled':summary.collectedFils>0?'partial':summary.pendingChequeFils>0?'pending':'unpaid';
+ return {state,status,settlement,netInvoice:summary.invoicedFils,collected:summary.collectedFils,pendingCheque:summary.pendingChequeFils,balance};
+}
+export function orderCollectionDetail({order,summary,actor,loading=false}){
+ const c=orderCollectionStatus(order,summary,actor);
+ const fields=Object.hasOwn(c,'balance')?[
+  ['Net invoice',money(c.netInvoice)],['Confirmed collected',money(c.collected)],['Outstanding receivable',money(Math.max(0,c.balance))],
+  ['Pending cheques',money(c.pendingCheque)],...(c.balance<0?[['Customer credit',money(-c.balance)]]:[])
+ ]:[];
+ const status=loading&&!fields.length&&order?.status==='posted'?'Checking invoice…':c.status;
+ return '<div class="nw-collection-head"><div><span class="eyebrow">PAYMENT TRACKING</span><h3>Collection status</h3></div><span class="nw-collection-status" data-state="'+esc(c.state)+'">'+esc(status)+'</span></div>'+
+ (fields.length?'<dl class="nw-collection-grid">'+fields.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl><p class="nw-collection-caption">Settlement: <strong>'+esc(c.settlement)+'</strong> · Pending cheques are not confirmed receipts. Invoice values only, separate from the calculated tax quote.</p>':
+  '<p class="nw-collection-caption">'+esc(loading&&order?.status==='posted'?'Checking available invoice records.':c.detail)+'</p>');
+}

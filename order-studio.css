@@ -116,3 +116,16 @@
 .nw-row-value>span+small{margin-top:6px}
 .nw-row-tax-total{font-weight:750;color:#75423a}
 .nw-detail-title>div{min-width:0;max-width:100%;overflow-wrap:anywhere}
+
+.nw-collection{background:#fffdfb;border:1px solid #e5cec5;border-radius:14px;padding:clamp(11px,2vw,18px);margin:0 0 12px;min-width:0}
+.nw-collection-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.nw-collection-head h3{margin:3px 0;font:600 1.2rem Newsreader,Georgia,serif;color:#46292d}
+.nw-collection-status{display:inline-block;border-radius:999px;background:#f0edf0;color:#5b4b52;padding:6px 10px;font-size:.77rem;font-weight:750;overflow-wrap:anywhere}
+.nw-collection-status[data-state=settled]{background:#e6f3eb;color:#22593c}
+.nw-collection-status[data-state=partial],.nw-collection-status[data-state=pending]{background:#fff1d9;color:#805200}
+.nw-collection-status[data-state=unpaid]{background:#fce7e6;color:#9b3136}
+.nw-collection-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 8px}
+.nw-collection-grid>div{background:#faf2ee;border:1px solid #efdfd7;border-radius:10px;padding:9px;min-width:0}
+.nw-collection-grid dt{font-size:.73rem;color:#65514f;line-height:1.4}.nw-collection-grid dd{font-size:clamp(.93rem,1.8vw,1.15rem);font-weight:750;margin:5px 0 0;color:#46292d;overflow-wrap:anywhere}
+.nw-collection-caption{font-size:.77rem;color:#675452;margin:8px 0 0;line-height:1.5}
+@media(max-width:620px){.nw-collection-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
