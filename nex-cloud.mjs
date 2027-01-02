@@ -1,5 +1,5 @@
-import {creditCollectionCommand} from './nex-collections-model.mjs?v=2027010208';
-import {canWriteScreen,OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=2027010208';
+import {creditCollectionCommand} from './nex-collections-model.mjs?v=2027010209';
+import {canWriteScreen,OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=2027010209';
 export const isLive=()=>new URLSearchParams(location.search).get('demo')!=='1'&&(new URLSearchParams(location.search).get('live')==='1'||!['localhost','127.0.0.1','::1'].includes(location.hostname));
 const roles=['mr','rep2','rep3','rep4','supervisor','country'];
 const scopedRep=new Set(['entities','sales','targets','forecasts','visits','fieldPlans','gifts','orders','pharmacyCollections','pharmacyReceipts']);

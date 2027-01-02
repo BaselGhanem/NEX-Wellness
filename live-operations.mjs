@@ -1,9 +1,9 @@
-import {stockConsumptionPanel} from './nex-stock-consumption.mjs?v=2027010208';
-import {tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010208';
-import {reconcileFacets} from './nex-filters.mjs?v=2027010208';
-import {financeFacets} from './nex-finance.mjs?v=2027010208';
-import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=2027010208';
-import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010208';
+import {stockConsumptionPanel} from './nex-stock-consumption.mjs?v=2027010209';
+import {tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010209';
+import {reconcileFacets} from './nex-filters.mjs?v=2027010209';
+import {financeFacets} from './nex-finance.mjs?v=2027010209';
+import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=2027010209';
+import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010209';
 // Management-only stock and operational finance surface, integrated into Stock.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'JOD '+(Number(n||0)/1000).toFixed(3);
