@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),{chromium}=require('playwright'),{createServer}=require('node:http'),{readFileSync}=require('node:fs'),path=require('node:path');
+const assert=require('node:assert/strict'),{chromium}=require('playwright-core'),{createServer}=require('node:http'),{readFileSync}=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..');const pkg=require('@sparticuz/chromium'),engine=pkg.default||pkg;
 const fixture=`
 const owner={email:'baselghanem21@gmail.com',uid:'owner',displayName:'Owner fixture',emailVerified:true};
@@ -34,8 +34,8 @@ await p.locator('#nx-preview-exit').click();await p.locator('#nx-preview-strip')
 await p.locator('#nx-preview-strip').waitFor();assert.match(await p.locator('#nx-preview-strip').innerText(),/General manager fixture/);
 for(const id of ['import','migration','backup'])assert.equal(await p.locator('#sidebar-nav [data-page="'+id+'"]').count(),0);
 assert.equal(await p.locator('#sidebar-nav [data-page="users"]').count(),1);
-await p.locator('#nx-preview-exit').click();await p.locator('#nx-preview-strip').waitFor({state:'hidden'});assert.equal(await p.locator('#sidebar-nav [data-page="backup"]').count(),1);assert.deepEqual(errors,[]);
+await p.locator('#nx-preview-exit').click();await p.locator('#nx-preview-strip').waitFor({state:'hidden'});await open('users');assert.equal(await p.locator('#nx-workspace-tabs [data-page="backup"]').count(),1);assert.deepEqual(errors,[]);
 await p.close();const q=await b.newPage({viewport:{width:1440,height:920},reducedMotion:'reduce',serviceWorkers:'block'});await q.goto(url+'&actor=sup');await q.locator('#shell[data-workspace=supervisor]').waitFor();assert.equal(await q.locator('#sidebar-nav [data-page="orders"]').count(),0);assert.equal(await q.locator('#sidebar-nav [data-page="settings"]').count(),0);
 await q.locator('#sidebar-nav [data-page="stock"]').click();await q.getByText('Warehouse access · view only').waitFor();assert.equal(await q.locator('[data-live-op="stock"]').count(),0);
-await q.locator('#sidebar-nav [data-page="targets"]').click();await q.locator('form[data-sales-form="target"]').waitFor({state:'hidden'});console.log('PASS real NEX entry point: owner preview rep/supervisor/GM, scoped account data, mutation blocked, owner-only tools, supervisor hidden/read-only surfaces on mobile/desktop');
+await q.locator('#sidebar-nav [data-workspace-group=targets]').click();await q.locator('#nx-workspace-tabs [data-page=targets]').click();await q.locator('form[data-sales-form="target"]').waitFor({state:'hidden'});console.log('PASS real NEX entry point: owner preview rep/supervisor/GM, scoped account data, mutation blocked, owner-only tools, supervisor hidden/read-only surfaces on mobile/desktop');
 }finally{await b.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;server.close()});

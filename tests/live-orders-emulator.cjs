@@ -97,7 +97,7 @@ test('actual secured Firestore transactions for stock, roles, orders, invoice, r
 });
 test('five-SKU online order posts through reservation, dispatch and invoice with duplicate reference protected',async()=>{
  const {owner,sup}=actors;
- const multi=Array.from({length:5},(_,i)=>({id:'online'+i,name:'QA online item '+i,price:3.25,active:true}));
+ const multi=Array.from({length:5},(_,i)=>({id:'online'+i,name:'QA online item '+i,price:3.25,publicPrice:6.99,active:true}));
  // These products are fixture-only and written with actual GM role permissions.
  for(const p of multi){
   await setDoc(doc(dbs.owner,'products',p.id),p);
@@ -106,7 +106,7 @@ test('five-SKU online order posts through reservation, dispatch and invoice with
  }
  const create={type:'online-create',source:'instagram',recipient:'QA',reference:'ref-five',payment:'cash',lines:multi.map(p=>({productId:p.id,qty:1,bonus:1}))};
  let o=(await sup.mutate(create)).order;
- assert.equal(o.status,'commercial');
+ assert.equal(o.status,'commercial');assert.ok(o.lines.every(l=>l.priceFils===6990));
  await assert.rejects(sup.mutate(create),/already exists/);
  for(const type of ['online-approve','online-deliver','online-post']){
   o=(await owner.mutate({type,id:o.id,version:o.version,invoiceRef:'INV-THREE'})).order;
@@ -116,7 +116,7 @@ test('five-SKU online order posts through reservation, dispatch and invoice with
  for(const p of multi){assert.equal(s[p.id].onHand,8);assert.equal(s[p.id].reserved,0);}
  const onlineSales=(await getDocsFromServer(collection(dbs.owner,'sales'))).docs.map(mapped).filter(r=>r.orderRef===o.id);
  assert.equal(onlineSales.length,5);
- assert.ok(onlineSales.every(r=>r.repId==='ONLINE'&&r.source==='instagram'));
+ assert.ok(onlineSales.every(r=>r.repId==='ONLINE'&&r.source==='instagram'&&r.value===6.99));
 });
 
 test('gift rules reject forged issues and wrong territory; atomic GM product gift issue posts one true cost',async()=>{

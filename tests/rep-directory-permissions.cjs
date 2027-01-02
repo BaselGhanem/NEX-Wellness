@@ -68,3 +68,18 @@ test('supervisor toggle is solely per bound active rep, default enabled, disable
  await assertSucceeds(updateDoc(u('gm','sup'),{permissions:{accounts:'edit'}}));
  await assertFails(updateDoc(u('sup','rep2'),{entityEditEnabled:false}));
 });
+test('only edit-capable management may correct an active client type in isolation',async()=>{
+ const old=(await getDoc(d('gm','entities','legacy'))).data();
+ await assertFails(updateDoc(d('rep','entities','legacy'),{type:'clinic'}));
+ await assertSucceeds(updateDoc(d('sup','entities','legacy'),{type:'clinic'}));
+ assert.deepEqual((await getDoc(d('gm','entities','legacy'))).data(),{...old,type:'clinic'});
+ await assertFails(updateDoc(d('sup','entities','legacy'),{type:'warehouse',repId:'NE-02'}));
+ await assertFails(updateDoc(d('sup','entities','legacy'),{type:'bad'}));
+ await assertFails(updateDoc(d('gm','entities','inactive'),{type:'doctor'}));
+ await assertSucceeds(updateDoc(u('gm','sup'),{permissions:{accounts:'view'}}));
+ await assertFails(updateDoc(d('sup','entities','legacy'),{type:'doctor'}));
+ await assertSucceeds(updateDoc(d('gm','entities','legacy'),{type:'doctor'}));
+ await assertSucceeds(updateDoc(d('gm','entities','legacy'),{visitAvailability:[{weekday:1,from:'10:00',to:'12:00'}]}));
+ await assertFails(updateDoc(d('gm','entities','legacy'),{type:'warehouse'}));
+ assert.equal((await getDoc(d('gm','sales','sale'))).data().customerId,'legacy');
+});

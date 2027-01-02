@@ -44,3 +44,32 @@
  #open-notifications.button{width:43px;min-width:43px;height:43px;min-height:43px}
  .nx-notifications-controls button{min-height:42px}
 }
+
+/* Task reminders have their own completion lifecycle, separate from unread alerts. */
+.nx-notifications{width:min(490px,calc(100% - 28px));max-height:min(78dvh,710px)}
+.nx-notifications[open]{grid-template-rows:auto auto minmax(0,1fr)}
+.nx-notifications-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 12px;background:#fff9f4;border-bottom:1px solid #ecdfd7}
+.nx-notifications-tabs button{display:flex;justify-content:center;align-items:center;gap:8px;min-height:42px;border-radius:10px;border:1px solid transparent;background:transparent;color:#735349;font:650 .82rem/1.2 Inter,system-ui;cursor:pointer}
+.nx-notifications-tabs button[aria-pressed=true]{background:#f5e6de;color:#713b32;border-color:#e2c9bf}
+.nx-notifications-tabs span{font-size:.72rem;background:#ffffffb5;border-radius:16px;padding:3px 7px;min-width:20px;text-align:center}
+.nx-notice-item{background:#fffdfa}
+.nx-notice-row:disabled{cursor:default;background:#fffdfa}
+.nx-notice-row[data-reminder-notice]{padding-bottom:8px}
+.nx-notice-labels{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.nx-notice-labels span{font:700 .68rem/1.2 Inter,system-ui;background:#f3e8e0;color:#704b40;border-radius:20px;padding:4px 8px}
+.nx-notice-labels [data-urgency=overdue]{background:#fce2dc;color:#9c3b2b}
+.nx-notice-labels [data-urgency=today]{background:#faeed4;color:#81541b}
+.nx-notice-labels [data-urgency=complete]{background:#e1f0e5;color:#28583b}
+.nx-notice-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:0 15px 11px 19px}
+.nx-notice-done{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:7px 12px;border:1px solid #d4b7aa;border-radius:10px;background:#fff9f4;color:#713b32;cursor:pointer;font:700 .77rem/1.2 Inter,system-ui}
+.nx-notice-done:hover{background:#f3e1d8;border-color:#b48573}
+.nx-notice-done:disabled{opacity:.6;cursor:default}
+.nx-notice-done-time{font-size:.73rem;color:#28583b}
+.nx-notice-summary{overflow-wrap:anywhere}
+.nx-notice-copy strong{overflow-wrap:anywhere}
+@media(max-width:760px){
+ .nx-notifications{width:auto;max-height:calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+ .nx-notifications-tabs{padding:7px 9px}
+ .nx-notice-actions{padding-inline:12px}
+ .nx-notice-done{min-height:44px}
+}

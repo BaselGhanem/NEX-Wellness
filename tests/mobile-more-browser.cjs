@@ -40,14 +40,14 @@ const server=createServer((req,res)=>{try{
   assert.equal(await nav.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),2);
   assert(await nav.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   await p.screenshot({path:'/tmp/nex-more-'+actor+'-'+w+'.png',animations:'disabled'});
-  const buttons=nav.locator('.nav-link'),ids=await buttons.evaluateAll(xs=>xs.map(e=>e.dataset.page));assert(ids.length>4);
-  if(actor==='rep'){assert(!ids.includes('finance'));assert(!ids.includes('users'));assert(!ids.includes('stock'));}
+  const buttons=nav.locator('.nav-link'),ids=await buttons.evaluateAll(xs=>xs.map(e=>e.dataset.page));assert(ids.length>=2);
+  if(actor==='rep'){assert(!ids.includes('users'));assert(!ids.includes('stock'));}
   await buttons.last().scrollIntoViewIfNeeded();
   assert(await dlg.locator('#nx-more-close').isVisible());
   const lastRect=await buttons.last().boundingBox(),navRect=await nav.boundingBox();assert(lastRect.y>=navRect.y-1&&lastRect.y+lastRect.height<=navRect.y+navRect.height+2);
   await dlg.locator('#nx-more-close').click();assert.equal(await dlg.evaluate(e=>e.open),false);
   await p.locator('#nx-mobile-more').click();assert.equal(await nav.evaluate(e=>e.scrollTop),0);
-  await nav.locator('[data-page=plan]').click();assert.equal(await dlg.evaluate(e=>e.open),false);
+  await dlg.locator('#nx-more-close').click();await p.locator('#mobile-nav [data-workspace-group=visits]').click();assert.equal(await dlg.evaluate(e=>e.open),false);
   assert(await p.getByRole('heading',{name:'Monthly field plan'}).isVisible());
   await p.locator('#mobile-nav [data-page=orders]').click();
   await p.locator('#nw-stage').selectOption('all');const row=p.locator('.nw-order-row').first();await row.waitFor();

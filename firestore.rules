@@ -15,13 +15,13 @@ service cloud.firestore {
   function supView(k,fallback){return supervisor() && screenView(k,fallback);}
   function screenEdit(k){return supMode(k,'edit')=='edit';}
   function supEdit(k){return supervisor() && screenEdit(k);}
-  function analyticsRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view')));}
-  function rosterRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('people','edit') || screenView('finance','edit')));}
-  function productRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('catalog','view') || screenView('orders','edit') || screenView('settings','edit') || screenView('stock','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('finance','edit')));}
-  function entityRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('finance','edit')));}
-  function salesRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('forecast','view') || screenView('targets','edit') || screenView('plan','view')));}
-  function orderRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('opportunities','view') || screenView('follow','view') || screenView('customer','view') || screenView('orders','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('finance','edit')));}
-  function visitRead(){return gm() || (supervisor() && (screenView('visits','edit') || screenView('plan','view') || screenView('targets','edit') || screenView('gifts','edit') || screenView('follow','view')));}
+  function analyticsRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('customer','view')));}
+  function rosterRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('people','edit') || screenView('finance','edit')));}
+  function productRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('customer','view') || screenView('catalog','view') || screenView('orders','edit') || screenView('settings','edit') || screenView('stock','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('finance','edit')));}
+  function entityRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('customer','view') || screenView('orders','edit') || screenView('accounts','edit') || screenView('visits','edit') || screenView('plan','view') || screenView('gifts','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('finance','edit')));}
+  function salesRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('customer','view') || screenView('forecast','view') || screenView('targets','edit') || screenView('plan','view')));}
+  function orderRead(){return gm() || (supervisor() && (screenView('dashboard','view') || screenView('customer','view') || screenView('orders','edit') || screenView('online','edit') || screenView('forecast','view') || screenView('targets','edit') || screenView('finance','edit')));}
+  function visitRead(){return gm() || (supervisor() && (screenView('visits','edit') || screenView('plan','view') || screenView('targets','edit') || screenView('gifts','edit')));}
   function peopleAccess(){return gm() || rep() || supView('people','edit');}
   function stockView(){return gm() || supView('stock','edit');}
   function scopedStockUser(){let a=get(userpath()).data;return verified() && a.active==true && a.email==email() && a.uid==request.auth.uid && (a.role=='country' || (a.role=='supervisor' && a.get('permissions',{}).get('stock','edit')=='edit'));}
@@ -39,7 +39,7 @@ service cloud.firestore {
    p.get('settings','edit') in ['hidden', 'view', 'edit'] &&
    p.get('stock','edit') in ['hidden', 'view', 'edit'] &&
    p.get('visits','edit') in ['hidden', 'view', 'edit'] &&
-   p.get('plan','view') in ['hidden', 'view'] &&
+   p.get('plan','edit') in ['hidden', 'view', 'edit'] &&
    p.get('gifts','edit') in ['hidden', 'view', 'edit'] &&
    p.get('online','edit') in ['hidden', 'view', 'edit'] &&
    p.get('forecast','view') in ['hidden', 'view'] &&
@@ -103,6 +103,12 @@ service cloud.firestore {
     (!c.hasAny(['bestTime']) || textSize(after,'bestTime',5)) &&
     (!c.hasAny(['frequency','interval']) || validVisitFrequency(after)) &&
     (!c.hasAny(['specialty']) || (before.type=='doctor' && textSize(after,'specialty',120)));
+  }
+  function validClientTypeCorrection(before,after){
+   let changed=after.diff(before).affectedKeys();
+   return !changed.hasAny(['type']) || (before.get('active',true)==true && !before.keys().hasAny(['aliasOf']) &&
+    changed.hasOnly(['type']) && after.type in ['pharmacy','doctor','clinic','center','warehouse'] &&
+    (after.type!='warehouse' || before.get('visitAvailability',[]).size()==0));
   }
   function archiveEntity(before,after){
    let changed=after.diff(before).affectedKeys();
@@ -197,13 +203,16 @@ service cloud.firestore {
     ((verified() && exists(userpath()) && repDirectoryOwn(resource.data) && keep('repId') && safeRepEntityEdit(resource.data,request.resource.data)) ||
      ((gm() || supEdit('accounts')) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visitAvailability']))) &&
     validVisitAvailability(request.resource.data);
-   allow update: if ((verified() && exists(userpath()) && repDirectoryOwn(resource.data) && keep('repId') && safeRepEntityEdit(resource.data,request.resource.data)) || gm() || supEdit('accounts')) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aliasOf','aliasDetails','archivedAt','archivedByUid','restoredAt','restoredByUid']) && !resource.data.keys().hasAny(['aliasOf']) && (resource.data.get('archivedAt','')=='' || resource.data.get('active',true)==true && keep('active')) && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['visitAvailability']) || validVisitAvailability(request.resource.data)) ||
+   allow update: if ((verified() && exists(userpath()) && repDirectoryOwn(resource.data) && keep('repId') && safeRepEntityEdit(resource.data,request.resource.data)) || gm() || supEdit('accounts')) && validClientTypeCorrection(resource.data,request.resource.data) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aliasOf','aliasDetails','archivedAt','archivedByUid','restoredAt','restoredByUid']) && !resource.data.keys().hasAny(['aliasOf']) && (resource.data.get('archivedAt','')=='' || resource.data.get('active',true)==true && keep('active')) && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['visitAvailability']) || validVisitAvailability(request.resource.data)) ||
     (((verified() && exists(userpath()) && repDirectoryOwn(resource.data) && legalRepType(resource.data)) || gm() || supEdit('accounts')) && archiveEntity(resource.data,request.resource.data)) ||
     ((gm() || supEdit('accounts')) && restoreEntity(resource.data,request.resource.data)) ||
     (owner() && !resource.data.keys().hasAny(['aliasOf','archivedAt']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasDetails']) && request.resource.data.aliasDetails is list && request.resource.data.aliasDetails.size()<=30) ||
     (owner() && !resource.data.keys().hasAny(['aliasOf','archivedAt']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aliasOf','active']) && request.resource.data.active==false && request.resource.data.aliasOf is string && request.resource.data.aliasOf!=id && exists(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)) && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.repId==resource.data.repId && get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.type=='pharmacy' && resource.data.type=='pharmacy' && !get(/databases/$(db)/documents/entities/$(request.resource.data.aliasOf)).data.keys().hasAny(['aliasOf']));
   }
-  match /products/{id}{allow read: if productRead() || rep(); allow create, update: if gm() || supEdit('settings');}
+  function validPublicPrice(d){
+   return !d.keys().hasAny(['publicPrice']) || (d.publicPrice is number && d.publicPrice>=0.001 && d.publicPrice<1000000000 && int(d.publicPrice*1000+0.5)>0);
+  }
+  match /products/{id}{allow read: if productRead() || rep(); allow create, update: if (gm() || supEdit('settings')) && validPublicPrice(request.resource.data);}
   function finalizedSale(d){
    let path=/databases/$(db)/documents/orders/$(d.orderRef);
    return !d.get('historical',false) && !d.keys().hasAny(['sourceArchiveId','historicalSource','sourceArchiveIds']) && d.orderRef is string && exists(path) && existsAfter(path) && getAfter(path).data.status=='posted' &&
@@ -258,6 +267,31 @@ service cloud.firestore {
      request.resource.data.createdBy==request.auth.uid && !request.resource.data.keys().hasAny(['deletedAt','deletedBy']) &&
      forecastUnlocked(request.resource.data) && forecastValidBuyer(request.resource.data)));
    allow update: if ownRep(resource.data) && forecastDraftUpdate(resource.data,request.resource.data,id);
+  }
+  // Explicit visit planning is never an actual visit transaction.
+  function planFields(d,id){
+   return d.keys().hasOnly(['id','repId','customerId','customerName','area','type','date','time','notes','archived','createdAt','createdBy','updatedAt','updatedBy','version']) &&
+    d.id==id && d.repId is string && d.customerId is string && d.customerId.size()>0 && id==d.repId+'__'+d.date+'__'+d.customerId && id.size()<200 &&
+    d.date is string && d.date.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$') &&
+    d.time is string && (d.time=='' || d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')) &&
+    d.customerName is string && d.customerName.size()<=120 && d.area is string && d.area.size()<=100 &&
+    d.type in ['pharmacy','doctor','clinic','center','hospital','warehouse'] && d.notes is string && d.notes.size()<=300 &&
+    d.archived is bool && d.version is int && d.createdBy is string && d.createdAt is string && d.createdAt.size()<=40 &&
+    d.updatedBy==request.auth.uid && d.updatedAt is string && d.updatedAt.size()<=40;
+  }
+  function planBuyer(d){
+   let entity=get(/databases/$(db)/documents/entities/$(d.customerId)).data;
+   return entity.repId==d.repId && entity.get('active',true)==true && !('aliasOf' in entity) && entity.name==d.customerName && entity.area==d.area && entity.get('type','pharmacy')==d.type;
+  }
+  function editablePlan(d){return gm() || supEdit('plan') || ownRep(d);}
+  match /fieldPlans/{id}{
+   allow read: if gm() || supView('plan','edit') || ownRep(resource.data);
+   // A missing deterministic key must be readable in a transaction, but only your own slot prefix.
+   allow get: if ownedSlot() && id.matches('^'+myRep()+'__.*') && !exists(/databases/$(db)/documents/fieldPlans/$(id));
+   allow create: if editablePlan(request.resource.data) && planFields(request.resource.data,id) && request.resource.data.version==1 && request.resource.data.archived==false && request.resource.data.createdBy==request.auth.uid && planBuyer(request.resource.data);
+   allow update: if editablePlan(resource.data) && planFields(request.resource.data,id) && request.resource.data.version==resource.data.version+1 &&
+    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customerName','area','type','time','notes','archived','updatedAt','updatedBy','version']) &&
+    ((request.resource.data.archived==false && planBuyer(request.resource.data)) || (resource.data.archived==false && request.resource.data.archived==true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archived','updatedAt','updatedBy','version'])));
   }
   function archiveVisit(before,after){
    return before.get('archived',false)==false && before.get('deliveredSample',null)==null &&
@@ -376,6 +410,54 @@ service cloud.firestore {
     priceLine(l[0]) && (n<2 || priceLine(l[1])) && (n<3 || priceLine(l[2])) &&
     (n<4 || priceLine(l[3])) && (n<5 || priceLine(l[4]));
   }
+  // A public price is independent from the trade price. The five approved
+  // SKU defaults apply only when no override exists in the product master.
+  function defaultPublicPrice(sku){
+   return {'NX-CEZM':6.99,'NX-SHF':20.99,'NX-HMC':25.99,'NX-VCBS':33.99,'NX-CFS':37.99}.get(sku,0);
+  }
+  function savedOnlineFils(old,sku,p){
+   let n=old.size();
+   return n>=1 && old[0].productId==sku ? old[0].priceFils :
+    n>=2 && old[1].productId==sku ? old[1].priceFils :
+    n>=3 && old[2].productId==sku ? old[2].priceFils :
+    n>=4 && old[3].productId==sku ? old[3].priceFils :
+    n>=5 && old[4].productId==sku ? old[4].priceFils : int(p.get('publicPrice',defaultPublicPrice(sku))*1000+0.5);
+  }
+  function publicLine(l,old,i){
+   let sku=l.productId;
+   let p=get(/databases/$(db)/documents/products/$(sku)).data;
+   return l.keys().hasOnly(['productId','qty','bonus','priceFils']) &&
+    l.qty is int && l.qty>=1 && l.qty<=999 && l.bonus is int && l.bonus>=0 && l.bonus<=999 &&
+    p.get('active',true)==true && l.priceFils is int && l.priceFils>0 &&
+    (old.size()>i && old[i].productId==sku ? l.priceFils==old[i].priceFils : l.priceFils==savedOnlineFils(old,sku,p));
+  }
+  function uniquePublicSkus(l,n){
+   return (n<2 || l[0].productId<l[1].productId) && (n<3 || l[1].productId<l[2].productId) &&
+    (n<4 || l[2].productId<l[3].productId) && (n<5 || l[3].productId<l[4].productId);
+  }
+  function uniqueEditedSkus(l,n){
+   let first=l[0].productId;
+   return [first,n>1?l[1].productId:first,n>2?l[2].productId:first,n>3?l[3].productId:first,n>4?l[4].productId:first].toSet().size()==n;
+  }
+  function newPublicLine(l){
+   let p=get(/databases/$(db)/documents/products/$(l.productId)).data;
+   return l.keys().hasOnly(['productId','qty','bonus','priceFils']) &&
+    l.priceFils==int(p.get('publicPrice',defaultPublicPrice(l.productId))*1000+0.5) &&
+    l.qty is int && l.qty>=1 && l.qty<=999 && l.bonus is int && l.bonus>=0 && l.bonus<=999 &&
+    p.get('active',true)==true && l.priceFils is int && l.priceFils>0;
+  }
+  function newPublicLines(l){
+   let n=l.size();
+   return n>=1 && n<=5 && uniquePublicSkus(l,n) &&
+    newPublicLine(l[0]) && (n<2 || newPublicLine(l[1])) && (n<3 || newPublicLine(l[2])) &&
+    (n<4 || newPublicLine(l[3])) && (n<5 || newPublicLine(l[4]));
+  }
+  function validPublicLines(l,old){
+   let n=l.size();
+   return n>=1 && n<=5 && uniqueEditedSkus(l,n) &&
+    publicLine(l[0],old,0) && (n<2 || publicLine(l[1],old,1)) && (n<3 || publicLine(l[2],old,2)) &&
+    (n<4 || publicLine(l[3],old,3)) && (n<5 || publicLine(l[4],old,4));
+  }
   function ownTradeBuyer(d){
    let e=get(/databases/$(db)/documents/entities/$(d.customerId)).data;
    return e.type in ['pharmacy','doctor','clinic','center'] && e.repId==d.repId && e.get('active',true)==true && e.get('aliasOf',null)==null;
@@ -383,6 +465,13 @@ service cloud.firestore {
   function validTerms(d){
    return d.payment in ['cash','cheque'] &&
     (d.payment=='cash' ? d.chequeDate=='' : (d.chequeDate is string && d.chequeDate.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')));
+  }
+  // New trade orders explicitly choose payment terms; older records remain valid.
+  function tradeSettlement(d){
+   return !d.keys().hasAny(['settlementType','dueDate']) ||
+    (d.keys().hasAll(['settlementType','dueDate']) && d.settlementType in ['direct','credit'] &&
+     (d.settlementType=='direct'?d.dueDate=='':d.dueDate is string &&
+      d.dueDate.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && parsedDate(d.dueDate)>=timestamp.date(2000,1,1)));
   }
   function eventOK(e,oldStatus,newStatus,actions,role){
    let at=e.at;
@@ -407,10 +496,10 @@ service cloud.firestore {
   function backdateAllowed(d,previous,previousReason){return !d.keys().hasAny(['orderDate']) ? previous=='' :
    (d.backdateReason.matches('.*[^\\s].*') || parsedDate(d.orderDate)==localDay() || (d.orderDate==previous && previousReason==''));}
   function repDraftFields(d){
-   return d.keys().hasOnly(['id','repId','createdBy','customerId','lines','payment','chequeDate','note','status','version','updatedAt','history','orderDate','backdateReason']) &&
+   return d.keys().hasOnly(['id','repId','createdBy','customerId','lines','payment','chequeDate','note','status','version','updatedAt','history','orderDate','backdateReason','settlementType','dueDate']) &&
     d.note is string && d.note.size()<=240;
   }
-  function repDraft(id,d){return d.id==id && repDraftFields(d) && ownTradeBuyer(d) && validLines(d.lines) && validTerms(d);}
+  function repDraft(id,d){return d.id==id && repDraftFields(d) && ownTradeBuyer(d) && validLines(d.lines) && validTerms(d) && tradeSettlement(d);}
   function onlineDraftFields(d){
    return d.keys().hasOnly(['id','repId','createdBy','customerId','lines','payment','chequeDate','note','status','version','updatedAt','history','source','recipient','reference']) &&
     d.note is string && d.note.size()<=240 && d.recipient is string && d.recipient.size()>0 && d.recipient.size()<=120 &&
@@ -421,7 +510,7 @@ service cloud.firestore {
     (d.status=='commercial' && updatedHistory(['Approved'],'supervisor')) ||
     (d.status=='rejected' && updatedHistory(['Rejected'],'supervisor'));
   }
-  function sameCommercial(){return keep('lines') && keep('customerId') && keep('payment') && keep('chequeDate') && keep('repId') && keep('createdBy') && request.resource.data.get('orderDate','')==resource.data.get('orderDate','') && request.resource.data.get('backdateReason','')==resource.data.get('backdateReason','');}
+  function sameCommercial(){return keep('lines') && keep('customerId') && keep('payment') && keep('chequeDate') && request.resource.data.get('settlementType','')==resource.data.get('settlementType','') && request.resource.data.get('dueDate','')==resource.data.get('dueDate','') && keep('repId') && keep('createdBy') && request.resource.data.get('orderDate','')==resource.data.get('orderDate','') && request.resource.data.get('backdateReason','')==resource.data.get('backdateReason','');}
   function orderAccount(){
    return email()=='baselghanem21@gmail.com'?{'role':'country','active':true,'email':email(),'uid':request.auth.uid,'repId':''}:get(userpath()).data;
   }
@@ -455,14 +544,20 @@ service cloud.firestore {
   function newOrderDay(d){
    return !d.keys().hasAny(['orderDate','backdateReason']) || (d.keys().hasAll(['orderDate','backdateReason']) && validNewOrderDay(d));
   }
+  function onlineOrderCreate(id,d){
+   let a=get(userpath()).data;
+   return a.active==true && a.email==email() && a.uid==request.auth.uid && a.role=='supervisor' &&
+    a.get('permissions',{}).get('online','edit')=='edit' &&
+    d.version==1 && d.createdBy==request.auth.uid && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' &&
+    d.source in ['instagram','website'] && d.id==id && d.updatedAt is string && d.updatedAt.size()<=40 &&
+    d.history==[{'role':'supervisor','action':'Created','from':null,'to':'commercial','at':d.updatedAt}] &&
+    onlineDraftFields(d) && validTerms(d) && newPublicLines(d.lines);
+  }
   function orderCreate(id,d){
    let a=orderAccount();
-   return isOrderUser(a) && d.version==1 && d.createdBy==request.auth.uid &&
-    (d.status=='draft' ?
+   return isOrderUser(a) && d.version==1 && d.createdBy==request.auth.uid && d.status=='draft' &&
       (a.role in ['country','supervisor'] ? tradeManager(a) && d.get('orderDate','')!='' && d.repId!='ONLINE' : orderRep(a,d)) &&
-      newDateHistory(d,a.role) && newOrderDay(d) && repDraft(id,d) :
-      a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && d.status=='commercial' && d.repId=='ONLINE' && d.customerId=='ONLINE' &&
-      d.source in ['instagram','website'] && d.id==id && initialHistory(d,a.role) && onlineDraftFields(d) && validLines(d.lines) && validTerms(d));
+      newDateHistory(d,a.role) && newOrderDay(d) && repDraft(id,d);
   }
   function orderDraftEdit(id,d){
    let a=orderAccount();
@@ -470,10 +565,18 @@ service cloud.firestore {
    let changed=d.diff(old).affectedKeys();
    return isOrderUser(a) && d.version==old.version+1 && d.id==id &&
     (a.role in ['country','supervisor']?ownManagerDraft(a,old):orderRep(a,old)) &&
-    changed.hasOnly(['lines','payment','chequeDate','note','customerId','version','updatedAt','history','orderDate','backdateReason']) &&
+    changed.hasOnly(['lines','payment','chequeDate','note','customerId','version','updatedAt','history','orderDate','backdateReason','settlementType','dueDate']) &&
     updatedHistory(['Updated'],a.role) && d.note is string && d.note.size()<=240 &&
     (!changed.hasAny(['orderDate','backdateReason']) || (orderDateFields(d) && backdateAllowed(d,old.get('orderDate',''),old.get('backdateReason','')))) &&
-    (!changed.hasAny(['payment','chequeDate']) || validTerms(d)) && ownTradeBuyer(d) && validLines(d.lines);
+    (!changed.hasAny(['payment','chequeDate']) || validTerms(d)) && tradeSettlement(d) && ownTradeBuyer(d) && validLines(d.lines);
+  }
+  function onlineOrderEdit(id,d){
+   let a=get(userpath()).data;
+   let old=resource.data;
+   return a.active==true && a.email==email() && a.uid==request.auth.uid && a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' &&
+    d.version==old.version+1 && d.id==id && old.repId=='ONLINE' && d.repId=='ONLINE' &&
+    d.diff(old).affectedKeys().hasOnly(['lines','payment','chequeDate','note','recipient','version','updatedAt','history']) &&
+    d.updatedAt is string && d.updatedAt.size()<=40 && d.history==old.history.concat([{'role':'supervisor','action':'Updated','from':'commercial','to':'commercial','at':d.updatedAt}]) && d.note is string && d.note.size()<=240 && d.recipient is string && d.recipient.size()>0 && d.recipient.size()<=120 && validTerms(d) && validPublicLines(d.lines,old.lines);
   }
   function orderEdit(id,d){
    let a=orderAccount();
@@ -482,7 +585,6 @@ service cloud.firestore {
    return isOrderUser(a) && d.version==old.version+1 && d.id==old.id && d.repId==old.repId && d.createdBy==old.createdBy && (
     (old.status=='draft' && (orderRep(a,old) || ownManagerDraft(a,old)) && d.status=='supervisor' && sameCommercial() && ownTradeBuyer(d) && change.hasOnly(['status','version','updatedAt','history']) && updatedHistory(['Submitted'],a.role)) ||
     (a.role=='supervisor' && a.get('permissions',{}).get('orders','edit')=='edit' && old.status=='supervisor' && d.status in ['draft','commercial','rejected'] && sameCommercial() && change.hasOnly(['status','version','updatedAt','history']) && supervisorTransition(d)) ||
-    (a.role=='supervisor' && a.get('permissions',{}).get('online','edit')=='edit' && old.status=='commercial' && old.repId=='ONLINE' && d.status=='commercial' && d.source==old.source && d.reference==old.reference && d.customerId==old.customerId && onlineDraftFields(d) && change.hasOnly(['lines','payment','chequeDate','note','recipient','version','updatedAt','history']) && validLines(d.lines) && validTerms(d) && updatedHistory(['Updated'],a.role)) ||
     (a.role=='country' && ((old.status=='commercial' && d.status in ['approved','supervisor','rejected']) || (old.status=='approved' && d.status in ['delivered','rejected']) || (old.status=='delivered' && d.status=='posted') || (old.status=='posted' && d.status=='posted')) && sameCommercial() && validInvoiceDate(old,d) && d.get('source',null)==old.get('source',null) && d.get('reference',null)==old.get('reference',null) && updatedHistory(['Approved','Returned to previous stage','Rejected','Delivered','Invoice recorded','Return recorded'],a.role))
    );
   }
@@ -528,8 +630,8 @@ service cloud.firestore {
   }
   match /orders/{id}{
    allow read: if orderRead() || ownRep(resource.data);
-   allow create: if verified() && (!id.matches('^[A-Z]{2}-[0-9]+$') || sequenceOrder(id,request.resource.data)) && orderCreate(id,request.resource.data);
-   allow update: if verified() && (resource.data.status=='draft' && request.resource.data.status=='draft'?orderDraftEdit(id,request.resource.data):orderEdit(id,request.resource.data));
+   allow create: if verified() && (!id.matches('^[A-Z]{2}-[0-9]+$') || sequenceOrder(id,request.resource.data)) && (request.resource.data.get('source',null) in ['instagram','website'] ? onlineOrderCreate(id,request.resource.data) : orderCreate(id,request.resource.data));
+   allow update: if verified() && (resource.data.status=='draft' && request.resource.data.status=='draft'?orderDraftEdit(id,request.resource.data):resource.data.status=='commercial' && request.resource.data.status=='commercial' && resource.data.get('source',null) in ['instagram','website'] ? onlineOrderEdit(id,request.resource.data):orderEdit(id,request.resource.data));
   }
   function inventoryShape(d,id){
    return d.keys().hasOnly(['productId','onHand','reserved','available']) && d.productId==id && d.onHand is int && d.reserved is int && d.available is int &&
@@ -631,7 +733,7 @@ service cloud.firestore {
   function unchangedCollectionLists(old,n){return n.cheques==old.get('cheques',[]) && n.get('receiptKeys',[])==old.get('receiptKeys',[]);}
   function cashCollectionOK(e,old,n){
    let keys=old.get('receiptKeys',[]);
-   return e.method in ['cash','bank','courier'] && (e.method!='courier'||old.get('settlementType','')=='cod') &&
+   return e.method in ['cash','bank','courier'] && (e.method!='courier'||old.get('settlementType','') in ['cod','direct']) &&
     e.beforeCheque==null && e.afterCheque==null && !keys.hasAny([e.receiptKey]) &&
     n.get('receiptKeys',[])==keys.concat([e.receiptKey]) && n.cheques==old.get('cheques',[]) &&
     n.paidFils==old.paidFils+e.amountFils && n.refundFils==old.refundFils && n.chequePendingFils==old.chequePendingFils;
@@ -682,12 +784,12 @@ service cloud.firestore {
   }
   match /financeLedger/{id}{
    allow read: if financeView();
-   allow create: if gm() || (request.resource.data.kind=='expense'?supervisorExpense(request.resource.data):supervisorFinanceEvent(id,request.resource.data));
+   allow create: if id.matches('^cc_[0-9a-f-]{36}$')?creditCollectionEvent(id,request.resource.data):gm() || (request.resource.data.kind=='expense'?supervisorExpense(request.resource.data):supervisorFinanceEvent(id,request.resource.data));
   }
   match /financeAccounts/{id}{
    allow read: if financeView();
    allow create: if gm();
-   allow update: if gm() || financeAccountLink(id);
+   allow update: if gm() || financeAccountLink(id) || representativeCreditLink(id);
   }
   // Representative-visible copies contain only verified commercial payment
   // facts. Actual account balances and receipt evidence remain private.
@@ -696,16 +798,18 @@ service cloud.firestore {
   }
   function pharmacyProjectionLink(o,a,d){
    return o.status=='posted' && !('source' in o) && o.customerId==d.customerId && o.repId==d.repId &&
-    get(/databases/$(db)/documents/entities/$(o.customerId)).data.type=='pharmacy' &&
+    (a.get('settlementType','')=='credit' || get(/databases/$(db)/documents/entities/$(o.customerId)).data.type=='pharmacy') &&
     a.orderId==d.orderId;
   }
   function validPharmacySummary(id,d){
    let o=getAfter(pharmacyInvoiceOrder(id)).data;
    let a=getAfter(financeAccountPath(id)).data;
-   return d.keys().hasOnly(['id','orderId','repId','customerId','invoiceRef','payment','invoicedFils','collectedFils','pendingChequeFils']) &&
+   return d.keys().hasOnly(['id','orderId','repId','customerId','invoiceRef','payment','invoicedFils','collectedFils','pendingChequeFils','settlementType','dueDate']) &&
     d.keys().hasAll(['id','orderId','repId','customerId','invoiceRef','payment','invoicedFils','collectedFils','pendingChequeFils']) &&
     d.id==id && d.orderId==id && pharmacyProjectionLink(o,a,d) &&
     d.invoiceRef==a.invoiceRef &&
+    (!d.keys().hasAny(['settlementType','dueDate']) ||
+     (d.keys().hasAll(['settlementType','dueDate']) && d.settlementType==a.get('settlementType','unclassified') && d.dueDate==a.get('dueDate','') && optionalFinanceDay(d.dueDate))) &&
     d.payment==(o.get('payment','') in ['cash','cheque']?o.payment:'unknown') &&
     d.invoicedFils==a.receivableFils-a.returnedFils &&
     d.collectedFils==a.paidFils-a.refundFils && d.pendingChequeFils==a.chequePendingFils &&
@@ -724,13 +828,72 @@ service cloud.firestore {
     d.date is string && d.date.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') &&
     (e.get('effectiveDate','')!=''?d.date==e.effectiveDate:e.at.matches('^'+d.date+'.*$'));
   }
+  function creditSummaryPath(id){return /databases/$(db)/documents/pharmacyCollections/$(id);}
+  function creditReceiptPath(id){return /databases/$(db)/documents/pharmacyReceipts/$(id);}
+  function creditActor(o){
+   let entity=get(/databases/$(db)/documents/entities/$(o.customerId)).data;
+   let a=get(userpath()).data;
+   return verified() && o.status=='posted' && !('source' in o) &&
+    (email()=='baselghanem21@gmail.com' || (a.active==true && a.email==email() && a.uid==request.auth.uid && !a.get('deleted',false) &&
+    (a.role=='country' || a.role=='supervisor' && a.get('permissions',{}).get('finance','edit')=='edit' ||
+    a.role in ['mr','rep2','rep3','rep4'] && a.repId==o.repId && get(slotPath(a.repId)).data.email==email() && entity.repId==o.repId && entity.type in ['pharmacy','clinic','doctor','center'] && entity.get('active',true)==true && entity.get('aliasOf',null)==null)));
+  }
+  function newCreditLedgerLink(id,event){
+   return event is string && event.matches('^cc_[0-9a-f-]{36}$') &&
+    !exists(financeEventPath(event)) && existsAfter(financeEventPath(event)) &&
+    getAfter(financeEventPath(event)).data.orderId==id && getAfter(financeEventPath(event)).data.actorUid==request.auth.uid &&
+    getAfter(financeAccountPath(id)).data.lastFinanceEventId==event;
+  }
+  function representativeCreditLink(id){
+   return rep() && newCreditLedgerLink(id,request.resource.data.lastFinanceEventId);
+  }
+  function creditChequeDelta(e,old,next){
+   let c=e.afterCheque;let keys=old.get('receiptKeys',[]);
+   // Legacy cheque references predate safe duplicate tracking. Never let a
+   // blind representative write guess those references; management can use
+   // its historical cheque register. New receipts track every cheque key.
+   return old.get('creditChequeCount',0)==old.cheques.size() &&
+    next.creditChequeCount==old.get('creditChequeCount',0)+1 &&
+    e.method=='cheque' && e.beforeCheque==null && c is map &&
+    c.keys().hasOnly(['reference','key','dueDate','amountFils','status','receivedAt']) &&
+    c.reference==e.reference && c.key==e.receiptKey && c.dueDate==e.chequeDate && c.dueDate!='' && optionalFinanceDay(c.dueDate) &&
+    c.amountFils==e.amountFils && c.status=='pending' && c.receivedAt==e.at &&
+    !keys.hasAny([c.key]) && next.receiptKeys==keys.concat([c.key]) &&
+    next.cheques==old.cheques.concat([c]) && next.paidFils==old.paidFils &&
+    next.refundFils==old.refundFils && next.chequePendingFils==old.chequePendingFils+e.amountFils;
+  }
+  function creditCollectionEvent(event,e){
+   let id=e.orderId;
+   let o=get(pharmacyInvoiceOrder(id)).data;
+   let old=get(financeAccountPath(id)).data;
+   let next=getAfter(financeAccountPath(id)).data;
+   let summary=get(creditSummaryPath(id)).data;
+   let projected=getAfter(creditSummaryPath(id)).data;
+   // The summary and receipt writes independently validate their exact
+   // shape. This validator binds their arithmetic to the single ledger event.
+   return creditActor(o) && old.settlementType=='credit' && summary.settlementType=='credit' &&
+    next.lastFinanceEventId==event && old.get('lastFinanceEventId','')!=event &&
+    e.keys().hasOnly(['kind','at','effectiveDate','actorUid','orderId','amountFils','method','note','reference','receiptKey','chequeDate','beforeCheque','afterCheque']) &&
+    e.kind=='collect' && e.method in ['cash','bank','cheque'] && e.actorUid==request.auth.uid &&
+    e.at is string && e.at.size()<=40 && e.note=='' && e.reference is string && e.reference.size()>0 && e.reference.size()<=120 &&
+    e.receiptKey is string && e.receiptKey.size()>0 && e.receiptKey.size()<=120 &&
+    e.effectiveDate.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$') && parsedDate(e.effectiveDate)<=localDay() &&
+    e.amountFils is int && e.amountFils>0 && e.amountFils<=balanceOf(old)-old.chequePendingFils &&
+    next.diff(old).affectedKeys().hasOnly(['cheques','receiptKeys','paidFils','chequePendingFils','updatedAt','lastFinanceEventId','creditChequeCount']) &&
+    next.updatedAt==e.at && next.paidFils is int && next.chequePendingFils is int &&
+    (e.method=='cheque'?creditChequeDelta(e,old,next):next.get('creditChequeCount',0)==old.get('creditChequeCount',0)&&cashCollectionOK(e,old,next)) &&
+    projected.settlementType=='credit' && projected.dueDate==summary.dueDate &&
+    projected.collectedFils==next.paidFils-next.refundFils && projected.pendingChequeFils==next.chequePendingFils &&
+    (e.method=='cheque' || (!exists(creditReceiptPath(event)) && existsAfter(creditReceiptPath(event))));
+  }
   match /pharmacyCollections/{id}{
    allow read: if financeView() || ownRep(resource.data);
-   allow create,update: if financeEdit() && validPharmacySummary(id,request.resource.data);
+   allow create: if financeEdit() && validPharmacySummary(id,request.resource.data);
+   allow update: if (financeEdit() || (ownRep(resource.data) && newCreditLedgerLink(id,getAfter(financeAccountPath(id)).data.lastFinanceEventId))) && validPharmacySummary(id,request.resource.data);
   }
   match /pharmacyReceipts/{id}{
    allow read: if financeView() || ownRep(resource.data);
-   allow create: if financeEdit() && validPharmacyReceipt(id,request.resource.data);
+   allow create: if (financeEdit() || (ownRep(request.resource.data) && newCreditLedgerLink(request.resource.data.orderId,id))) && validPharmacyReceipt(id,request.resource.data);
   }
   // Private supporting documents on the free Firestore tier. Metadata queries
   // never retrieve file bytes. Each pair is created atomically and immutable.

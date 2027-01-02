@@ -1,5 +1,5 @@
-import {consolidateTeam} from './team.mjs?v=2027010206';
-import { catalog } from './brand.mjs?v=2027010206';
+import {consolidateTeam} from './team.mjs?v=2027010207';
+import { catalog } from './brand.mjs?v=2027010207';
 
 /** Independent sample data. Only the public item identities are real. */
 // Synthetic names: combinations generated locally, not a directory of businesses.
@@ -222,4 +222,4 @@ export function generateDataset(names){
   return consolidateTeam({products,customers,reps,rows,targets,asOf:AS_OF},names);
 }
 
-export {loadLiveDataset} from "./nex-live-data.mjs?v=2027010206";
+export {loadLiveDataset} from "./nex-live-data.mjs?v=2027010207";

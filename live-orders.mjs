@@ -1,6 +1,6 @@
 // Production order and warehouse transitions. No demo data or browser persistence.
-import {canWriteScreen} from './nex-access.mjs?v=2027010206';
-import {validateDraft,orderTotal,isTradeBuyer,orderAccountRows} from './order-model.mjs?v=2027010206';
+import {canWriteScreen} from './nex-access.mjs?v=2027010207';
+import {validateDraft,orderTotal,isTradeBuyer,orderAccountRows} from './order-model.mjs?v=2027010207';
 export const productionStages=[['draft','Draft','Sales Representative'],['supervisor','Commercial Supervisor review','Commercial Supervisor'],['commercial','GM review','GM'],['approved','Approved · reserved','GM'],['delivered','Delivered · awaiting invoice','GM'],['posted','Invoiced','Sales dashboard']];
 const bad=m=>{throw Error(m)};
 const int=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
@@ -40,21 +40,22 @@ export function liveTransition(old,cmd,who,data,at,id){
  const effective=(value,label)=>{if(!day(value)||value<'2000-01-01'||value>today)bad('Enter a valid '+label+', no later than today.');return value;};
 
  if(create||edit){
-  if(online&&!supervisor||!online&&!isRep&&!manager)bad('This role cannot create the order.');
+  if(online&&!(supervisor&&canWriteScreen(who,'online'))||!online&&!isRep&&!manager)bad('This role cannot create the order.');
   if(edit&&(!old||old.version!==cmd.version||old.status!==(online?'commercial':'draft')||(!online&&!canDraft(old))))bad('The order changed or is not editable.');
   if(online&&!['instagram','website'].includes(cmd.source))bad('Select the source.');
   const recipient=clean(cmd.recipient),reference=clean(cmd.reference,80);
   if(online&&(!recipient||!reference))bad('Enter a buyer and unique source reference.');
   if(!Array.isArray(cmd.lines)||cmd.lines.length>5)bad('Live orders support a maximum of five distinct products.');
   const d=online?{...data,customers:[{id:'ONLINE',repId:'ONLINE'}]}:data;
-  const fields=validateDraft({...cmd,customerId:online?'ONLINE':cmd.customerId},d,{online});
+  const savedPrices=new Map(online?(old?.lines||[]).map(l=>[l.productId,l.priceFils]):[]);
+  const fields=validateDraft({...cmd,customerId:online?'ONLINE':cmd.customerId},d,{online,savedPrices});
   if(!online&&(isRep&&fields.repId!==rep||manager&&(!fields.repId||cmd.repId&&fields.repId!==cmd.repId)||edit&&fields.repId!==old.repId))bad('This customer is not assigned to the selected representative.');
   const orderDate=online?undefined:effective(cmd.orderDate??old?.orderDate??today,'order date');
   const backdateReason=online?undefined:clean(cmd.backdateReason??old?.backdateReason,240);
   if(!online&&orderDate<today&&(orderDate!==old?.orderDate||old?.backdateReason)&&!backdateReason)bad('Enter a reason for the earlier order date.');
   if(fields.lines.some(l=>!int(l.priceFils,1)))bad('Set actual commercial prices before taking orders.');
-  if(cmd.priceFils&&fields.lines.some(l=>cmd.priceFils[l.productId]!==l.priceFils))bad('Trade prices changed. Reopen the current quote before saving.');
-  // Draft amendments quote current prices; once approved they become immutable.
+  if(cmd.priceFils&&fields.lines.some(l=>cmd.priceFils[l.productId]!==l.priceFils))bad((online?'Public':'Trade')+' prices changed. Reopen the current quote before saving.');
+  // Trade drafts quote current prices. Online records preserve accepted public price snapshots.
   const status=online?'commercial':'draft';
   return {...fields,id,status,repId:online?'ONLINE':fields.repId,...(!online?{orderDate,backdateReason}:{}),createdBy:old?.createdBy||who.uid,version:(old?.version||0)+1,updatedAt:at,...(online?{source:cmd.source,recipient,reference}:{}),history:[...(old?.history||[]),{action:edit?'Updated':'Created',role,from:old?.status??null,to:status,at}]};
  }
@@ -112,7 +113,7 @@ export function issueSample(stock,qty,at,kind='sample'){
  x.updatedAt=at;return {stock:x,allocations,costFils:allocations.reduce((n,a)=>n+a.qty*a.costFils,0)};
 }
 export function invoiceAccount(order,allocations,at){
- return {orderId:order.id,invoiceRef:order.invoiceRef,receivableFils:orderTotal(order),paidFils:0,returnedFils:0,refundFils:0,chequePendingFils:0,cheques:[],cogsFils:allocations.reduce((a,l)=>a+l.qty*l.costFils,0),returnedCostFils:0,updatedAt:at};
+ return {orderId:order.id,invoiceRef:order.invoiceRef,receivableFils:orderTotal(order),paidFils:0,returnedFils:0,refundFils:0,chequePendingFils:0,cheques:[],cogsFils:allocations.reduce((a,l)=>a+l.qty*l.costFils,0),returnedCostFils:0,updatedAt:at,...(['direct','credit'].includes(order.settlementType)?{settlementType:order.settlementType,dueDate:order.settlementType==='credit'?order.dueDate:''}: {})};
 }
 export function accountMovement(account,cmd,at){
  const x=structuredClone(account),amount=Number(cmd.amountFils);
@@ -130,7 +131,7 @@ export function accountMovement(account,cmd,at){
   }
   else if(['cash','bank','courier'].includes(cmd.method)){
    const key=clean(cmd.reference,120).normalize('NFKC').toLowerCase();
-   if(cmd.method==='courier'&&(x.settlementType!=='cod'||!key))bad('Courier remittance requires COD classification and a settlement reference.');
+   if(cmd.method==='courier'&&(!['cod','direct'].includes(x.settlementType)||!key))bad('Courier remittance requires Direct Payment classification and a settlement reference.');
    if(key){x.receiptKeys=x.receiptKeys||[];if(x.receiptKeys.includes(key)||x.cheques.some(r=>r.key===key))bad('This receipt reference was already recorded for this invoice.');x.receiptKeys.push(key);}
    x.paidFils+=amount;
   }else bad('Select payment method.');

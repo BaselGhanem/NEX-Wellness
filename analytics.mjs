@@ -14,6 +14,7 @@ const netGrowth = (net,previous) => previous > 0 ? (net-previous)/previous : nul
 const ratio = (num,den) => den>0 ? num/den : null;
 const monthOf = date => +date.slice(5,7);
 const dayOf = date => +date.slice(8,10);
+const onlineRepId=row=>row.repId==='ONLINE'&&['website','instagram'].includes(row.source)?'ONLINE-'+row.source.toUpperCase():row.repId;
 const classify = key => key === 'serums' ? 'Serums' : key === 'routine' ? 'Daily Ritual' : key;
 const ordinal = (a,b) => a.localeCompare(b,'en',{numeric:true,sensitivity:'base'});
 const monthLabel = (start,end) => `${MONTH_NAMES[monthOf(start)-1]} ${dayOf(start)} – ${MONTH_NAMES[monthOf(end)-1]} ${dayOf(end)}, ${end.slice(0,4)}`;
@@ -38,7 +39,7 @@ function periodFor(asOf,years,filters) {
 }
 function scopeFor(role) {
   if(role.repId) return {rep:r=>r.id===role.repId,product:()=>true};
-  if(role.id==='supervisor') return {rep:r=>r.supervisor===role.supervisor,product:()=>true};
+  if(role.id==='supervisor') return {rep:r=>r.supervisor===role.supervisor||role.canOnline===true&&r.team==='Online',product:()=>true};
   if(role.id==='serums'||role.id==='routine') return {rep:()=>true,product:p=>p.unit===role.id};
   return {rep:()=>true,product:()=>true};
 }
@@ -66,7 +67,7 @@ function serializeGroup(x,older) {
 }
 function shortRow(r,customer,product) {
   return {date:r.date,customer:customer.name,customerId:customer.id,product:product.name,productId:product.id,
-    area:customer.area,orderRef:r.orderRef||'',sourceLabel:r.historical===true?'Historical invoice · '+(r.source==='historical-online'?'online':'trade'):'',value:Number(r.value)||0,units:Number(r.units)||0,bonus:Number(r.bonus)||0};
+    area:customer.area,orderRef:r.orderRef||'',sourceLabel:r.historical===true?'Historical invoice · '+(r.source==='historical-online'?'online':'trade'):r.source==='website'?'Website':r.source==='instagram'?'Instagram':'',value:Number(r.value)||0,units:Number(r.units)||0,bonus:Number(r.bonus)||0};
 }
 function movementOrder(a,b){return b.date.localeCompare(a.date)||Number(Boolean(b.orderRef))-Number(Boolean(a.orderRef))||Math.abs(b.value)-Math.abs(a.value)||ordinal(a.customerId,b.customerId)||ordinal(a.productId,b.productId);}
 function targetFraction(window,month) {
@@ -77,6 +78,8 @@ function groupDesc(a,b){return b.net-a.net || b.previous-a.previous || ordinal(a
 
 export function createAnalytics(data) {
   const reps = new Map(data.reps.map(x => [x.id,x]));
+  // Online channels are virtual reporting dimensions only: no duplicate ledger records, no extra field reps.
+  if(data.live)for(const [id,name] of [['ONLINE-WEBSITE','Website'],['ONLINE-INSTAGRAM','Instagram']])reps.set(id,{id,name,team:'Online',supervisor:'Online',active:false});
   const items = new Map(data.products.map(x => [x.id,x]));
   const buyers = new Map([...(data.live?(data.entities||[]).filter(x=>!x.aliasOf):(data.orderEntities||[])),...data.customers].map(x => [x.id,x]));
   const roles = new Map(data.roles.map(x => [x.id,x]));
@@ -102,7 +105,7 @@ export function createAnalytics(data) {
     if(cachedKey===key && cachedResult) return cachedResult;
     const makeMap = () => new Map();
     const scope = scopeFor(role), scopeReps = new Set(), scopeItems = new Set();
-    for(const rep of data.reps) if(scope.rep(rep)) scopeReps.add(rep.id);
+    for(const rep of reps.values()) if(scope.rep(rep)) scopeReps.add(rep.id);
     for(const product of data.products) if(scope.product(product)) scopeItems.add(product.id);
     const facets = Object.fromEntries(DIMENSIONS.map(k => [k,new Map()]));
     const productEvidence=Object.fromEntries(DIMENSIONS.slice(0,3).map(k=>[k,new Set()]));
@@ -158,8 +161,9 @@ export function createAnalytics(data) {
       if(!from||!rs)return;
       for(let m=window.first;m<=window.last;m++) for(const row of rs[m]){
         if(orderRef&&row.orderRef!==orderRef)continue;
-        if(!scopeItems.has(row.productId)||!scopeReps.has(row.repId)||row.date < from||row.date > to)continue;
-        const p=items.get(row.productId), c=buyers.get(row.customerId), r=reps.get(row.repId);
+        const repId=data.live?onlineRepId(row):row.repId;
+        if(!scopeItems.has(row.productId)||!scopeReps.has(repId)||row.date < from||row.date > to)continue;
+        const p=items.get(row.productId), c=buyers.get(row.customerId), r=reps.get(repId);
         if(!p||!c||!r)continue;
         const area=row.area||c.area,governorate=row.governorate||c.governorate;
         const vals=[p.unit,p.category,p.id,r.team,r.supervisor,r.id,area,governorate,c.segment,c.id];
@@ -260,27 +264,9 @@ export function createAnalytics(data) {
 
     const eligibleNet = eligible.filter(c=>(groups.customer.get(c.id)?.net||0)>=0);
     const active = eligibleNet.filter(c=>(groups.customer.get(c.id)?.net||0)>0);
-    const baseAverage = active.length ? active.map(c=>groups.customer.get(c.id).net).reduce(sum,0)/active.length : 0;
-    const segmentPeers = makeMap();
-    for(const c of active){
-      const value=groups.customer.get(c.id).net,b=segmentPeers.get(c.segment)||[0,0];b[0]+=value;b[1]++;segmentPeers.set(c.segment,b);
-    }
+    // Retired speculative opportunities and prior-year follow-up estimates.
+    // The field workspace now uses actual dated plans, visits and collection obligations.
     const opportunities=[],followUp=[];
-    for(const c of eligible){
-      const g=groups.customer.get(c.id)||baseGroup(c.id,c.name), net=g.net, previous=g.previous||0;
-      const rep=reps.get(c.repId), common={id:c.id,label:c.name,area:c.area,governorate:c.governorate,segment:c.segment,
-        rep:rep?.name||'',previous:window.older?asMoney(previous):null,net:asMoney(net),lastSale:lastSeen.get(c.id)||null};
-      if(net===0){
-        const peers=segmentPeers.get(c.segment), peerAvg=peers ? peers[0]/peers[1] : baseAverage;
-        const potential=previous>0 ? previous : Math.max(0,Math.round(peerAvg*0.55));
-        opportunities.push({...common,potential:asMoney(potential),reason:previous>0?'No sales in period · previously active':'No sales in period · assigned account'});
-      }
-      if(window.older&&previous>0&&net<0.85*previous){
-        followUp.push({...common,potential:asMoney(previous-net),reason:net===0?'Win back · no sales in period':net<0?'Review returns · negative net sales':'Recover · below prior period'});
-      }
-    }
-    const priority=(a,b)=>b.potential-a.potential||ordinal(a.label,b.label);
-    opportunities.sort(priority);followUp.sort(priority);
 
     const outputGroups=Object.fromEntries(GROUPS.map(k=>[k,[...groups[k].values()].sort(groupDesc)
       .filter(x=>x.count||x.previous||x.target||x.targetUnits)

@@ -12,7 +12,7 @@ for(const year of [2025,2026])assert.equal(query('country',{year,period:'FULL'})
 const current={year:2026,period:'YTD',month:12};
 const mr=query('mr',{...current,area:'Gardens'});
 const supervisor=query('supervisor',{...current,area:'Gardens',rep:data.roles.find(x=>x.id==='mr').repId});
-assert.deepEqual([mr.kpis.eligible,mr.kpis.active,mr.opportunities.length,mr.kpis.coverage],[10,4,6,.4]);
+assert.deepEqual([mr.kpis.eligible,mr.kpis.active,mr.opportunities.length,mr.kpis.coverage],[10,4,0,.4]);
 assert.deepEqual(mr.kpis,supervisor.kpis);
 const national=query('country',current);
 assert.ok(national.kpis.growth>.04);

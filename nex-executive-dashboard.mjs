@@ -1,4 +1,4 @@
-import {catalogForProduct} from './brand.mjs?v=2027010206';
+import {catalogForProduct} from './brand.mjs?v=2027010207';
 // The overview consumes the same role-scoped, filtered analytics result as the Sales Movements screen.
 // It never reads a wider database, adds synthetic records, or calculates implied receivables.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -38,10 +38,9 @@ function topAccounts(groups){
 function nextActions(result,role,permitted){
  const actions=[];
  if(permitted('orders'))actions.push(['orders','Orders',role==='country'?'Open approvals and orders':role==='supervisor'?'Review team orders':'Create or review an order','→']);
- if(permitted('opportunities'))actions.push(['opportunities','Coverage opportunities',integer(result.opportunities?.length)+' assigned accounts without net sales','↗']);
- if(permitted('follow'))actions.push(['follow','Recovery priorities',result.kpis.previous==null?'Prior-year dataset not available':integer(result.followUp?.length)+' accounts below matched prior period','↗']);
+ if(permitted('plan'))actions.push(['plan','Monthly field plan','Review planned visits and scheduled follow-ups','↗']);
  if(permitted('targets'))actions.push(['targets','Target setup / performance',result.kpis.target>0?'Review assigned targets':'No matched value target configured','⊙']);
- if(permitted('finance'))actions.push(['finance','Finance and collections','Review invoice balances, COD and receivables','→']);
+ if(permitted('finance'))actions.push(['finance','Collections','Review credit balances and collection history','→']);
  if(permitted('visits'))actions.push(['visits','Field visits',role==='country'?'Monitor field activity':role==='supervisor'?'Review field activity':'Register a field visit','↗']);
  return actions.length?`<div class="nx-next-list">${actions.map(([page,title,detail,ico])=>`<button type="button" data-page="${page}"><span class="nx-action-bubble" aria-hidden="true">${ico}</span><span><strong>${esc(title)}</strong><small>${esc(detail)}</small></span>${arrow}</button>`).join('')}</div>`:blank('No action screens assigned to this role.');
 }
