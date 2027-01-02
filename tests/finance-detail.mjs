@@ -15,7 +15,7 @@ const date='2025-12-28';
 const makeFile=(name='invoice.pdf',content='%PDF-1.4\nQA test file\n')=>new File([content],name,{type:'application/pdf'});
 test('explicit settlement classification, actual recorded COD only, unchanged imported balances, duplicate receipt prevention',async()=>{
  assert.equal(settlementKind(store.get('financeAccounts/o')),'unclassified');
- await assert.rejects(db.financeCommand({type:'collect',orderId:'o',method:'courier',amountFils:3000,reference:'WR-1',effectiveDate:date}),/classified COD/);
+ await assert.rejects(db.financeCommand({type:'collect',orderId:'o',method:'courier',amountFils:3000,reference:'WR-1',effectiveDate:date}),/classified Direct Payment/);
  const old=structuredClone(store.get('financeAccounts/o'));
  await db.financeCommand({type:'classify',orderId:'o',settlementType:'cod',dueDate:'2025-12-29',settlementReference:'WAY-1'});
  let a=store.get('financeAccounts/o');assert.equal(accountBalance(a),accountBalance(old));assert.equal(a.paidFils,0);
@@ -54,5 +54,5 @@ test('supporting documents link invoice or exact collection event, integrity and
 });
 test('finance panel includes explicit unknown and no synthetic historical balances',()=>{
  const text=financePanel({accounts:[store.get('financeAccounts/o'),store.get('financeAccounts/p')],finance:[],orders:[{id:'o',customerId:'p'}],documents:[]},data);
- assert.match(text,/COD and receivables/);assert.match(text,/Unclassified/);assert.match(text,/JOD 7\.000/);assert.match(text,/Historic imported sales do not create balances/);assert.match(text,/Private document register/);const view=financePanel({accounts:[],finance:[],orders:[],documents:[]},data,{mayEdit:false});assert(!view.includes('<form'));
+ assert.match(text,/Settlement and receivables/);assert.match(text,/Unclassified/);assert.match(text,/JOD 7\.000/);assert.match(text,/Historic imported sales do not create balances/);assert.match(text,/Private document register/);const view=financePanel({accounts:[],finance:[],orders:[],documents:[]},data,{mayEdit:false});assert(!view.includes('<form'));
 });

@@ -1,8 +1,8 @@
-import {isTradeBuyer} from './order-model.mjs?v=2027010206';
-import {pharmacyInvoiceSummary,pharmacyReceipt} from './nex-pharmacy-collections.mjs?v=2027010206';
-import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=2027010206';
-import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=2027010206';
-import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=2027010206';
+import {isTradeBuyer} from './order-model.mjs?v=2027010207';
+import {pharmacyInvoiceSummary,pharmacyReceipt} from './nex-pharmacy-collections.mjs?v=2027010207';
+import {classifyInvoice,financeDay,settlementKind,evidenceId,evidenceRecords,verifyEvidence,voucherMovements} from './nex-finance.mjs?v=2027010207';
+import {canReadCollection,canWriteScreen} from './nex-access.mjs?v=2027010207';
+import {liveTransition,applyReservation,zeroStock,summaryStock,stockChange,invoiceAccount,accountMovement,processReturn,ammanDate,issueSample} from './live-orders.mjs?v=2027010207';
 const id=()=>crypto.randomUUID();
 const fail=m=>{throw Error(m)};
 const gm=who=>{if(who?.role!=='country')fail('GM authorization required.');};
@@ -83,7 +83,7 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
   });return read();
  }
  async function financeCommand(cmd){
-  const actor=who();if(!['country','supervisor'].includes(actor?.role)||!canWriteScreen(actor,'finance'))fail('Finance edit authorization required.');if(cloud.previewing?.())fail('Owner preview is read-only.');const at=new Date().toISOString(),eventId=id();
+  const actor=who();if(cmd.type==='credit-collect')return cloud.collectCredit(cmd);if(!['country','supervisor'].includes(actor?.role)||!canWriteScreen(actor,'finance'))fail('Finance edit authorization required.');if(cloud.previewing?.())fail('Owner preview is read-only.');const at=new Date().toISOString(),eventId=id();
   if(cmd.type==='sync-pharmacy-collections'){
    // Explicit, idempotent projection repair from the authoritative ledger.
    // No financial movements, stock or original records are written.
@@ -126,6 +126,8 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
   if(cmd.type==='classify')return cloud.transaction(async tx=>{
    const account=await tx.get('financeAccounts',cmd.orderId);if(!account)fail('Invoice not found.');
    const next=classifyInvoice(account,cmd,at,actor.uid);
+   const order=await tx.get('orders',cmd.orderId),entity=order&&!order.source&&order.customerId?await tx.get('entities',order.customerId):null;
+   const summary=pharmacyInvoiceSummary(order,next,entity);if(summary)tx.put('pharmacyCollections',summary.id,summary);
    tx.put('financeAccounts',cmd.orderId,{...next,lastFinanceEventId:eventId});tx.put('financeLedger',eventId,{kind:'classification',at,actorUid:actor.uid,orderId:cmd.orderId,amountFils:0,reference:next.settlementReference,previous:settlementKind(account),settlementType:next.settlementType,dueDate:next.dueDate,note:'Settlement classification only; no payment posted'});
   });
   const effectiveDate=cmd.effectiveDate||financeDay(at);
@@ -143,7 +145,7 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
    }
    await cloud.transaction(async tx=>{
    const account=await tx.get('financeAccounts',cmd.orderId);if(!account)fail('Invoice not found.');
-   if(cmd.method==='courier'&&(cmd.type!=='collect'||settlementKind(account)!=='cod'||!reference))fail('Courier remittance is only available for classified COD invoices and requires a settlement reference.');
+   if(cmd.method==='courier'&&(cmd.type!=='collect'||!['cod','direct'].includes(settlementKind(account))||!reference))fail('Courier remittance is only available for classified Direct Payment invoices and requires a settlement reference.');
    if(['collect','refund'].includes(cmd.type)&&cmd.effectiveDate&&!reference)fail('Enter a receipt, payment voucher or transaction reference.');
    const order=await tx.get('orders',cmd.orderId),entity=order&&!order.source&&order.customerId?await tx.get('entities',order.customerId):null;
    const next=accountMovement(account,{...cmd,reference},at);
@@ -183,7 +185,9 @@ export function createLiveOrderDB(data,onRemote,cloud=globalThis.NexCloud){
     for(const l of next.lines){
      if(typeof l.productId!=='string'||seen.has(l.productId)||!Number.isInteger(l.qty)||l.qty<1||l.qty>999||!Number.isInteger(l.bonus)||l.bonus<0||l.bonus>999||!Number.isSafeInteger(l.priceFils)||l.priceFils<1)fail('Invalid or duplicate order line.');
      seen.add(l.productId);const p=await tx.get('products',l.productId);
-     if(!p||!Number.isFinite(Number(p.price))||p.active===false||Math.round(Number(p.price)*1000)!==l.priceFils)fail('Current approved trade price does not match '+l.productId+'. Return the order for review before approving.');
+     // Online prices were validated against public prices on entry; keep the
+     // buyer's accepted quote even if the product master changes before approval.
+     if(!p||p.active===false||(!next.source&&(!Number.isFinite(Number(p.price))||Math.round(Number(p.price)*1000)!==l.priceFils)))fail(next.source?'Online product is no longer active: '+l.productId:'Current approved trade price does not match '+l.productId+'. Return the order for review before approving.');
     }
     if(!next.source){const c=await tx.get('entities',next.customerId);if(!isTradeBuyer(c)||c.repId!==next.repId)fail('Current customer assignment changed. Review before approval.');}
     if(!['cash','cheque'].includes(next.payment)||next.payment==='cheque'&&(!/^\d{4}-\d{2}-\d{2}$/.test(next.chequeDate||'')||!Number.isFinite(Date.parse(next.chequeDate))||new Date(next.chequeDate+'T00:00:00Z').toISOString().slice(0,10)!==next.chequeDate))fail('Invalid payment terms.');

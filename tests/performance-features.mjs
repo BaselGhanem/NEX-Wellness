@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recordForecast,recordTarget,repMetrics,forecastPharmacies,forecastRegistrationArea,forecastStatus,submitForecastMonth,removeForecastDraft,forecastLocked,forecastLines} from '../nex-performance.mjs';
 import {applyOrderAs,orderRows,orderTotal,stockRows} from '../order-model.mjs';
-const m='2026-12',data={customers:[{id:'ph',name:'Pharmacy',repId:'r1',area:'Amman',governorate:'Amman'}],reps:[{id:'r1',name:'Rep 1'},{id:'r2',name:'Rep 2'}],products:[{id:'p',name:'Product',price:4.11}],salesRows:[{repId:'r1',date:'2026-12-01',value:100},{repId:'r1',date:'2026-12-02',value:-15}]};
+const m='2026-12',data={customers:[{id:'ph',name:'Pharmacy',repId:'r1',area:'Amman',governorate:'Amman'}],reps:[{id:'r1',name:'Rep 1'},{id:'r2',name:'Rep 2'}],products:[{id:'p',name:'Product',price:4.11,publicPrice:6.75}],salesRows:[{repId:'r1',date:'2026-12-01',value:100},{repId:'r1',date:'2026-12-02',value:-15}]};
 test('forecast is scoped and deduplicated; sales and visit targets are distinct',()=>{
  const rep={...data,role:'mr',rep:'r1'},gm={...data,role:'country'},row={month:m,forecastArea:JSON.stringify(['Amman','Amman']),customerId:'ph',productId:'p',qty:'6'};
  assert.throws(()=>recordForecast([],row,{...rep,rep:'r2'}));
@@ -26,7 +26,7 @@ test('online orders share inventory and can only post once under the GM',()=>{
  assert.throws(()=>applyOrderAs(z.state,ok,'supervisor',data,at));
  const done=applyOrderAs(z.state,ok,'country',data,at);
  assert.equal(stockRows(done.state,data)[0].issued,2);assert.equal(stockRows(done.state,data)[0].reserved,0);
- assert.equal(orderTotal(done.order),8220);assert.equal(done.order.postedDate,'2026-12-19');assert.equal(orderRows(done.state).length,0);
+ assert.equal(orderTotal(done.order),13500);assert.equal(done.order.postedDate,'2026-12-19');assert.equal(orderRows(done.state).length,0);
  assert.throws(()=>applyOrderAs(done.state,ok,'country',data,at));
  const another=applyOrderAs(done.state,{...c,source:'website'},'supervisor',data,at);
  const denied=applyOrderAs(another.state,{type:'online-reject',id:another.order.id,version:1,reason:'test cancellation'},'country',data,at);

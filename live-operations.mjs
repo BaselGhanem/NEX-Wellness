@@ -1,8 +1,8 @@
-import {tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010206';
-import {reconcileFacets} from './nex-filters.mjs?v=2027010206';
-import {financeFacets} from './nex-finance.mjs?v=2027010206';
-import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=2027010206';
-import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010206';
+import {tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010207';
+import {reconcileFacets} from './nex-filters.mjs?v=2027010207';
+import {financeFacets} from './nex-finance.mjs?v=2027010207';
+import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=2027010207';
+import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010207';
 // Management-only stock and operational finance surface, integrated into Stock.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'JOD '+(Number(n||0)/1000).toFixed(3);
@@ -51,7 +51,7 @@ export function operationalCSV(kind,rows){
  throw Error('Unknown export.');
 }
 
-export function mountLiveOperations(host,{data,stockCommand,financeCommand,orderCommand,reload,initial='warehouse',standalone=false}){
+export function mountLiveOperations(host,{data,stockCommand,financeCommand,orderCommand,reload,initial='warehouse',standalone=false,allowEvidence=true}){
  const cloud=globalThis.NexCloud,actor=cloud?.identity(),gm=actor?.role==='country',stockRead=canReadScreen(actor,'stock'),financeRead=canReadScreen(actor,'finance'),mayEdit=canWriteScreen(actor,'stock'),mayFinanceEdit=canWriteScreen(actor,'finance');if(!cloud?.isLive()||!['country','supervisor'].includes(actor?.role)||!host||(initial==='finance'?!financeRead:!stockRead))return;
  const productOptions=()=>data.products.map(p=>opt(p.id,p.name)).join('');
  let active=initial, busy=false, flash='', filter='all', financeExtra={}, search='', rows={stocks:[],ledger:[],accounts:[],finance:[],orders:[],private:[],visits:[],gifts:[],documents:[]};
@@ -82,7 +82,7 @@ export function mountLiveOperations(host,{data,stockCommand,financeCommand,order
    if(standalone)body='<header class="nx-finance-hero"><span class="eyebrow">NEX WELLNESS / FINANCIAL OPERATIONS</span><h1>Finance &amp; collections</h1><p>Invoice balances, confirmed payments and settlement activity.</p></header>'+body;
    const billed=total(rows.accounts,'receivableFils'),returns=total(rows.accounts,'returnedFils'),cogs=total(rows.accounts,'cogsFils')-total(rows.accounts,'returnedCostFils'),expenses=total(rows.finance.filter(r=>['expense','sample','gift'].includes(r.kind)),'amountFils'),receivables=rows.accounts.reduce((n,a)=>n+Math.max(0,a.receivableFils-a.returnedFils-a.paidFils+a.refundFils),0);
    body+='<section class="nw-metrics">'+[['Net invoiced',billed-returns],['Receivables',receivables],['Gross profit',billed-returns-cogs],['Operational result',billed-returns-cogs-expenses]].map(([k,v])=>'<div><span>'+k+'</span><strong>'+money(v)+'</strong></div>').join('')+'</section>';
-   body+=financePanel(rows,data,{filter,search,extra:financeExtra,mayEdit:mayFinanceEdit});
+   body+=financePanel(rows,data,{filter,search,extra:financeExtra,mayEdit:mayFinanceEdit,allowEvidence});
    if(!mayFinanceEdit)body+='<section class="nw-paper"><h2>Finance access · view only</h2><p>Collection, classification and evidence upload are disabled.</p></section>';
    if(mayFinanceEdit)body+='<section class="nw-paper nx-finance-sync"><h2>Sync pharmacy collection visibility</h2><p>Rebuild only missing representative-safe invoice and receipt summaries from existing finance records. This does not create collections or alter original invoices.</p><button class="button ghost" type="button" data-pharmacy-sync>Sync confirmed records</button></section>';
    if(mayFinanceEdit)body+=form('expense','Record operating expense',field('Amount JOD',input('amount','number','required min=".001" step=".001"'))+field('Expense description',input('note','text','required maxlength="240"')));
@@ -101,7 +101,7 @@ export function mountLiveOperations(host,{data,stockCommand,financeCommand,order
    filter=next.category||'all';financeExtra=Object.fromEntries(Object.entries(next).filter(([k])=>k!=='category'));draw();
   }
   if(e.target.matches('[data-finance-search]')){search=e.target.value;draw();}
-  if(e.target.matches('[data-live-op=classify] [name=orderId]')){const f=e.target.form,a=rows.accounts.find(x=>x.orderId===e.target.value);f.elements.settlementType.value=settlementKind(a);f.elements.dueDate.value=a?.dueDate||'';f.elements.settlementReference.value=a?.settlementReference||'';}
+  if(e.target.matches('[data-live-op=classify] [name=orderId]')){const f=e.target.form,a=rows.accounts.find(x=>x.orderId===e.target.value);f.elements.settlementType.value=settlementKind(a)==='cod'?'direct':settlementKind(a);f.elements.dueDate.value=a?.dueDate||'';f.elements.settlementReference.value=a?.settlementReference||'';}
   if(e.target.matches('[data-live-op=attach] [name=kind],[data-live-op=attach] [name=orderId]')){
    const f=e.target.form,m=f.elements.movementId,order=f.elements.orderId.value,voucher=f.elements.kind.value==='voucher';
    m.required=voucher;m.disabled=!voucher||!order;m.value='';

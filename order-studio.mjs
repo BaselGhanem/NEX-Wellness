@@ -1,11 +1,11 @@
-import {orderCollectionDetail} from './nex-pharmacy-collections.mjs?v=2027010206';
-import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010206';
-import {ammanDate,productionStages} from './live-orders.mjs?v=2027010206';
-import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2027010206';
-import {stages,label,person,orderTotal,orderAccountRows,isTradeBuyer,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows,tradeBuyerLabel,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010206';
-import {isRep} from './team.mjs?v=2027010206';
-import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=2027010206';
-import {catalogForProduct} from './brand.mjs?v=2027010206';
+import {orderCollectionDetail} from './nex-pharmacy-collections.mjs?v=2027010207';
+import {facetOptions,facetRows,reconcileFacets} from './nex-filters.mjs?v=2027010207';
+import {ammanDate,productionStages} from './live-orders.mjs?v=2027010207';
+import {mountLiveOperations,printInternalOrderSummary} from './live-operations.mjs?v=2027010207';
+import {stages,label,person,orderTotal,orderAccountRows,isTradeBuyer,DEMO_DATE,stageForRole,orderVisible,availableBuyers,stockRows,tradeBuyerLabel,tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010207';
+import {isRep} from './team.mjs?v=2027010207';
+import {areaOptions,assignedAreaOptions} from './nex-foundation.mjs?v=2027010207';
+import {catalogForProduct} from './brand.mjs?v=2027010207';
 const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=f=>new Intl.NumberFormat('en-JO',{style:'currency',currency:'JOD',minimumFractionDigits:3,maximumFractionDigits:3}).format(f/1000);
 const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f]/g,'').replace(/[أإآ]/g,'ا').trim();
@@ -46,7 +46,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
  }
  function openOrder(id,rerender=true){selected=id;mode='detail';problem='';info='';financeSummary=null;financeLoading=false;++financeToken;if(rerender){draw();void refreshCollection()}}
  function edit(order){
-  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',repId:order?.repId||'',orderDate:order?.orderDate||today(),backdateReason:order?.backdateReason||'',lookup:'',buyerKind:'',area:order?getCustomer(order.customerId)?.area||'':'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),newPharmacy:false,newName:'',newArea:'',newType:'pharmacy',payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',note:order?.note||''};
+  form={id:order?.id,version:order?.version,customerId:order?.customerId||'',repId:order?.repId||'',orderDate:order?.orderDate||today(),backdateReason:order?.backdateReason||'',lookup:'',buyerKind:'',area:order?getCustomer(order.customerId)?.area||'':'',priceFils:Object.fromEntries(state?.live?data.products.map(p=>[p.id,Math.round(p.price*1000)]):(order?.lines||[]).map(l=>[l.productId,l.priceFils])),qty:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.qty])),bonus:Object.fromEntries((order?.lines||[]).map(l=>[l.productId,l.bonus||0])),newPharmacy:false,newName:'',newArea:'',newType:'pharmacy',payment:order?.payment||'cash',chequeDate:order?.chequeDate||'',settlementType:order?.settlementType||'direct',dueDate:order?.dueDate||'',note:order?.note||''};
   mode='form';problem='';info='';draw();
   host.querySelector('#nw-customer-search')?.focus();
  }
@@ -95,7 +95,7 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   const actions=active&&approval?`<label for="nw-reason">Decision note</label><textarea id="nw-reason" rows="2" maxlength="240" placeholder="Required for send back or reject"></textarea><div class="nw-actions">${button('decide',o.status==='commercial'?(state?.live?'Approve and reserve stock':'Approve and post to sales'):'Approve and send to GM','primary','approve')}${button('decide','Send back one stage','ghost','return')}${approval?button('decide','Reject order','ghost','reject'):''}</div>`:'';
   return `<section class="nw-paper nw-detail"><div class="nw-detail-top">${button('back','← Order inbox')} ${pill(o.status)}</div>
     <div class="nw-detail-title"><div><span class="eyebrow">${esc(o.id)} / TRADE ORDER</span><h2>${ar(c?.name||o.customerId)}</h2><p>${esc(c?.id||o.customerId)} · ${esc(tradeBuyerLabel(c))} · ${esc(c?.area)}, ${esc(c?.governorate)} · ${esc(repName(c?.repId||o.repId))}</p></div><div><div class="nw-tax-summary" aria-label="Order tax calculation"><span>Before tax: <b>${money(orderTotal(o))}</b></span><span>Tax (${TRADE_TAX_RATE}%): <b>${money(orderQuote(o).taxFils)}</b></span><span class="eyebrow">TOTAL INCL. TAX</span><strong>${money(orderQuote(o).totalWithTaxFils)}</strong><small>Calculated quote only</small></div></div></div>${timeline(o)}
-    <div class="nw-payment-summary"><span><b>Payment terms:</b> ${o.payment==='cheque'?'Cheque':'Cash'}</span>${o.payment==='cheque'?`<span><b>Cheque date:</b> <time datetime="${esc(o.chequeDate)}">${esc(o.chequeDate)}</time></span>`:''}<span><b>Bonus units:</b> ${o.lines.reduce((sum,l)=>sum+(l.bonus||0),0)}</span></div>
+    <div class="nw-payment-summary"><span><b>Payment terms:</b> ${o.settlementType==='credit'?'Credit':o.settlementType==='direct'||o.settlementType==='cod'?'Direct Payment':o.payment==='cheque'?'Cheque (legacy)':'Cash (legacy)'}</span>${o.settlementType==='credit'&&o.dueDate?`<span><b>Credit due:</b> <time datetime="${esc(o.dueDate)}">${esc(o.dueDate)}</time></span>`:''}${o.payment==='cheque'?`<span><b>Cheque date:</b> <time datetime="${esc(o.chequeDate)}">${esc(o.chequeDate)}</time></span>`:''}<span><b>Bonus units:</b> ${o.lines.reduce((sum,l)=>sum+(l.bonus||0),0)}</span></div>
     ${state?.live?`<section class="nw-collection" data-nw-collection aria-label="Collection status">${collectionMarkup(o)}</section>`:''}
     ${state?.live&&o.orderDate?`<div class="nw-payment-summary"><span><b>Order date:</b> ${esc(o.orderDate)}</span>${o.backdateReason?`<span><b>Earlier date reason:</b> ${esc(o.backdateReason)}</span>`:''}<span><b>Entered:</b> ${esc(dateTime(o.history[0]?.at))}</span></div>`:''}
     ${o.note?`<p class="nw-order-note">${esc(o.note)}</p>`:''}
@@ -135,6 +135,8 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
    ${c?`<p class="nw-chosen">Selected: ${ar(c.name)} · ${esc(c.id)} · ${esc(tradeBuyerLabel(c))} · ${esc(c?.area)}</p>`:''}<div id="nw-account-options">${choices()}</div>
    ${isRep(sessionRole)&&canAddPharmacy()&&addPharmacy?'<div class="nx-order-add-actions">'+button('new-pharmacy',form.newPharmacy&&form.newType==='pharmacy'?'Close new pharmacy':'+ Add new pharmacy','ghost')+button('new-clinic',form.newPharmacy&&form.newType==='clinic'?'Close new clinic':'+ Add new clinic','ghost')+'</div>'+(form.newPharmacy?`<section class="nw-paper"><h3>Register ${form.newType==='clinic'?'clinic':'pharmacy'}</h3><p>No visit required. The account is assigned to you immediately.</p><label class="nw-field"><span>${form.newType==='clinic'?'Clinic':'Pharmacy'} name</span><input id="nw-new-name" maxlength="120" value="${esc(form.newName)}" dir="auto"></label><label class="nw-field"><span>Area</span><select id="nw-new-area"><option value="">Choose an area</option>${assignedAreaOptions(data,data.roles?.find(r=>r.id===sessionRole)?.repId).map(a=>`<option value="${esc(a.id)}" ${form.newArea===a.id?'selected':''}>${esc(a.name||a.id)}</option>`).join('')}</select></label>${button('register-pharmacy',form.newType==='clinic'?'Add clinic and continue':'Add pharmacy and continue','primary')}</section>`:''):''}
    <fieldset class="nw-tender"><legend>Payment terms</legend><div class="nw-tender-fields">
+     <label class="nw-field"><span>Payment terms</span><select id="nw-settlement"><option value="direct" ${form.settlementType==='direct'?'selected':''}>Direct Payment</option><option value="credit" ${form.settlementType==='credit'?'selected':''}>Credit</option></select></label>
+     <label class="nw-field" id="nw-due-field" ${form.settlementType==='credit'?'':'hidden'}><span>Credit due date</span><input type="date" id="nw-due-date" value="${esc(form.dueDate)}" ${form.settlementType==='credit'?'required':''}></label>
      <label class="nw-field"><span>Payment method</span><select id="nw-payment"><option value="cash" ${form.payment==='cash'?'selected':''}>Cash</option><option value="cheque" ${form.payment==='cheque'?'selected':''}>Cheque</option></select></label>
      <label class="nw-field" id="nw-cheque-field" ${form.payment==='cheque'?'':'hidden'}><span>Cheque date</span><input type="date" id="nw-cheque-date" value="${esc(form.chequeDate)}" ${form.payment==='cheque'?'required':''}></label>
    </div></fieldset>
@@ -240,6 +242,8 @@ export function buildOrderStudio({data,host,read,save,showSale,canAddPharmacy=()
   if(e.target.dataset.orderFacet)syncOrderFilters({[e.target.dataset.orderFacet]:e.target.value});
   if(e.target.id==='nw-order-area'&&form){form.area=e.target.value;form.lookup='';if(form.customerId&&form.area&&getCustomer(form.customerId)?.area!==form.area)form.customerId='';draw();}
   if(e.target.id==='nw-buyer-kind'&&form){form.buyerKind=e.target.value;form.lookup='';const c=getCustomer(form.customerId);if(form.buyerKind&&c&&((c.type||'pharmacy')==='pharmacy')!==(form.buyerKind==='pharmacy'))form.customerId='';draw();}
+  if(e.target.id==='nw-settlement'){form.settlementType=e.target.value;const credit=form.settlementType==='credit';host.querySelector('#nw-due-field').hidden=!credit;host.querySelector('#nw-due-date').required=credit;if(!credit){form.dueDate='';host.querySelector('#nw-due-date').value='';}}
+  if(e.target.id==='nw-due-date')form.dueDate=e.target.value;
   if(e.target.id==='nw-payment'){form.payment=e.target.value;const cheque=form.payment==='cheque';host.querySelector('#nw-cheque-field').hidden=!cheque;host.querySelector('#nw-cheque-date').required=cheque;}
  });
  return {render(nextRole){if(sessionRole!==nextRole){++financeToken;financeSummary=null;financeLoading=false;sessionRole=nextRole;mode='list';selected='';term='';orderFacets={};form=null;info='';problem='';tab=nextRole==='country'?'commercial':nextRole==='supervisor'?'supervisor':'all'}draw();if(mode==='detail')void refreshCollection();if(!state&&!loading){loading=true;void load().finally(()=>loading=false)}},

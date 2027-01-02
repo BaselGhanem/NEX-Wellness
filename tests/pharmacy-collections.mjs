@@ -80,6 +80,6 @@ test('order detail shows verified collection and receivables, pending cheques, a
  const projection=orderFinanceProjection(c,clinicAccount);
  assert.equal(projection.settlementType,'credit');assert.equal(projection.collectedFils,2000);assert.equal(projection.balance,undefined);assert.equal(projection.cogsFils,undefined);assert.equal(projection.privateNote,undefined);
  assert.equal(orderCollectionStatus(c,projection,{role:'country'}).settlement,'Credit · Receivables');
- assert.equal(orderCollectionStatus(c,orderFinanceProjection(c,{...clinicAccount,settlementType:'cod'}),{role:'country'}).settlement,'COD · Courier settlement');
+ assert.equal(orderCollectionStatus(c,orderFinanceProjection(c,{...clinicAccount,settlementType:'cod'}),{role:'country'}).settlement,'Direct Payment');
  assert.equal(orderFinanceProjection(c,{...clinicAccount,invoiceRef:'other'}),null);
 });

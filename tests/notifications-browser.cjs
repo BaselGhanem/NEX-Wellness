@@ -22,6 +22,7 @@ test('notification centre is role-specific, keyboard dismissible and read state 
   if(['mr','rep2','rep3','rep4'].includes(role)){await p.locator('#nx-rep-picker').click();await p.locator('[data-rep-choice='+role+']').click();}else await p.locator('[data-role='+role+']').click(); await p.locator('#nx-demo-password').fill('123456');await p.locator('#enter').click();
   await p.locator('#shell[data-workspace='+role+']').waitFor();
   await p.locator('#boot').waitFor({state:'hidden'});
+  if(await p.locator('#nx-release-notes').isVisible())await p.keyboard.press('Escape');
  }
  try{
   await p.goto('http://127.0.0.1:'+server.address().port+'/');

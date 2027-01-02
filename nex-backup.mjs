@@ -1,11 +1,12 @@
 // NEX owner-only, read-only backups. Never writes to Firestore.
 const OWNER='baselghanem21@gmail.com';
 const PROJECT='nex-wellness-48243';
-const FORMAT='nex-live-recovery-v5';
+const FORMAT='nex-live-recovery-v6';
+const V5='nex-live-recovery-v5';
 const PREVIOUS='nex-live-recovery-v4';
 const OLDER='nex-live-recovery-v3';
 const LEGACY='nex-live-recovery-v2';
-export const COLLECTIONS=Object.freeze(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','leaveBalances','orders','orderCounters','inventory','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','financeDocuments','financeDocumentFiles','audit','migrationReview']);
+export const COLLECTIONS=Object.freeze(['users','repSlots','entities','products','sales','targets','forecasts','visits','fieldPlans','gifts','leaves','payroll','leaveBalances','orders','orderCounters','inventory','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','financeDocuments','financeDocumentFiles','audit','migrationReview']);
 const LIMIT=16000000;
 const fail=m=>{throw Error(m)};
 function auth(cloud){
@@ -65,8 +66,8 @@ export async function validateBackup(input){
  try{b=typeof input==='string'?JSON.parse(input):input;}catch{fail('Invalid JSON backup.');}
  if(!isObject(b)||!isObject(b.manifest)||!isObject(b.records)||typeof b.sha256!=='string'||!/^[a-f0-9]{64}$/.test(b.sha256))fail('Invalid backup envelope.');
  const m=b.manifest;
- if(![FORMAT,PREVIOUS,OLDER,LEGACY].includes(m.format)||m.projectId!==PROJECT||!Number.isFinite(Date.parse(m.createdAt))||!Number.isFinite(Date.parse(m.startedAt))||Date.parse(m.createdAt)<Date.parse(m.startedAt)||m.snapshot!=='two-matching-live-reads-not-atomic')fail('Wrong project, timestamp or backup format.');
- const covered=COLLECTIONS.filter(c=>m.format===FORMAT||c!=='orderCounters').filter(c=>[FORMAT,PREVIOUS].includes(m.format)||!['financeDocuments','financeDocumentFiles'].includes(c)).filter(c=>m.format!==LEGACY||c!=='migrationReview');
+ if(![FORMAT,V5,PREVIOUS,OLDER,LEGACY].includes(m.format)||m.projectId!==PROJECT||!Number.isFinite(Date.parse(m.createdAt))||!Number.isFinite(Date.parse(m.startedAt))||Date.parse(m.createdAt)<Date.parse(m.startedAt)||m.snapshot!=='two-matching-live-reads-not-atomic')fail('Wrong project, timestamp or backup format.');
+ const covered=COLLECTIONS.filter(c=>m.format===FORMAT||c!=='fieldPlans').filter(c=>[FORMAT,V5].includes(m.format)||c!=='orderCounters').filter(c=>[FORMAT,V5,PREVIOUS].includes(m.format)||!['financeDocuments','financeDocumentFiles'].includes(c)).filter(c=>m.format!==LEGACY||c!=='migrationReview');
  if(canon(m.collections)!==canon(covered)||canon(Object.keys(b.records).sort())!==canon([...covered].sort())||!isObject(m.counts)||canon(Object.keys(m.counts).sort())!==canon([...covered].sort()))fail('Backup has unexpected or missing collections.');
  for(const c of covered){validRows(c,b.records[c]);if(m.counts[c]!==b.records[c].length)fail('Count mismatch: '+c);}
  if(await digest(canon({manifest:m,records:b.records}))!==b.sha256)fail('Checksum mismatch: backup is corrupted or modified.');

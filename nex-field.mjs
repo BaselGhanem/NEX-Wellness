@@ -1,4 +1,6 @@
-import {visitAvailabilityRows,visitAvailabilityForDate,visitWeekdayForDate,visitWeekdays} from './nex-visit-availability.mjs?v=2027010206';
+import {fieldPlanKey,mountPlanEditor,planRecords} from './nex-field-plan.mjs?v=2027010207';
+import {canWriteScreen} from './nex-access.mjs?v=2027010207';
+import {visitAvailabilityRows,visitAvailabilityForDate,visitWeekdayForDate,visitWeekdays} from './nex-visit-availability.mjs?v=2027010207';
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const stockKey='nex-wellness.gifts.v1';
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -6,7 +8,7 @@ export const jod=f=>'JOD '+(f/1000).toFixed(3);
 export const roleOwner=c=>c.rep||(c.role==='supervisor'?'CRM-SUPERVISOR':c.role==='country'?'CRM-GM':'');
 export const management=c=>['supervisor','country'].includes(c.role);
 export const options=(a,placeholder='Select',selected='')=>`<option value="">${esc(placeholder)}</option>`+a.map(x=>`<option value="${esc(x.id)}" ${x.id===selected?'selected':''}>${esc(x.name)}</option>`).join('');
-const cloudKeys=Object.freeze({'nex-wellness.gifts.v1':'gifts','nex-wellness.field-visits.v1':'visits','nex-wellness.forecast.v1':'forecasts','nex-wellness.targets.v1':'targets','nex-wellness.leaves.v1':'leaves','nex-wellness.payroll.v1':'payroll','nex-wellness.leave-balances.v1':'leaveBalances'});
+const cloudKeys=Object.freeze({[fieldPlanKey]:'fieldPlans','nex-wellness.gifts.v1':'gifts','nex-wellness.field-visits.v1':'visits','nex-wellness.forecast.v1':'forecasts','nex-wellness.targets.v1':'targets','nex-wellness.leaves.v1':'leaves','nex-wellness.payroll.v1':'payroll','nex-wellness.leave-balances.v1':'leaveBalances'});
 export const cloudLive=()=>globalThis.NexCloud?.isLive()===true;
 const cache=new Map();
 const cloudId=()=>globalThis.NexCloud?.identity();
@@ -203,18 +205,20 @@ export const submit=label=>`<button type="submit" class="button primary">${esc(l
 export const panel=(title,body)=>`<section class="nf-card"><h2>${esc(title)}</h2>${body}</section>`;
 export const heading=(title,desc,kicker='NEX WELLNESS · OPERATIONS')=>`<header class="nf-head"><small>${esc(kicker)}</small><h1>${esc(title)}</h1><p>${esc(desc)}</p></header>`;
 export const table=(columns,rows)=>rows.length?`<div class="nf-scroll" tabindex="0" role="region" aria-label="${esc(columns[0])} list"><table class="nf-table"><thead><tr>${columns.map(x=>'<th>'+esc(x)+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(x=>'<td><bdi>'+esc(x)+'</bdi></td>').join('')+'</tr>').join('')}</tbody></table></div>`:'<p class="nf-muted">No records for this selection.</p>';
-function planCalendarHtml(days,month,day,now){
+function planCalendarHtml(days,month,day,now,explicit=[]){
+ const plannedCounts=Object.fromEntries(days.map(d=>[d.date,explicit.filter(p=>p.date===d.date).length]));
  return `<div class="nf-calendar-head"><h3>${esc(fieldMonthLabel(month))}</h3><span>${days.length} days</span></div>
- <p class="nf-muted nf-calendar-legend"><span data-count-kind="logged">Logged visits</span><span data-count-kind="appointments">Appointments</span><span data-count-kind="preferred">Preferred hours</span></p>
+ <p class="nf-muted nf-calendar-legend"><span data-count-kind="planned">My plan</span><span data-count-kind="logged">Logged visits</span><span data-count-kind="appointments">Appointments</span><span data-count-kind="preferred">Preferred hours</span></p>
  <div class="nf-calendar" role="group" aria-label="Calendar for ${esc(fieldMonthLabel(month))}">
  ${fieldWeekdays.map(w=>`<span class="nf-calendar-weekday">${w}</span>`).join('')}
  ${Array.from({length:days[0].weekday},()=>'<span aria-hidden="true" class="nf-calendar-spacer"></span>').join('')}
- ${days.map(d=>`<button type="button" class="nf-calendar-day${d.date===now?' is-today':''}" data-field-calendar-day="${d.date}" aria-label="${esc(fieldDateLabel(d.date))}: ${d.logged} logged, ${d.appointments} appointments, ${d.preferred} sites with preferred hours" aria-pressed="${d.date===day}"${d.date===now?' aria-current="date"':''}><span><b>${d.day}</b><small>${fieldWeekdays[d.weekday]}</small></span><span class="nf-calendar-counts" aria-hidden="true">${[['logged',d.logged,'L','Logged visits'],['appointments',d.appointments,'A','Appointments'],['preferred',d.preferred,'P','Preferred hours']].filter(([,n])=>n>0).map(([kind,n,letter,title])=>`<span data-count-kind="${kind}" title="${esc(title)}"><i>${letter}</i><b>${n}</b></span>`).join('')||'<span class="nf-calendar-empty">—</span>'}</span></button>`).join('')}
+ ${days.map(d=>`<button type="button" class="nf-calendar-day${d.date===now?' is-today':''}" data-field-calendar-day="${d.date}" aria-label="${esc(fieldDateLabel(d.date))}: ${d.logged} logged, ${d.appointments} appointments, ${d.preferred} sites with preferred hours" aria-pressed="${d.date===day}"${d.date===now?' aria-current="date"':''}><span><b>${d.day}</b><small>${fieldWeekdays[d.weekday]}</small></span><span class="nf-calendar-counts" aria-hidden="true">${[['planned',plannedCounts[d.date],'M','Explicit planned visits'],['logged',d.logged,'L','Logged visits'],['appointments',d.appointments,'A','Appointments'],['preferred',d.preferred,'P','Preferred hours']].filter(([,n])=>n>0).map(([kind,n,letter,title])=>`<span data-count-kind="${kind}" title="${esc(title)}"><i>${letter}</i><b>${n}</b></span>`).join('')||'<span class="nf-calendar-empty">—</span>'}</span></button>`).join('')}
  </div>`;
 }
 function planAppointmentList(ctx,rows,now){
+ const done=ctx.completedNotificationKeys?.()||new Set();
  if(!rows.length)return '<p class="nf-muted">No saved appointments for this selection. Try All dates or clear your search.</p>';
- return `<div class="nf-appointment-list">${rows.map(v=>`<article class="nf-appointment"><div><span class="nf-appointment-date">${esc(fieldDateLabel(v.followUp))}</span><span class="nf-appointment-status" data-period="${v.followUp<now?'past':v.followUp===now?'today':'upcoming'}">${v.followUp<now?'Past date':v.followUp===now?'Today':'Upcoming'}</span></div><strong><bdi>${esc(v.customerName||'Unknown destination')}</bdi></strong><small><bdi>${esc(v.area||'—')}</bdi> · ${esc(fieldType(v.type))}${management(ctx)?' · '+esc(fieldRepName(ctx,v)):''}</small><small>Follow-up set during the visit on ${esc(fieldDateLabel(v.date))}</small>${v.notes?`<p dir="auto">${esc(v.notes)}</p>`:''}</article>`).join('')}</div>`;
+ return `<div class="nf-appointment-list">${rows.map(v=>`<article class="nf-appointment"><div><span class="nf-appointment-date">${esc(fieldDateLabel(v.followUp))}</span><span class="nf-appointment-status" data-period="${done.has('follow-up:'+v.id+':'+v.followUp)?'done':v.followUp<now?'past':v.followUp===now?'today':'upcoming'}">${done.has('follow-up:'+v.id+':'+v.followUp)?'Done':v.followUp<now?'Overdue':v.followUp===now?'Today':'Upcoming'}</span></div><strong><bdi>${esc(v.customerName||'Unknown destination')}</bdi></strong><small><bdi>${esc(v.area||'—')}</bdi> · ${esc(fieldType(v.type))}${management(ctx)?' · '+esc(fieldRepName(ctx,v)):''}</small><small>Follow-up set during the visit on ${esc(fieldDateLabel(v.date))}</small>${v.notes?`<p dir="auto">${esc(v.notes)}</p>`:''}</article>`).join('')}</div>`;
 }
 function planAvailabilityList(ctx,rows,day){
  if(!day)return '<p class="nf-muted">Choose an exact date above or a day on the calendar to see preferred visiting hours for that weekday.</p>';
@@ -226,8 +230,9 @@ function planLoggedList(ctx,rows,day){
  if(!rows.length)return '<p class="nf-muted">No visits logged on this day.</p>';
  return table(['Destination','Type','Area',...(management(ctx)?['Representative']:[])],rows.map(v=>[v.customerName,fieldType(v.type),v.area,...(management(ctx)?[fieldRepName(ctx,v)]:[])]));
 }
-export function mountField(root,{context,visits,kind,issueGift}){
- let month=today().slice(0,7),area='',day='',appointmentQuery='',availabilityQuery='',allDates=false,msg='',err=false,draftId=crypto.randomUUID(),saving=false;
+export function mountField(root,{context,visits,kind,issueGift,initialDay=''}){
+ let month=(dayOK(initialDay)?initialDay:today()).slice(0,7),area='',day=dayOK(initialDay)?initialDay:'',appointmentQuery='',availabilityQuery='',allDates=false,msg='',err=false,draftId=crypto.randomUUID(),saving=false;
+ const planEditorState={dates:[],areas:[],entities:[],rep:'',time:'',notes:'',edit:null,lastDay:''};
  function renderAppointments(){
   const c=context(),rows=fieldAppointments(c,visits(),{month,day,area,query:appointmentQuery,allDates});
   const list=root.querySelector('[data-field-appointment-list]'),summary=root.querySelector('[data-field-appointment-summary]');if(!list||!summary)return;
@@ -248,15 +253,17 @@ export function mountField(root,{context,visits,kind,issueGift}){
    const rows=monthlyPlan(c,all,month,area),days=fieldCalendar(c,all,month,area),now=today();
    if(day&&!days.some(d=>d.date===day))day='';
    const dayRows=fieldPlanVisits(c,all,area).filter(v=>v.date===day);
-   root.innerHTML=`<div class="nf nx-field-plan">${heading('Monthly field plan','Choose any date to find recorded preferred visit hours, saved follow-up appointments and logged visits. Monthly coverage remains separate.')}${panel('Plan filters',`<div class="nf-grid nx-plan-filters">${field('Month',`<input data-field-month type="month" value="${esc(month)}">`)}${field('Area',`<select data-field-area>${options(areas,'All areas',area)}</select>`)}${field('Day',`<select data-field-day>${options(days.map(d=>({id:d.date,name:fieldDateLabel(d.date)})),'All days of this month',day)}</select>`)}</div>`)}
-   ${panel('Month calendar',planCalendarHtml(days,month,day,now))}
+   root.innerHTML=`<div class="nf nx-field-plan">${heading('Monthly field plan','Build your own plan, compare with actual visits, and find follow-up dates and preferred hours.')}${panel('Plan filters',`<div class="nf-grid nx-plan-filters">${field('Month',`<input data-field-month type="month" value="${esc(month)}">`)}${field('Area',`<select data-field-area>${options(areas,'All areas',area)}</select>`)}${field('Day',`<select data-field-day>${options(days.map(d=>({id:d.date,name:fieldDateLabel(d.date)})),'All days of this month',day)}</select>`)}</div>`)}
+   ${panel('Month calendar',planCalendarHtml(days,month,day,now,planRecords(c,readLocal(fieldPlanKey),all,{month,asOf:now,areas:area?[area]:[]})))}
+   <div data-field-plan-editor></div>
    <div class="nx-plan-lookup">
    ${panel('Preferred visit times by date',`<p class="nf-muted">Find doctors, clinics or other sites with saved weekly visiting hours for a specific date. Manage preferences in Client Directory. These times are not booked appointments.</p><div class="nf-grid nf-appointment-filters">${field('Find preferred hours on',`<input type="date" data-field-availability-date value="${esc(day)}">`)}${field('Search preferred hours',`<input type="search" data-field-availability-search value="${esc(availabilityQuery)}" placeholder="Name, area, specialty, time…" autocomplete="off" dir="auto">`)}</div><p data-field-availability-summary class="nf-muted" role="status"></p><div data-field-availability-list></div>`)}
    ${panel('Appointments',`<p class="nf-muted">Search your saved follow-up dates from Field Visits by destination, date, area or notes. Select All dates to find appointments in other months.</p><div class="nf-grid nf-appointment-filters">${field('Search appointments',`<input type="search" data-field-appointment-search value="${esc(appointmentQuery)}" placeholder="Destination, date, notes…" autocomplete="off" dir="auto">`)}<button class="button ghost nf-all-dates" type="button" data-field-all-dates aria-pressed="${allDates}">${allDates?'Use selected month / day':'All dates'}</button></div><p data-field-appointment-summary class="nf-muted" role="status"></p><div data-field-appointment-list></div>`)}
    </div>
    ${panel(day?'Visits logged · '+fieldDateLabel(day):'Visits logged by day',planLoggedList(c,dayRows,day))}
-   ${panel('Scheduled coverage · entire month',`<p class="nf-muted">${rows.reduce((n,x)=>n+x.remaining,0)} visits remaining · ${rows.length} entities with a visit frequency</p>`+table(['Entity','Area','Representative','Preferred time','Planned','Logged','Remaining'],rows.map(x=>[x.name,x.area,c.reps?.find(r=>r.id===planRep(x))?.name||'—',x.bestTime||'—',x.planned,x.done,x.remaining])))}</div>`;
+   ${panel('Visit frequency goals · entire month',`<p class="nf-muted">${rows.reduce((n,x)=>n+x.remaining,0)} visits remaining · ${rows.length} entities with a visit frequency</p>`+table(['Entity','Area','Representative','Preferred time','Planned','Logged','Remaining'],rows.map(x=>[x.name,x.area,c.reps?.find(r=>r.id===planRep(x))?.name||'—',x.bestTime||'—',x.planned,x.done,x.remaining])))}</div>`;
    renderAppointments();renderAvailability();
+   mountPlanEditor(root.querySelector('[data-field-plan-editor]'),{context,month,day,visits,read:()=>readLocal(fieldPlanKey),write:rows=>writeLocal(fieldPlanKey,rows),refresh:async reload=>{if(reload&&cloudLive())await loadShared(fieldPlanKey);render();},asOf:now,canEdit:!cloudLive()||(!globalThis.NexCloud.previewing?.()&&canWriteScreen(cloudId(),'plan')),state:planEditorState});
   }else{
    const allGifts=readLocal(stockKey),giftRows=visibleGifts(allGifts,c,month), linked=all.filter(v=>v.rep===active).slice().reverse().map(v=>({id:v.id,name:v.date+' · '+v.customerName}));
    const entities=giftRecipients(c,giftRows),products=(c.products||[]).filter(p=>p.active!==false),summary=giftSummary(giftRows);
@@ -286,5 +293,6 @@ export function mountField(root,{context,visits,kind,issueGift}){
  if(dateToggle){allDates=!allDates;dateToggle.setAttribute('aria-pressed',String(allDates));dateToggle.textContent=allDates?'Use selected month / day':'All dates';renderAppointments();return;}
  const b=e.target.closest?.('[data-gift-issue]');if(!b||saving||!issueGift||!cloudLive()||cloudId()?.role!=='country')return;const g=readLocal(stockKey).find(x=>x.id===b.dataset.giftIssue);if(!g||g.stockStatus!=='pending')return;if(!confirm('Confirm warehouse issue: '+g.name+' × '+g.qty+'? Stock and actual cost will be posted exactly once.'))return;saving=true;b.disabled=true;try{await issueGift(g.id);await loadShared(stockKey);msg='Product gift issued in inventory.';err=false;render();}catch(x){const n=root.querySelector('.nf-feedback');n.textContent=x.message;n.setAttribute('role','alert');}finally{saving=false;b.disabled=false;}};
  root.onsubmit=async e=>{if(!e.target.matches('[data-gift-form]'))return;e.preventDefault();const submitter=e.submitter;if(saving||submitter?.disabled)return;saving=true;if(submitter)submitter.disabled=true;try{const g=makeGift(Object.fromEntries(new FormData(e.target)),context(),visits(),{id:()=>draftId});if(cloudLive()){const id=cloudId();await putShared(stockKey,{...g,repId:g.owner,ownerUid:id.uid});}else writeLocal(stockKey,[...readLocal(stockKey),g]);draftId=crypto.randomUUID();month=g.date.slice(0,7);msg=giftIsProduct(g)?'Product gift requested. Stock is not deducted until GM confirms issue.':'Gift recorded.';err=false;render();}catch(x){const n=root.querySelector('.nf-feedback');n.textContent=x.message;n.setAttribute('role','alert');}finally{saving=false;if(submitter)submitter.disabled=false;}};
- loadForPage(root,kind==='plan'?['nex-wellness.field-visits.v1']:[stockKey,'nex-wellness.field-visits.v1'],render);
+ if(kind==='plan'){const complete=()=>{if(root.isConnected)renderAppointments();else window.removeEventListener('nex-reminder-completed',complete);};window.addEventListener('nex-reminder-completed',complete);}
+ loadForPage(root,kind==='plan'?['nex-wellness.field-visits.v1',fieldPlanKey]:[stockKey,'nex-wellness.field-visits.v1'],render);
 }

@@ -1,7 +1,8 @@
-import {OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=2027010206';
+import {creditCollectionCommand} from './nex-collections-model.mjs?v=2027010207';
+import {canWriteScreen,OWNER,supervisorScreens,normalizedPermissions,canReadCollection,canWriteCollection,repRoles,repEntityEditing,canManageRepEntityEditing} from './nex-access.mjs?v=2027010207';
 export const isLive=()=>new URLSearchParams(location.search).get('demo')!=='1'&&(new URLSearchParams(location.search).get('live')==='1'||!['localhost','127.0.0.1','::1'].includes(location.hostname));
 const roles=['mr','rep2','rep3','rep4','supervisor','country'];
-const scopedRep=new Set(['entities','sales','targets','forecasts','visits','gifts','orders','pharmacyCollections','pharmacyReceipts']);
+const scopedRep=new Set(['entities','sales','targets','forecasts','visits','fieldPlans','gifts','orders','pharmacyCollections','pharmacyReceipts']);
 const scopedHR=new Set(['leaves','payroll','leaveBalances']);
 let auth, db, sdk, user, profile, preview=null, monitor, authMonitor, startup, generation=0;
 const emailOf=u=>(u?.email||'').trim().toLowerCase();
@@ -117,7 +118,7 @@ function visibleRecord(c,d,id){
 function scopedEmpty(c){const me=identity();return !readAllowed(c)||preview&&((c==='notifications')||(scopedHR.has(c)&&me.role!=='country'&&!(me.employeeUid||me.uid)));}
 const mapped=s=>({...s.data(),id:s.id});
 export async function list(c,opts){if(scopedEmpty(c))return [];const snap=await sdk.getDocsFromServer(queryFor(c,opts));return snap.docs.map(mapped).filter(d=>visibleRecord(c,d,d.id));}
-const backupCollections=new Set(['users','repSlots','entities','products','sales','targets','forecasts','visits','gifts','leaves','payroll','orders','orderCounters','inventory','leaveBalances','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','financeDocuments','financeDocumentFiles','audit','migrationReview']);
+const backupCollections=new Set(['users','repSlots','entities','products','sales','targets','forecasts','visits','fieldPlans','gifts','leaves','payroll','orders','orderCounters','inventory','leaveBalances','orderPrivate','invoiceRefs','onlineRefs','inventoryPrivate','inventoryLedger','financeLedger','financeAccounts','financeDocuments','financeDocumentFiles','audit','migrationReview']);
 export async function backupList(c){must();if(!actualOwner()||preview||!backupCollections.has(c))throw Error('Owner backup access required.');const snap=await sdk.getDocsFromServer(queryFor(c));return snap.docs.map(s=>({id:s.id,data:s.data()}));}
 export async function get(c,id){if(scopedEmpty(c))return null;const s=await sdk.getDocFromServer(ref(c,id));return s.exists()&&visibleRecord(c,s.data(),id)?mapped(s):null;}
 const clean=o=>JSON.parse(JSON.stringify(o));
@@ -125,6 +126,24 @@ export async function create(c,id,record){return transaction(async tx=>{if(await
 export async function put(c,id,record){writable(c,record);const r=clean(record);await sdk.setDoc(ref(c,id),r);return {...r,id};}
 export function watch(c,callback,opts={}){if(scopedEmpty(c)){return ()=>{};}return sdk.onSnapshot(queryFor(c,opts),s=>{if(!s.metadata.fromCache)callback(s.docs.map(mapped).filter(d=>visibleRecord(c,d,d.id)));},err=>opts.onError?.(err));}
 export async function transaction(fn){must();if(preview)throw Error('Owner preview is read-only.');return sdk.runTransaction(db,async t=>fn({get:async(c,id)=>{const s=await t.get(ref(c,id));return s.exists()?mapped(s):null;},put:(c,id,data)=>{writable(c,data);t.set(ref(c,id),clean(data));},create:(c,id,data)=>{writable(c,data);t.set(ref(c,id),clean(data));}}));}
+// Dedicated credit-collection transaction reads only the safe commercial
+// projection. Private account transforms are validated against an immutable
+// ledger event and matching projection by Firestore; no private reads.
+export async function collectCredit(cmd){
+ must();if(preview||!canWriteScreen(identity(),'finance')||!validateId(cmd.orderId))throw Error('Collection access denied.');
+ const actor=identity(),eventId=cmd.eventId,at=new Date().toISOString();
+ return sdk.runTransaction(db,async t=>{
+  const snapshot=await t.get(ref('pharmacyCollections',cmd.orderId));
+  if(!snapshot.exists())throw Error('Credit invoice is not verified.');
+  const summary=mapped(snapshot),change=creditCollectionCommand(summary,cmd,actor,at,eventId);
+  const e=change.event,delta=change.pending?{chequePendingFils:sdk.increment(e.amountFils),cheques:sdk.arrayUnion(e.afterCheque),receiptKeys:sdk.arrayUnion(e.receiptKey),creditChequeCount:sdk.increment(1)}:
+   {paidFils:sdk.increment(e.amountFils),receiptKeys:sdk.arrayUnion(e.receiptKey)};
+  t.update(ref('financeAccounts',cmd.orderId),{...delta,updatedAt:at,lastFinanceEventId:eventId});
+  t.set(ref('financeLedger',eventId),e);t.set(ref('pharmacyCollections',cmd.orderId),change.projection);
+  if(change.receipt)t.set(ref('pharmacyReceipts',eventId),change.receipt);
+  return {remainingFils:change.projection.invoicedFils-change.projection.collectedFils,pending:change.pending};
+ });
+}
 // Dedicated one-field capability: do not give a supervisor user-admin write access.
 export async function setRepEntityEditing(email,enabled){
  must();if(preview||!canManageRepEntityEditing(identity())||typeof enabled!=='boolean'||!validateId(email))throw Error('Not authorized to manage client-directory edit access.');
@@ -142,7 +161,7 @@ export async function setRepCoverage(repId,expected,areas){
   t.update(slotRef,{coverageAreas:areas});
  });
 }
-export const cloud={isLive,initialize,resume,signIn,signOut,rememberPreference,identity,list,backupList,get,put,create,watch,transaction,actualOwner,previewing,beginPreview,endPreview,readAllowed,setRepEntityEditing,setRepCoverage};
+export const cloud={isLive,initialize,resume,signIn,signOut,rememberPreference,identity,list,backupList,get,put,create,watch,transaction,actualOwner,previewing,beginPreview,endPreview,readAllowed,setRepEntityEditing,setRepCoverage,collectCredit};
 if(typeof globalThis!=='undefined')globalThis.NexCloud=cloud;
 // Account removal is a logical deletion: revoke access immediately but retain the
 // immutable email, UID and territory binding for historic documents and audit.

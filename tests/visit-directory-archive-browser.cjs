@@ -38,7 +38,7 @@ const server=createServer((req,res)=>{try{
 
  try{
   const p=await load('rep','',true);
-  await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page=visits]').click());
+  await p.evaluate(()=>document.querySelector('#sidebar-nav [data-workspace-group=visits]').click());await p.locator('#nx-workspace-tabs [data-page=visits]').click();
   await p.getByRole('button',{name:'Log visit'}).click();
   const form=p.locator('[data-nxcrm-entry]');
   assert.equal(await form.locator('[name=customerId]').isDisabled(),true);
@@ -84,6 +84,7 @@ const server=createServer((req,res)=>{try{
   await p.locator('.nx-client-title strong').and(p.getByText('Doctor with hours',{exact:true})).waitFor();
   assert.deepEqual(await p.evaluate(()=>Object.values(fixtureData.db.entities).find(x=>x.name==='Doctor with hours').visitAvailability),[{weekday:1,from:'10:00',to:'12:00'}]);
   const doc=p.locator('article.nf-entry').filter({has:p.locator('.nx-client-title strong').and(p.getByText('Arabic doctor',{exact:true}))});
+  await doc.locator('.nx-client-summary').click();
   await doc.getByText('Edit client details',{exact:true}).click();
   await doc.getByRole('button',{name:'+ Add weekday / time'}).click();
   await doc.locator('[name=visitAvailDay_0]').selectOption('1');await doc.locator('[name=visitAvailFrom_0]').fill('13:00');await doc.locator('[name=visitAvailTo_0]').fill('16:00');
@@ -95,7 +96,7 @@ const server=createServer((req,res)=>{try{
   assert.equal(await p.locator('.nx-client-title strong').and(p.getByText('Arabic doctor',{exact:true})).count(),0);
   assert.equal(await p.evaluate(()=>fixtureData.db.entities.c2.active),false);
   assert.equal(await p.evaluate(()=>fixtureData.db.entities.c2.archivedByUid),'rep');
-  await p.evaluate(()=>document.querySelector('#sidebar-nav [data-page=visits]').click());await p.getByRole('button',{name:'Log visit'}).click();
+  await p.evaluate(()=>document.querySelector('#sidebar-nav [data-workspace-group=visits]').click());await p.locator('#nx-workspace-tabs [data-page=visits]').click();await p.getByRole('button',{name:'Log visit'}).click();
   await p.locator('[name=visitArea]').selectOption(JSON.stringify(['Amman','صويفية']));
   assert(!(await p.locator('[name=customerId] option').allTextContents()).includes('Arabic doctor'));
   assert(await p.evaluate(()=>document.scrollingElement.scrollWidth<=innerWidth+1));await p.close();

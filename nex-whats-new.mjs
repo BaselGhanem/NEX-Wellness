@@ -1,19 +1,19 @@
-const version='2026-12-19-foundation-to-people';
+const version='2027-01-02-evolution';
 const key='nex-wellness.release-notes';
 const copy={
- en:{label:'RELEASE NOTES',title:'What’s new',subtitle:'Four improvements to how the NEX team works, from the first visit to the monthly close.',open:'What’s new',language:'العربية',close:'Close',done:'Got it',footer:'For the presentation: records stay in this browser. Use fictional details in People and Payroll.',
+ en:{label:'NEX EVOLUTION · 02.01.27',title:'What’s new',subtitle:'A simpler commercial workspace, designed around your daily work.',open:'What’s new',language:'العربية',close:'Close',done:'Got it',footer:'Every screen follows your assigned access. Historical records are preserved.',
  items:[
- ['Client directory & pricing','Add pharmacies, doctors, warehouses and health centers. New entities are assigned to their representative immediately and can be reassigned by management. Orders alone require approval. One price per product; saved orders keep their price. The GM can manage demo profiles.'],
- ['Field visits & coverage','Plan monthly visits by territory and frequency. Record joint visits with the supervisor or GM. A pharmacy visit shows all-time quantity sold and the last sale per item; enter actual consumption separately. Add an optional sample and see your monthly gift costs.'],
- ['Channels, forecasts & targets','Supervisors enter Instagram and website orders manually; the GM approves them. Reps enter a monthly forecast per pharmacy and item. Sales value and visit count have separate targets.'],
- ['People & payroll','Request and review leave. The GM prepares salaries and commissions and enters social security contribution rates. Employees see their own finalized sample payslip.']
+ ['A cleaner workspace','Related screens now sit together. Pharmacy profiles are visible without typing; expand client cards to edit details. Authorized managers can correct client types.'],
+ ['Field planning & reminders','Build a monthly plan by area and preferred visiting times. Follow planned and actual visits, and use notifications to manage today’s tasks and overdue follow-ups.'],
+ ['Orders & pricing','Trade orders and Website / Instagram orders share a workspace. Online channels use public prices; authorized product editors can change them separately. Saved historical prices are preserved.'],
+ ['Simple collections','Review credit customers, record actual receipts, see outstanding amounts and previous collection movements. Direct payments remain separate.']
  ]},
- ar:{label:'تحديثات النظام',title:'شو الجديد في NEX؟',subtitle:'اربع تحديثات من تعريف الجهة والزيارة لغاية المبيعات وكشف الشهر.',open:'شو الجديد',language:'English',close:'اغلاق',done:'تمام',footer:'نسخة العرض تحفظ البيانات داخل نفس المتصفح. استخدم بيانات وهمية في الموارد البشرية والرواتب.',
+ ar:{label:'NEX EVOLUTION · 02.01.27',title:'شو الجديد في NEX؟',subtitle:'تجربة ابسط تناسب شغلك اليومي.',open:'شو الجديد',language:'English',close:'اغلاق',done:'تمام',footer:'كل شاشة حسب صلاحيات المستخدم، والسجلات السابقة محفوظة.',
  items:[
- ['الجهات والتسعير','اضافة صيدلية او طبيب او مستودع او مركز صحي. الجهة بتنربط بالمندوب فورا، والادارة بتقدر تعيد تعيينها. الموافقات للطلبيات فقط. لكل منتج تسعيرة وحدة والطلبيات المحفوظة بتحتفظ بسعرها. المدير العام بيدير ملفات العرض.'],
- ['الزيارات والتغطية','خطة زيارات شهرية حسب المنطقة والتكرار. زيارة مشتركة مع المشرف او المدير العام. لكل صنف بالصيدلية بتشوف اجمالي المبيعات وتاريخ آخر بيعة، وبتسجل السحب الفعلي منفصل. العينة اختيارية، وكشف الهدايا الشهري بيبين تكلفتها على الشركة.'],
- ['قنوات البيع والتوقعات والاهداف','المشرف بدخل طلبات انستغرام والموقع يدويا والمدير العام بعتمدها. المندوب بدخل توقع شهري لكل صنف وصيدلية. هدف المبيعات بالقيمة منفصل عن هدف الزيارات بالعدد.'],
- ['الموارد البشرية والرواتب','طلبات الاجازة ومراجعتها، وحساب الرواتب والعمولات والضمان حسب المدخلات المعتمدة. كل موظف بيشوف كشفه التجريبي بعد اعتماده.']
+ ['مساحة عمل مرتبة','دمج الشاشات المتشابهة، عرض الصيدليات مباشرة، وبطاقات مختصرة قابلة للتوسيع. الادارة بتقدر تصحح نوع العميل حسب الصلاحيات.'],
+ ['الخطة الميدانية والتذكيرات','بناء خطة شهرية حسب المناطق واوقات الزيارات المفضلة، متابعة المخطط والمنفذ، واشعارات المهام والمتابعات المستحقة.'],
+ ['الطلبيات والاسعار','طلبات الصيدليات والموقع وانستغرام بمكان واحد. سعر البيع للجمهور منفصل وقابل للتعديل حسب الصلاحيات؛ اسعار الطلبيات السابقة محفوظة.'],
+ ['تحصيل ابسط','متابعة ذمم العملاء وتسجيل التحصيل الفعلي وعرض المتبقي وسجل التحصيلات، مع فصل الدفع المباشر.']
  ]}
 };
 export function welcomeState(storage){

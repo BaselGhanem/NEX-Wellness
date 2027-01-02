@@ -33,7 +33,7 @@ before(async()=>{
    setDoc(ref(d,'users',emails.sup),user(emails.sup,'supervisor','',ids.sup)),
    setDoc(ref(d,'repSlots','NE-01'),{email:emails.rep,repId:'NE-01'}),
    setDoc(ref(d,'repSlots','NE-02'),{email:emails.rep2,repId:'NE-02'}),
-   setDoc(ref(d,'products','p1'),{id:'p1',price:1.25,active:true}),
+   setDoc(ref(d,'products','p1'),{id:'p1',price:1.25,publicPrice:6.99,active:true}),
    setDoc(ref(d,'entities','ph1'),{id:'ph1',repId:'NE-01',type:'pharmacy',active:true}),
    setDoc(ref(d,'entities','ph2'),{id:'ph2',repId:'NE-02',type:'pharmacy',active:true}),
    setDoc(ref(d,'inventoryPrivate','p1'),{productId:'p1',batches:[]}),
@@ -151,7 +151,7 @@ test('server rejects forged quantities, repeated SKUs, inactive products, false 
  const draft=order('status-event');await assertSucceeds(setDoc(ref(rep,'orders',draft.id),draft));const sent=advance(draft,'mr','supervisor','Submitted');await assertSucceeds(setDoc(ref(rep,'orders',draft.id),sent));
  await assertFails(setDoc(ref(sup,'orders',draft.id),advance(sent,'supervisor','commercial','Rejected')));
  await assertSucceeds(setDoc(ref(sup,'orders',draft.id),advance(sent,'supervisor','commercial','Approved')));
- const online={...order('online-guard'),repId:'ONLINE',customerId:'ONLINE',createdBy:ids.sup,status:'commercial',source:'website',recipient:'QA',reference:'QA-ref',history:[history('supervisor',null,'commercial','Created')]};
+ const online={...order('online-guard'),repId:'ONLINE',customerId:'ONLINE',createdBy:ids.sup,status:'commercial',source:'website',recipient:'QA',reference:'QA-ref',lines:[{productId:'p1',qty:2,bonus:1,priceFils:6990}],history:[history('supervisor',null,'commercial','Created')]};
  await assertFails(setDoc(ref(sup,'orders',online.id),{...online,reference:''}));
  await assertFails(setDoc(ref(sup,'orders',online.id),{...online,unsafe:'forged'}));
  await assertSucceeds(setDoc(ref(sup,'orders',online.id),online));

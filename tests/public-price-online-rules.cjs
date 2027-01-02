@@ -1,0 +1,47 @@
+const {test,before,after}=require('node:test');
+const {readFileSync}=require('node:fs');
+const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+const {doc,setDoc,getDoc}=require('firebase/firestore');
+const address=process.env.FIRESTORE_EMULATOR_HOST;
+if(!/^127\.0\.0\.1:\d+$/.test(address||''))throw Error('Local emulator only.');
+const [host,port]=address.split(':');
+const names=[['NX-CEZM',6990],['NX-SHF',20990],['NX-HMC',25990],['NX-VCBS',33990],['NX-CFS',37990]];
+let env,owner,sup,rep;
+const now='2027-01-02T09:00:00Z',actor=(uid,email)=>env.authenticatedContext(uid,{email,email_verified:true,firebase:{sign_in_provider:'google.com'}}).firestore();
+const ref=(d,c,id)=>doc(d,c,id);
+const person=(email,uid,role,repId='',permissions={})=>({email,uid,role,repId,active:true,person:'QA',permissions});
+const order=(id,lines)=>({id,repId:'ONLINE',customerId:'ONLINE',createdBy:'sup',source:'website',recipient:'Buyer',reference:id,lines,payment:'cash',chequeDate:'',note:'',status:'commercial',version:1,updatedAt:now,history:[{role:'supervisor',action:'Created',from:null,to:'commercial',at:now}]});
+const qty=(sku,priceFils,qty=1)=>({productId:sku,priceFils,qty,bonus:0});
+const edit=(o,lines)=>({...o,lines,version:o.version+1,history:[...o.history,{role:'supervisor',action:'Updated',from:'commercial',to:'commercial',at:now}]});
+before(async()=>{
+ env=await initializeTestEnvironment({projectId:'demo-nex-public-price',firestore:{host,port:+port,rules:readFileSync('firestore.rules','utf8')}});
+ owner=actor('owner','baselghanem21@gmail.com');sup=actor('sup','sup@example.invalid');rep=actor('rep','rep@example.invalid');
+ await env.withSecurityRulesDisabled(async c=>{const d=c.firestore();
+  await Promise.all([setDoc(ref(d,'users','sup@example.invalid'),person('sup@example.invalid','sup','supervisor')),setDoc(ref(d,'users','rep@example.invalid'),person('rep@example.invalid','rep','mr','NE-01')),setDoc(ref(d,'repSlots','NE-01'),{email:'rep@example.invalid',repId:'NE-01'}),...names.map(([sku])=>setDoc(ref(d,'products',sku),{id:sku,price:4,active:true})),setDoc(ref(d,'products','not-configured'),{id:'not-configured',price:4,active:true})]);});
+});
+after(async()=>env?.cleanup());
+test('rules secure five-SKU public defaults, prevent reps and trade-price spoofing, retain existing quote across changes',async()=>{
+ const lines=names.map(([id,p])=>qty(id,p)).sort((a,b)=>a.productId<b.productId?-1:1),o=order('online-public',lines);
+ await assertFails(setDoc(ref(rep,'orders','bad-rep'),{...o,id:'bad-rep'}));
+ await assertFails(setDoc(ref(sup,'orders','bad-price'),order('bad-price',[qty(names[0][0],4000)])));
+ await assertFails(setDoc(ref(sup,'orders','no-public'),order('no-public',[qty('not-configured',4000)])));
+ await assertFails(setDoc(ref(sup,'orders','duplicate-sku'),order('duplicate-sku',[qty(names[0][0],6990),qty(names[0][0],6990,2)])));
+ await assertSucceeds(setDoc(ref(sup,'orders',o.id),o));
+ await assertFails(getDoc(ref(rep,'orders',o.id)));
+ await assertFails(setDoc(ref(rep,'products',names[0][0]),{price:4,publicPrice:8}));
+ await assertFails(setDoc(ref(owner,'products',names[0][0]),{price:4,publicPrice:-1}));
+ await assertSucceeds(setDoc(ref(owner,'products',names[0][0]),{id:names[0][0],price:4,publicPrice:8,active:true}));
+ await assertFails(setDoc(ref(sup,'orders','stale-public'),order('stale-public',[qty(names[0][0],6990)])));
+ await assertSucceeds(setDoc(ref(sup,'orders','fresh-public'),order('fresh-public',[qty(names[0][0],8000)])));
+ await assertFails(setDoc(ref(sup,'orders',o.id),edit(o,[qty(names[0][0],8000,2),...lines.slice(1)])));
+ await assertSucceeds(setDoc(ref(sup,'orders',o.id),edit(o,[qty(names[0][0],6990,2),...lines.slice(1)])));
+ // Retain the original order of legacy accepted price snapshots when editing quantities.
+ const legacy=order('legacy-unsorted',names.map(([id])=>qty(id,4000)));
+ await env.withSecurityRulesDisabled(async c=>setDoc(ref(c.firestore(),'orders',legacy.id),legacy));
+ const retained=legacy.lines.map(l=>({...l,qty:2}));
+ await assertSucceeds(setDoc(ref(sup,'orders',legacy.id),edit(legacy,retained)));
+ await env.withSecurityRulesDisabled(async c=>setDoc(ref(c.firestore(),'users','sup@example.invalid'),person('sup@example.invalid','sup','supervisor','',{online:'hidden',orders:'edit',settings:'view'})));
+ const hidden=actor('sup','sup@example.invalid');
+ await assertFails(setDoc(ref(hidden,'orders','hidden'),order('hidden',[qty(names[0][0],8000)])));
+ await assertFails(setDoc(ref(hidden,'products',names[0][0]),{id:names[0][0],price:4,publicPrice:9,active:true}));
+});

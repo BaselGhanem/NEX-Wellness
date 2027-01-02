@@ -114,3 +114,27 @@
  .nw-studio .nw-row-id small{margin:0;white-space:normal;text-align:right}
  .nw-studio .nw-row-arrow{display:none}
 }
+
+/* Evolution: one compact navigation rail for related work, with independently gated sections. */
+.nx-workspace-tabs[hidden]{display:none!important}
+.nx-workspace-tabs{max-width:1550px;margin:16px auto 0;padding-inline:clamp(14px,2.8vw,40px);display:flex;align-items:center;gap:14px;min-width:0}
+.nx-workspace-tab-label{display:grid;gap:3px;flex:0 0 auto;padding:4px 0}
+.nx-workspace-tab-label .eyebrow{font-size:.59rem;letter-spacing:.14em;color:#876457}
+.nx-workspace-tab-label strong{font-size:1.02rem;color:#3f2926}
+.nx-workspace-tab-options{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0;padding:5px 6px;border:1px solid #e5d4c9;border-radius:17px;background:#fff9f5;box-shadow:0 5px 16px #43261c09}
+.nx-workspace-tab-options button{border:1px solid transparent;min-height:42px;padding:8px 14px;border-radius:12px;color:#77534b;background:transparent;font:inherit;font-size:.82rem;font-weight:700;cursor:pointer;transition:background .18s,border-color .18s}
+.nx-workspace-tab-options button[aria-current="page"]{background:#863e36;color:#fff;border-color:#863e36;box-shadow:0 3px 8px #863e3622}
+.nx-workspace-tab-options button:not([aria-current="page"]):hover{background:#f4e4da;color:#472923}
+.nx-workspace-tab-options button:focus-visible{outline:2px solid #822f48;outline-offset:2px}
+.nx-workspace-tabs:not([hidden])+.view{padding-top:12px}
+.view .directory-search-wrap{max-width:none;width:100%}
+.view .directory-results{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px}
+.view .directory-results button{min-height:58px;border-radius:13px;border-color:#eadad0;box-shadow:0 2px 6px #5c383509}
+.view .directory-results button strong{line-height:1.35}
+.view .directory-results button:hover{background:#fff4ee;border-color:#a76457}
+.view .directory-search-wrap [data-directory-more]{min-height:44px}
+@media(max-width:1024px){.nx-workspace-tabs{align-items:flex-start;gap:8px;flex-direction:column}.nx-workspace-tab-options{width:100%}}
+@media(max-width:560px){.nx-workspace-tabs{margin:8px 0 0;padding-inline:12px;gap:5px}.nx-workspace-tab-label{display:flex;align-items:center;gap:8px}.nx-workspace-tab-label strong{font-size:.86rem}.nx-workspace-tab-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(104px,100%),1fr));gap:4px;border-radius:14px;padding:4px}.nx-workspace-tab-options button{min-height:44px;padding:5px 7px;font-size:.73rem;line-height:1.2}.view .directory-results{grid-template-columns:1fr}.view .directory-results button{min-height:58px}}
+@media(prefers-reduced-motion:reduce){.nx-workspace-tab-options button{transition:none}}
+.view .directory-results button[aria-current="true"]{background:#fff1e8;border-color:#8b4a3d;box-shadow:inset 3px 0 #8b4a3d;color:#492c25}
+.view .profile-summary+.directory-search-wrap{margin-top:14px}

@@ -4,13 +4,13 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=fils=>'JOD '+(fils/1000).toFixed(3);
 const positiveWhole=x=>Number.isSafeInteger(x)&&x>=0;
 const dateOK=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
-const paymentLabels={cash:'Cash',cheque:'Cheque',bank:'Bank transfer',courier:'COD remittance'};
+const paymentLabels={cash:'Cash',cheque:'Cheque',bank:'Bank transfer',courier:'Courier remittance'};
 export function pharmacyInvoiceSummary(order,account,entity){
- if(order&&Object.hasOwn(order,'source')||order?.status!=='posted'||!entity||entity.type!=='pharmacy'||entity.id!==order.customerId||!order.repId||account?.orderId!==order.id)return null;
+ if(order&&Object.hasOwn(order,'source')||order?.status!=='posted'||account?.settlementType!=='credit'&&entity?.type!=='pharmacy'||entity&&entity.id!==order.customerId||!order.repId||account?.orderId!==order.id)return null;
  const values=[account.receivableFils,account.returnedFils,account.paidFils,account.refundFils,account.chequePendingFils];
  if(!values.every(positiveWhole)||typeof account.invoiceRef!=='string')return null;
  return {id:order.id,orderId:order.id,repId:order.repId,customerId:order.customerId,invoiceRef:account.invoiceRef,
-  payment:['cash','cheque'].includes(order.payment)?order.payment:'unknown',invoicedFils:account.receivableFils-account.returnedFils,collectedFils:account.paidFils-account.refundFils,pendingChequeFils:account.chequePendingFils};
+  payment:['cash','cheque'].includes(order.payment)?order.payment:'unknown',invoicedFils:account.receivableFils-account.returnedFils,collectedFils:account.paidFils-account.refundFils,pendingChequeFils:account.chequePendingFils,...(['credit','cod','direct','unclassified'].includes(account.settlementType)?{settlementType:account.settlementType,dueDate:dateOK(account.dueDate)?account.dueDate:''}:{})};
 }
 export function pharmacyReceipt(order,account,entity,event,id){
  if(!pharmacyInvoiceSummary(order,account,entity)||event?.orderId!==order.id||!positiveWhole(event.amountFils)||event.amountFils===0)return null;
@@ -56,7 +56,7 @@ export function pharmacyCollectionPanel({customer,orders,summaries,receipts,acto
  const visible=(orders||[]).filter(o=>!o.source&&o.customerId===customer.id&&(!actor?.repId||o.repId===actor.repId)&&!['draft','rejected'].includes(o.status));
  const byOrder=new Map(summaries.filter(s=>s.customerId===customer.id&&(!actor?.repId||s.repId===actor.repId)).map(s=>[s.orderId,s]));
  const row=o=>{
-  const s=byOrder.get(o.id),terms=paymentLabels[o.payment]||'Unknown';
+  const s=byOrder.get(o.id),terms=s?.settlementType==='credit'?'Credit': ['cod','direct'].includes(s?.settlementType)?'Direct Payment':paymentLabels[o.payment]||'Unknown';
   const actual=receipts.filter(r=>r.orderId===o.id&&r.customerId===customer.id&&(!actor?.repId||r.repId===actor.repId)&&r.amountFils>0).map(r=>paymentLabels[r.method]).filter(Boolean);
   const received=[...new Set(actual)].join(' / ');
   const balance=s?s.invoicedFils-s.collectedFils:null;
@@ -84,7 +84,7 @@ export function orderCollectionStatus(order,summary,actor){
   (actor?.repId&&actor.repId!==order.repId)||![summary.invoicedFils,summary.collectedFils,summary.pendingChequeFils].every(Number.isSafeInteger)||summary.pendingChequeFils<0)
   return {state:'unknown',status:'Collection not verified',detail:'No verified invoice balance is available. Do not assume paid or unpaid.'};
  const balance=summary.invoicedFils-summary.collectedFils;
- const settlement=({credit:'Credit · Receivables',cod:'COD · Courier settlement',direct:'Direct payment',unclassified:'Unclassified'})[summary.settlementType]||'Not available';
+ const settlement=({credit:'Credit · Receivables',cod:'Direct Payment',direct:'Direct Payment',unclassified:'Unclassified'})[summary.settlementType]||'Not available';
  const status=balance<0?'Customer credit':balance===0?(summary.pendingChequeFils>0?'No balance due · cheque pending':summary.invoicedFils===0?'Closed · no balance due':'Fully collected'):summary.pendingChequeFils>0?(summary.collectedFils>0?'Partly collected · cheque pending':'Not collected · cheque pending'):summary.collectedFils>0?'Partly collected':'Not collected';
  const state=balance<0?'settled':balance===0&&summary.pendingChequeFils===0?'settled':summary.collectedFils>0?'partial':summary.pendingChequeFils>0?'pending':'unpaid';
  return {state,status,settlement,netInvoice:summary.invoicedFils,collected:summary.collectedFils,pendingCheque:summary.pendingChequeFils,balance};

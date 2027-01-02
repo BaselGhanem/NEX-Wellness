@@ -43,7 +43,12 @@ function paymentFields(d){
  if(!['cash','cheque'].includes(payment))fail('Choose Cash or Cheque.');
  const chequeDate=payment==='cheque'?d.chequeDate:'';
  if(payment==='cheque'&&!isIsoDate(chequeDate))fail('Enter a valid cheque date.');
- return {payment,chequeDate};
+ const terms=d.settlementType;
+ if(terms===undefined||terms==='')return {payment,chequeDate}; // compatibility with legacy drafts
+ if(!['direct','credit'].includes(terms))fail('Choose Direct Payment or Credit.');
+ const dueDate=terms==='credit'?String(d.dueDate||''):'';
+ if(terms==='credit'&&!isIsoDate(dueDate))fail('Enter the actual credit due date.');
+ return {payment,chequeDate,settlementType:terms,dueDate};
 }
 function checkStock(state,data,lines,excludeId){
  const stock=new Map(stockRows(state,data,{excludeId}).map(s=>[s.id,s]));
@@ -62,7 +67,7 @@ export function orderAccountRows(data){
  for(const c of data.entities||data.orderEntities||[])rows.set(c.id,c);
  return [...rows.values()];
 }
-export function validateDraft(d,data,{online=false}={}){
+export function validateDraft(d,data,{online=false,savedPrices=new Map()}={}){
  const customer=orderAccountRows(data).find(c=>c.id===d.customerId);
  if(!customer||(!online&&!isTradeBuyer(customer))||(online&&(customer.id!=='ONLINE'||customer.repId!=='ONLINE')))fail('Choose an active pharmacy or clinic from the list.');
  if(!Array.isArray(d.lines)||!d.lines.length||d.lines.length>data.products.length)fail('Enter a quantity for at least one product.');
@@ -71,8 +76,11 @@ export function validateDraft(d,data,{online=false}={}){
   const p=data.products.find(item=>item.id===productId);
   if(!p||p.active===false||used.has(productId)||!Number.isInteger(qty)||qty<1||qty>999)fail('Use one line per product and whole quantities from 1 to 999.');
   if(!Number.isInteger(bonus)||bonus<0||bonus>999)fail('Use a whole bonus quantity from 0 to 999.');
-  used.add(productId);return {productId,qty,bonus,priceFils:Math.round(p.price*1000)};
+  const priceFils=online?(savedPrices.get(productId)??publicPriceFils(p)):Math.round(p.price*1000);
+  if(online&&(!Number.isSafeInteger(priceFils)||priceFils<1))fail('Public price not configured for '+productId+'. Update Product master before taking an online order.');
+  used.add(productId);return {productId,qty,bonus,priceFils};
  });
+ if(online){const positions=new Map([...savedPrices.keys()].map((sku,i)=>[sku,i]));lines.sort((a,b)=>(positions.get(a.productId)??999)-(positions.get(b.productId)??999)||(a.productId<b.productId?-1:a.productId>b.productId?1:0));}
  return {customerId:customer.id,repId:customer.repId,lines,...paymentFields(d),note:String(d.note||'').trim().slice(0,240)};
 }
 export function applyOrder(state,cmd,data,timestamp=new Date().toISOString()){
@@ -177,6 +185,15 @@ export function availableBuyers(role,data){
  return orderAccountRows(data).filter(c=>c.repId===repId&&isTradeBuyer(c));
 }
 export const onlineSources={instagram:'Instagram',website:'Website'};
+// Basel's approved 2027-01-02 public prices. Defaults cover the five stable
+// production SKUs and their demo counterparts; manager edits override them.
+// An unconfigured SKU must never silently use its trade price online.
+const publicPrices=Object.freeze({'NX-CEZM':6.99,'NX-SHF':20.99,'NX-HMC':25.99,'NX-VCBS':33.99,'NX-CFS':37.99,eye:6.99,foam:20.99,cream:25.99,glow:33.99,firm:37.99});
+export function publicPriceFor(product){
+ const raw=product&&Object.hasOwn(product,'publicPrice')?product.publicPrice:publicPrices[product?.id];
+ return typeof raw==='number'&&Number.isFinite(raw)&&raw>0&&Number.isSafeInteger(Math.round(raw*1000))?raw:null;
+}
+export const publicPriceFils=product=>{const price=publicPriceFor(product);return price===null?null:Math.round(price*1000);};
 export function applyOnlineOrder(state,cmd,role,data,at=new Date().toISOString()){
  const {orders,next}=state, i=cmd.type==='online-create'?-1:orders.findIndex(o=>o.id===cmd.id&&o.source),old=orders[i];
  if(cmd.type==='online-create'||cmd.type==='online-edit'){
@@ -186,8 +203,8 @@ export function applyOnlineOrder(state,cmd,role,data,at=new Date().toISOString()
   const source=cmd.source, recipient=String(cmd.recipient||'').trim().slice(0,120),reference=String(cmd.reference||'').trim().slice(0,80);
   if(!Object.hasOwn(onlineSources,source)||recipient.length<2||!reference)fail('Enter the source, buyer name and order reference.');
   if(orders.some(o=>o.id!==old?.id&&o.source===source&&o.reference?.toLowerCase()===reference.toLowerCase()&&o.status!=='rejected'))fail('This source and reference are already registered.');
-  const fields=validateDraft({...cmd,customerId:'ONLINE'}, {...data,customers:[{id:'ONLINE',repId:'ONLINE'}]},{online:true});
-  if(old){const prices=new Map(old.lines.map(l=>[l.productId,l.priceFils]));fields.lines=fields.lines.map(l=>({...l,priceFils:prices.get(l.productId)??l.priceFils}));}
+  const savedPrices=new Map((old?.lines||[]).map(l=>[l.productId,l.priceFils]));
+  const fields=validateDraft({...cmd,customerId:'ONLINE'}, {...data,customers:[{id:'ONLINE',repId:'ONLINE'}]},{online:true,savedPrices});
   checkStock(state,data,fields.lines,old?.id);
   const order={...fields,id:old?.id||'NW-'+next,source,recipient,reference,status:'commercial',version:(old?.version||0)+1,updatedAt:at,history:[...(old?.history||[]),{action:old?'Online order updated':'Online order recorded',role:'supervisor',from:old?'commercial':null,to:'commercial',at}]};
   return {order,state:{orders:old?orders.map(o=>o.id===old.id?order:o):[order,...orders],next:old?next:next+1}};
