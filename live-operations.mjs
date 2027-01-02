@@ -1,8 +1,9 @@
-import {tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010207';
-import {reconcileFacets} from './nex-filters.mjs?v=2027010207';
-import {financeFacets} from './nex-finance.mjs?v=2027010207';
-import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=2027010207';
-import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010207';
+import {stockConsumptionPanel} from './nex-stock-consumption.mjs?v=2027010208';
+import {tradeTaxTotals,TRADE_TAX_RATE} from './order-model.mjs?v=2027010208';
+import {reconcileFacets} from './nex-filters.mjs?v=2027010208';
+import {financeFacets} from './nex-finance.mjs?v=2027010208';
+import {financePanel,encodeEvidence,verifyEvidence,settlementKind,settlementLabels,accountBalance} from './nex-finance.mjs?v=2027010208';
+import {canReadScreen,canWriteScreen} from './nex-access.mjs?v=2027010208';
 // Management-only stock and operational finance surface, integrated into Stock.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'JOD '+(Number(n||0)/1000).toFixed(3);
@@ -54,7 +55,7 @@ export function operationalCSV(kind,rows){
 export function mountLiveOperations(host,{data,stockCommand,financeCommand,orderCommand,reload,initial='warehouse',standalone=false,allowEvidence=true}){
  const cloud=globalThis.NexCloud,actor=cloud?.identity(),gm=actor?.role==='country',stockRead=canReadScreen(actor,'stock'),financeRead=canReadScreen(actor,'finance'),mayEdit=canWriteScreen(actor,'stock'),mayFinanceEdit=canWriteScreen(actor,'finance');if(!cloud?.isLive()||!['country','supervisor'].includes(actor?.role)||!host||(initial==='finance'?!financeRead:!stockRead))return;
  const productOptions=()=>data.products.map(p=>opt(p.id,p.name)).join('');
- let active=initial, busy=false, flash='', filter='all', financeExtra={}, search='', rows={stocks:[],ledger:[],accounts:[],finance:[],orders:[],private:[],visits:[],gifts:[],documents:[]};
+ let active=initial, busy=false, flash='', filter='all', financeExtra={}, search='', editingBatch=null, rows={stocks:[],ledger:[],accounts:[],finance:[],orders:[],private:[],visits:[],gifts:[],documents:[]};
  const node=document.createElement('section');node.className='nw-studio nw-live-operations';host.append(node);
  async function refresh(){
   try {
@@ -70,14 +71,15 @@ export function mountLiveOperations(host,{data,stockCommand,financeCommand,order
   const stock=active==='warehouse',accountOptions=()=>rows.accounts.map(a=>opt(a.orderId,a.orderId+' / '+a.invoiceRef)).join('');
   let body=stock?'<div class="nf-tabs"><button type="button" class="button ghost" data-op-export="stock">Export stock balances CSV</button><button type="button" class="button ghost" data-op-export="batches">Export batches CSV</button><button type="button" class="button ghost" data-op-export="inventory">Export inventory ledger CSV</button></div>':'<div class="nf-tabs"><button type="button" class="button ghost" data-op-export="finance">Export finance ledger CSV</button><button type="button" class="button ghost" data-op-export="accounts">Export invoice balances CSV</button></div>';
   if(stock){
+   body+=stockConsumptionPanel({products:data.products,sales:data.rows||[],stocks:rows.stocks,ledger:rows.ledger,salesAvailable:cloud.readAllowed?.('sales')??true,asOf:data.asOf});
    body+=mayEdit?form('stock','Receive or count a batch',field('Movement','<select name="type">'+opt('opening','Opening inventory')+opt('receipt','Receipt')+opt('count','Count correction')+'</select>')+
-     field('Product','<select name="productId" required>'+productOptions()+'</select>')+field('Batch / lot',input('lot','text','required maxlength="120"'))+field('Expiry',input('expiry','date','required'))+field('Effective date',input('effectiveDate','date','required value="'+new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'"'))+field('Quantity (count = physical total)',input('qty','number','required min="0" step="1"'))+field('Actual unit cost (JOD)',input('cost','number','required min="0" step=".001"'))+field('Document / adjustment reason',input('reason','text','required maxlength="240"'))):'<section class="nw-paper"><h2>Warehouse access · view only</h2><p>The GM controls permissions to receive and adjust physical counts.</p></section>';
+     field('Product','<select name="productId" required>'+productOptions()+'</select>')+field('Batch / lot',input('lot','text','required maxlength="120"'))+field('Expiry',input('expiry','date','required'))+field('Effective date',input('effectiveDate','date','required value="'+new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'"'))+field('Quantity (count = physical total)',input('qty','number','required min="0" step="1"'))+field('Actual unit cost (JOD)',input('cost','number','required min="0" step=".001"'))+field('Document / adjustment reason',input('reason','text','required maxlength="240"'))+'<div class="nx-stock-edit-context" data-stock-edit-context hidden><div><strong>Correct recorded batch quantity</strong><p>Enter the corrected total for this batch. The original movement stays in the ledger.</p><span data-stock-edit-current></span></div><button class="button ghost" type="button" data-stock-edit-cancel>Cancel edit</button></div>'):'<section class="nw-paper"><h2>Warehouse access · view only</h2><p>The GM controls permissions to receive and adjust physical counts.</p></section>';
    const pending=rows.visits.filter(v=>v.sampleStockStatus==='pending'&&v.deliveredSample);
    if(gm)body+=pending.length?form('sample','Pending sample stock issue',field('Visit and sample','<select name="visitId" required>'+pending.map(v=>opt(v.id,(v.customerName||v.customerId||v.id)+' / '+(v.deliveredSample.name||v.deliveredSample.productId)+' × '+v.deliveredSample.qty+' / '+v.date)).join('')+'</select>')):'<section class="nw-paper"><h2>Pending sample stock issue</h2><p>No pending samples.</p></section>';
    const pendingGifts=rows.gifts.filter(g=>g.giftKind==='product'&&g.stockStatus==='pending');
    if(gm)body+=pendingGifts.length?form('gift','Pending product gift stock issue',field('Recipient and gift','<select name="giftId" required>'+pendingGifts.map(g=>opt(g.id,(g.recipient||g.id)+' / '+g.name+' × '+g.qty+' / '+g.date)).join('')+'</select>')):'<section class="nw-paper"><h2>Pending product gift stock issue</h2><p>No pending product gifts.</p></section>';
-   body+='<section class="nw-paper"><h2>Batch register</h2><div class="nw-line-scroll"><table><thead><tr><th>Product</th><th>Lot</th><th>Expiry</th><th>Remaining</th><th>Unit cost</th></tr></thead><tbody>'+rows.stocks.flatMap(s=>s.batches.map(b=>'<tr><td>'+esc(data.products.find(p=>p.id===s.productId)?.name||s.productId)+'</td><td>'+esc(b.lot)+'</td><td>'+esc(b.expiry)+'</td><td>'+esc(b.qty)+'</td><td>'+money(b.costFils)+'</td></tr>')).join('')+'</tbody></table></div></section>';
-   body+='<section class="nw-paper"><h2>Latest inventory movements</h2><div class="nw-line-scroll"><table><thead><tr><th>Effective date</th><th>Recorded</th><th>Product</th><th>Type</th><th>Units / difference</th><th>Before → after</th><th>Reference / reason</th></tr></thead><tbody>'+rows.ledger.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,50).map(r=>'<tr><td>'+esc(r.effectiveDate||r.at.slice(0,10))+'</td><td>'+esc(r.at.slice(0,10))+'</td><td>'+esc(r.productId)+'</td><td>'+esc(r.kind)+'</td><td>'+esc(r.units)+'</td><td>'+esc(r.beforeQty==null?'—':r.beforeQty+' → '+r.afterQty)+'</td><td>'+esc(r.ref||r.note||r.lot)+'</td></tr>').join('')+'</tbody></table></div></section>';
+   body+='<section class="nw-paper"><h2>Batch register</h2><div class="nw-line-scroll"><table class="nx-stock-batch-table"><thead><tr><th>Product</th><th>Lot</th><th>Expiry</th><th>Remaining</th><th>Unit cost</th>'+(mayEdit?'<th>Action</th>':'')+'</tr></thead><tbody>'+rows.stocks.flatMap(s=>s.batches.map(b=>'<tr><td data-label="Product">'+esc(data.products.find(p=>p.id===s.productId)?.name||s.productId)+'</td><td data-label="Lot">'+esc(b.lot)+'</td><td data-label="Expiry">'+esc(b.expiry)+'</td><td data-label="Remaining">'+esc(b.qty)+'</td><td data-label="Unit cost">'+money(b.costFils)+'</td>'+(mayEdit?'<td data-label="Action"><button class="button ghost nx-stock-edit-button" type="button" data-stock-edit="'+esc(s.productId)+'" data-stock-batch="'+esc(b.id)+'">Edit quantity</button></td>':'')+'</tr>')).join('')+'</tbody></table></div></section>';
+   body+='<section class="nw-paper"><h2>Latest inventory movements</h2><div class="nw-line-scroll"><table><thead><tr><th>Effective date</th><th>Recorded</th><th>Product</th><th>Type</th><th>Units / difference</th><th>Before → after</th><th>Reference / reason</th>'+(mayEdit?'<th>Action</th>':'')+'</tr></thead><tbody>'+rows.ledger.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,50).map(r=>'<tr><td>'+esc(r.effectiveDate||r.at.slice(0,10))+'</td><td>'+esc(r.at.slice(0,10))+'</td><td>'+esc(r.productId)+'</td><td>'+esc(r.kind)+'</td><td>'+esc(r.units)+'</td><td>'+esc(r.beforeQty==null?'—':r.beforeQty+' → '+r.afterQty)+'</td><td>'+esc(r.ref||r.note||r.lot)+'</td>'+(mayEdit?'<td>'+(r.batchId&&rows.stocks.some(s=>s.productId===r.productId&&s.batches.some(b=>b.id===r.batchId))?'<button class="button ghost nx-stock-edit-button" type="button" data-stock-edit="'+esc(r.productId)+'" data-stock-batch="'+esc(r.batchId)+'">Correct count</button>':'')+'</td>':'')+'</tr>').join('')+'</tbody></table></div></section>';
   }else{
    if(standalone)body='<header class="nx-finance-hero"><span class="eyebrow">NEX WELLNESS / FINANCIAL OPERATIONS</span><h1>Finance &amp; collections</h1><p>Invoice balances, confirmed payments and settlement activity.</p></header>'+body;
    const billed=total(rows.accounts,'receivableFils'),returns=total(rows.accounts,'returnedFils'),cogs=total(rows.accounts,'cogsFils')-total(rows.accounts,'returnedCostFils'),expenses=total(rows.finance.filter(r=>['expense','sample','gift'].includes(r.kind)),'amountFils'),receivables=rows.accounts.reduce((n,a)=>n+Math.max(0,a.receivableFils-a.returnedFils-a.paidFils+a.refundFils),0);
@@ -112,6 +114,19 @@ export function mountLiveOperations(host,{data,stockCommand,financeCommand,order
  });
  node.addEventListener('click',async e=>{
   if(busy)return;
+  const edit=e.target.closest('[data-stock-edit],[data-stock-edit-cancel]');
+  if(edit){if(!mayEdit||cloud.previewing?.())return;const f=node.querySelector('[data-live-op=stock]');if(!f)return;
+   if(edit.hasAttribute('data-stock-edit-cancel')){editingBatch=null;draw();return;}
+   const stock=rows.stocks.find(s=>s.productId===edit.dataset.stockEdit),batch=stock?.batches.find(b=>b.id===edit.dataset.stockBatch);
+   if(!batch)return;
+   editingBatch={productId:stock.productId,id:batch.id,lot:batch.lot,expiry:batch.expiry,cost:batch.costFils/1000,qty:batch.qty};
+   f.classList.add('is-stock-editing');f.closest('section')?.querySelector('h2')?.replaceChildren('Edit batch quantity');f.elements.type.value='count';f.elements.type.disabled=true;f.elements.productId.value=stock.productId;f.elements.productId.disabled=true;
+   f.elements.lot.value=batch.lot;f.elements.lot.readOnly=true;f.elements.expiry.value=batch.expiry;f.elements.expiry.readOnly=true;
+   f.elements.cost.value=String(batch.costFils/1000);f.elements.cost.readOnly=true;f.elements.qty.value=String(batch.qty);f.elements.reason.value='';
+   f.elements.effectiveDate.value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+   const panel=f.querySelector('[data-stock-edit-context]');panel.hidden=false;panel.querySelector('[data-stock-edit-current]').textContent=(data.products.find(p=>p.id===stock.productId)?.name||stock.productId)+' · Lot '+batch.lot+' · Expiry '+batch.expiry+' · Current: '+batch.qty+' units · '+money(batch.costFils)+' / unit';
+   f.querySelector('button[type=submit]').textContent='Save correction';f.elements.qty.focus({preventScroll:true});f.closest('section').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return;
+  }
   const b=e.target.closest('[data-op-tab],[data-op-export],[data-op-print],[data-finance-download],[data-pharmacy-sync]');if(!b)return;
   if(b.dataset.opTab){if(standalone||(b.dataset.opTab==='finance'?!financeRead:!stockRead))return;active=b.dataset.opTab;draw();}
   if(b.dataset.opExport){const kind=b.dataset.opExport;download(new Blob([operationalCSV(kind,rows)],{type:'text/csv;charset=utf-8'}),'NEX-'+kind+'-'+new Date().toISOString().slice(0,10)+'.csv');}
@@ -136,7 +151,10 @@ export function mountLiveOperations(host,{data,stockCommand,financeCommand,order
    const c=Object.fromEntries(new FormData(f)),amount=(x)=>{const v=Number(x);if(!/^\d+(\.\d{1,3})?$/.test(x)||!Number.isSafeInteger(Math.round(v*1000)))throw Error('Enter an amount in JOD with at most 3 decimals.');return Math.round(v*1000);};
    if(k==='sample')await stockCommand({type:'sample-issue',visitId:c.visitId});
    if(k==='gift'){if(!confirm('Confirm the selected gift leaves inventory now?'))return;await stockCommand({type:'gift-issue',giftId:c.giftId});}
-   if(k==='stock')await stockCommand({...c,costFils:amount(c.cost)});
+   if(k==='stock'){
+    const scoped=editingBatch?{type:'count',productId:editingBatch.productId,lot:editingBatch.lot,expiry:editingBatch.expiry,cost:String(editingBatch.cost),expectedQty:editingBatch.qty}:{};
+    await stockCommand({...c,...scoped,costFils:amount(scoped.cost??c.cost)});editingBatch=null;
+   }
    if(k==='expense'||k==='finance')await financeCommand({...c,type:k==='expense'?'expense':c.type,amountFils:amount(c.amount)});
    if(k==='classify')await financeCommand({...c,type:'classify'});
    if(k==='attach'){const file=await encodeEvidence(f.elements.document.files?.[0]);await financeCommand({type:'attach',orderId:c.orderId,kind:c.kind,movementId:c.kind==='invoice'?'':c.movementId,file});}

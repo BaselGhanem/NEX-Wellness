@@ -26,3 +26,51 @@
  #mobile-nav .nav-link{position:relative;min-width:0}
  #mobile-nav .nx-nav-badge{position:absolute;top:1px;left:calc(50% + 5px);font-size:.56rem;height:14px;min-width:14px}
 }
+
+/* Batch correction shortcut, preserving the original inventory journal. */
+.nx-stock-edit-button{min-height:42px;white-space:nowrap;font-size:.78rem;border-color:#d9b9ac;color:#794334}
+.nx-stock-edit-button:hover,.nx-stock-edit-button:focus-visible{background:#faeae3;border-color:#a35d49}
+.nx-stock-edit-context{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;border-radius:13px;border:1px solid #e5c1b6;background:#fff1e8;color:#673a35}
+.nx-stock-edit-context[hidden]{display:none!important}.nx-stock-edit-context p{font-size:.78rem;margin:5px 0;line-height:1.4}.nx-stock-edit-context span{display:inline-block;font-size:.8rem;font-weight:700;color:#754b3d}
+.nw-live-operations [data-live-op="stock"] input[readonly],.nw-live-operations [data-live-op="stock"] select:disabled{background:#f4ebe5;color:#6a5049;opacity:1}
+@media(max-width:600px){.nx-stock-edit-context{align-items:flex-start;flex-direction:column;padding:12px}.nx-stock-edit-context button{min-height:44px}.nx-stock-edit-button{min-height:44px}}
+
+.nw-live-operations .is-stock-editing .nx-stock-edit-context{order:-1}
+.nw-live-operations .is-stock-editing .nw-field:has([name="type"]),
+.nw-live-operations .is-stock-editing .nw-field:has([name="productId"]),
+.nw-live-operations .is-stock-editing .nw-field:has([name="lot"]),
+.nw-live-operations .is-stock-editing .nw-field:has([name="expiry"]),
+.nw-live-operations .is-stock-editing .nw-field:has([name="cost"]){display:none}
+.nw-live-operations .is-stock-editing [name="reason"]{min-height:46px}
+.nw-live-operations .is-stock-editing .nw-field:has([name="reason"]){grid-column:1/-1}
+.nw-live-operations .is-stock-editing button[type=submit]{grid-column:1/-1}
+.nx-stock-edit-context span{overflow-wrap:anywhere}
+
+/* Stock reconciliation — management-only, responsive summary and collapsible evidence. */
+.nx-consumption-panel{padding:clamp(16px,2.5vw,26px);border-radius:22px;background:linear-gradient(140deg,#fffdfb,#fbf5f0);border:1px solid #e8d8cf}
+.nx-consumption-panel header{margin-bottom:15px}.nx-consumption-kicker,.nx-consumption-sku{font-weight:750;font-size:.66rem;letter-spacing:.13em;color:#8e5852}.nx-consumption-panel h2{font-size:clamp(1.3rem,2.3vw,1.78rem);margin:5px 0;color:#412a2c}.nx-consumption-panel header p{margin:3px 0;font-size:.83rem;color:#735c58}
+.nx-consumption-notice{padding:13px 15px;border-radius:13px;background:#fff4e5;color:#69452c;border:1px solid #e9d7be;font-size:.79rem;line-height:1.55;margin-bottom:14px}.nx-consumption-notice strong{display:block;color:#67432a;margin-bottom:3px}
+.nx-consumption-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:13px}
+.nx-consumption-card{background:#fff;border:1px solid #eee1da;border-radius:16px;padding:16px;min-width:0;box-shadow:0 4px 20px #5b30200b}
+.nx-consumption-title{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.nx-consumption-title>div{min-width:0}.nx-consumption-title h3{font-size:1rem;color:#422c2c;margin:4px 0;overflow-wrap:anywhere}.nx-consumption-status{flex-shrink:0;max-width:48%;font-size:.65rem;line-height:1.4;text-align:center;font-weight:700;color:#36574b;background:#e8f3eb;padding:5px 8px;border-radius:8px}.nx-consumption-status.nx-consumption-review{color:#824f34;background:#fff0df}
+.nx-consumption-date{font-size:.73rem;color:#795f58;margin:3px 0 12px}
+.nx-consumption-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.nx-consumption-metric{border:1px solid #eee3dc;border-radius:11px;padding:10px;background:#fcf8f5;display:flex;flex-direction:column;min-width:0;gap:4px}
+.nx-consumption-metric span{font-size:.68rem;font-weight:650;line-height:1.3;color:#765a55}.nx-consumption-metric strong{color:#412d2d;font-size:clamp(1.05rem,2.1vw,1.4rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.nx-consumption-focus{background:#f9e0dc;border-color:#ecc0b8}.nx-consumption-focus strong{color:#8e3e41}.nx-consumption-deficit strong{color:#a02f38}
+.nx-consumption-track{height:6px;margin:13px 0;background:#f0e5df;border-radius:99px;overflow:hidden}.nx-consumption-track i{height:100%;display:block;background:linear-gradient(90deg,#edada0,#b85f63);border-radius:99px}
+.nx-consumption-detail{margin-top:7px;border-top:1px solid #eee1da}.nx-consumption-detail summary{padding:11px 0;min-height:38px;cursor:pointer;font-size:.77rem;font-weight:750;color:#6d3b3a;list-style:none;display:flex;align-items:center;gap:8px}.nx-consumption-detail summary::before{content:'+';font-size:.95rem}.nx-consumption-detail[open] summary::before{content:'−'}.nx-consumption-detail summary span{margin-left:auto;font-size:.69rem;color:#8c706b}.nx-consumption-detail dl{margin:0}.nx-consumption-detail dl div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #f5ede9;font-size:.72rem}.nx-consumption-detail dd{margin:0;font-weight:750;white-space:nowrap;color:#472e2f}.nx-consumption-detail dt{color:#765a55}.nx-consumption-detail dl div:nth-child(5),.nx-consumption-detail dl div:nth-child(10){background:#fcf1eb;padding:7px;border-radius:5px;font-weight:700}
+.nx-consumption-warnings{margin:8px 0 0;padding:10px 10px 10px 26px;background:#fff5e6;border-radius:9px;font-size:.71rem;color:#7e4e32;line-height:1.5}
+@media(max-width:380px){.nx-consumption-panel,.nx-consumption-card{padding:11px}.nx-consumption-title{align-items:center}.nx-consumption-metric{padding:8px}.nx-consumption-status{font-size:.61rem}.nx-consumption-metric span{font-size:.65rem}}
+
+@media(max-width:600px){
+ .nw-live-operations .nw-line-scroll:has(.nx-stock-batch-table){overflow:visible}
+ .nw-live-operations .nx-stock-batch-table{display:block;min-width:0!important;width:100%}
+ .nw-live-operations .nx-stock-batch-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .nw-live-operations .nx-stock-batch-table tbody{display:grid;gap:9px}
+ .nw-live-operations .nx-stock-batch-table tr{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px;border:1px solid #e4cfc3;border-radius:14px;background:#fffaf6}
+ .nw-live-operations .nx-stock-batch-table td{display:grid;gap:3px;border:0!important;padding:7px!important;background:#fff!important;border-radius:8px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+ .nw-live-operations .nx-stock-batch-table td:before{content:attr(data-label);font-size:.68rem;color:#82665a;font-weight:650}
+ .nw-live-operations .nx-stock-batch-table td:first-child{grid-column:1/-1;font-weight:750;font-size:.88rem}
+ .nw-live-operations .nx-stock-batch-table td[data-label="Action"]{grid-column:1/-1;background:#fffaf6!important;padding:1px!important}.nw-live-operations .nx-stock-batch-table td[data-label="Action"]:before{display:none}
+ .nw-live-operations .nx-stock-batch-table td[data-label="Action"] button{width:100%}
+}

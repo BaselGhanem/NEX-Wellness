@@ -108,3 +108,12 @@ test('GM product gift issue consumes only FEFO unexpired unreserved stock once, 
  await assert.rejects(d.stockCommand({type:'gift-issue',giftId:'G1'}),/not pending/);
  assert.deepEqual(h.store.get('inventoryPrivate/a').batches.map(b=>b.qty),[100,0,5]);
 });
+
+test('batch edit is an audited count correction, never an overwrite or stale count',async()=>{
+ const h=harness(),d=h.db;await d.stockCommand({type:'opening',productId:'a',lot:'L1',expiry:'2099-01-01',qty:10,costFils:1000,effectiveDate:'2026-10-01'});
+ const original=[...h.store.entries()].find(([k])=>k.startsWith('inventoryLedger/'));
+ h.set('supervisor');await assert.rejects(d.stockCommand({type:'count',productId:'a',lot:'L1',expiry:'2099-01-01',qty:7,costFils:1000,reason:'Count',expectedQty:9}),/changed on another device/);
+ await d.stockCommand({type:'count',productId:'a',lot:'L1',expiry:'2099-01-01',qty:7,costFils:1000,reason:'Count',expectedQty:10});
+ assert.equal((await d.read()).stock.a.onHand,7);assert.deepEqual(h.store.get(original[0]),original[1]);assert.equal([...h.store.keys()].filter(k=>k.startsWith('inventoryLedger/')).length,2);
+ h.set('rep');await assert.rejects(d.stockCommand({type:'count',productId:'a',lot:'L1',expiry:'2099-01-01',qty:8,costFils:1000,reason:'Count'}),/authorization/);
+});

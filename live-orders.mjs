@@ -1,6 +1,6 @@
 // Production order and warehouse transitions. No demo data or browser persistence.
-import {canWriteScreen} from './nex-access.mjs?v=2027010207';
-import {validateDraft,orderTotal,isTradeBuyer,orderAccountRows} from './order-model.mjs?v=2027010207';
+import {canWriteScreen} from './nex-access.mjs?v=2027010208';
+import {validateDraft,orderTotal,isTradeBuyer,orderAccountRows} from './order-model.mjs?v=2027010208';
 export const productionStages=[['draft','Draft','Sales Representative'],['supervisor','Commercial Supervisor review','Commercial Supervisor'],['commercial','GM review','GM'],['approved','Approved · reserved','GM'],['delivered','Delivered · awaiting invoice','GM'],['posted','Invoiced','Sales dashboard']];
 const bad=m=>{throw Error(m)};
 const int=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
@@ -20,6 +20,7 @@ export function stockChange(stock,cmd,at){
  if(b&&cost!==b.costFils)bad('Existing batch cost must match. Use a distinct lot reference for a separate cost layer.');
  if(cmd.type==='opening'&&b)bad('Opening batch is already entered.');
  if(cmd.type==='count'&&!b)bad('Receive an existing lot before correcting its count.');
+ if(cmd.type==='count'&&cmd.expectedQty!==undefined&&Number(cmd.expectedQty)!==b.qty)bad('This batch quantity changed on another device. Refresh before correcting its count.');
  const beforeQty=b?.qty||0,delta=cmd.type==='count'?qty-beforeQty:qty;
  if(!['opening','receipt','count'].includes(cmd.type))bad('Unknown warehouse movement.');
  if(cmd.type==='count'&&!clean(cmd.reason))bad('Enter a reason for stock count adjustment.');
